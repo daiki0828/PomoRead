@@ -41,7 +41,7 @@ jobs:
           fi
 
       - name: Install Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
           version: 3.4.0
 
@@ -83,7 +83,7 @@ jobs:
           echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
 
       - name: Upload encrypted backup
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: supabase-backup-${{ env.DATE }}
           path: backup.tar.gz.gpg
@@ -98,7 +98,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Download encrypted backup
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ needs.backup.outputs.artifact }}
 
@@ -115,7 +115,7 @@ jobs:
           ls -l restore
 
       - name: Install Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
           version: 3.4.0
 

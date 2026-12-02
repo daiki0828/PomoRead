@@ -63,7 +63,7 @@ jobs:
       pull-requests: write
     steps:
       # ビルドは Vercel の側で行うので、ここでは npm ci やビルドをしない（二重になるため）
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Deploy preview to Vercel
         id: preview
@@ -127,10 +127,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: approve
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
           version: latest
 
@@ -168,7 +168,7 @@ jobs:
     needs: migrate
     steps:
       # ビルドは Vercel の側で行うので、ここでは npm ci やビルドをしない（プレビューと同じ）
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Deploy to Vercel
         run: npx --yes vercel deploy --prod --token="$VERCEL_TOKEN" --yes
@@ -183,7 +183,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # 承認したコミットそのものをビルドするため、タグを付ける（ブランチ名で頼むと、その間にマージされた未承認の版がビルドされうる）。
       # タグは、本番に出した版の記録にもなる
@@ -221,7 +221,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: deploy
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # 「今回反映したコミットに含まれる PR か」を調べるため、履歴をすべて取る
           fetch-depth: 0
@@ -248,7 +248,7 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # 「今回反映したコミットに含まれる PR か」を調べるため、履歴をすべて取る
           fetch-depth: 0
