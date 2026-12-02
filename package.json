@@ -13,31 +13,31 @@
     "lint": "oxlint src --deny-warnings"
   },
   "dependencies": {
-    "@capacitor/android": "^8.4.2",
+    "@capacitor/android": "^8.6.3",
     "@capacitor/app": "^8.1.1",
     "@capacitor/browser": "^8.0.4",
-    "@capacitor/cli": "^8.4.2",
-    "@capacitor/core": "^8.4.2",
-    "@capacitor/ios": "^8.4.1",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/push-notifications": "^8.1.3",
     "@capgo/capacitor-social-login": "^8.3.38",
     "@supabase/supabase-js": "^2.110.8",
     "@tabler/icons-react": "^3.45.0",
     "@types/kuromoji": "^0.1.3",
-    "@vercel/speed-insights": "^2.0.0",
+    "@vercel/speed-insights": "^2.1.1",
     "ecc-universal": "^2.0.0",
     "kuromoji": "^0.1.2",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-is": "^19.2.8",
-    "recharts": "^3.10.1"
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.2",
-    "@types/react": "^19.2.17",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.4",
     "dotenv": "^18.0.10",
@@ -45,7 +45,7 @@
     "oxlint": "^1.95.0",
     "path-browserify": "^1.0.1",
     "typescript": "^7.0.2",
-    "vite": "^8.1.5",
-    "vitest": "^5.1.1"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }
