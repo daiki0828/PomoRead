@@ -123,7 +123,19 @@ jobs:
         run: |
           mkdir -p scratch && cd scratch
           supabase init --force
-          supabase db start
+          # まれに、使うポート（54322）が「すでに使われている」と断られて起動に失敗する
+          # （データベースの部品を落とす通信が、たまたま同じ番号を一時的に使っていたと考えられる）。
+          # 片付けて少し待ち、合わせて 3 回まで試す
+          for attempt in 1 2 3; do
+            if supabase db start; then
+              exit 0
+            fi
+            echo "::warning::データベースの起動に失敗した（${attempt} 回目）"
+            supabase stop --no-backup || true
+            [ "$attempt" -lt 3 ] && sleep 15
+          done
+          echo "::error::データベースを 3 回起動できなかった"
+          exit 1
 
       - name: Restore
         run: |
