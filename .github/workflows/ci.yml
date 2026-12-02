@@ -18,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - name: Use Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@v7
       with:
         node-version: '24'
         cache: 'npm'
@@ -29,7 +29,7 @@ jobs:
     # node_modules を丸ごと取っておき、package-lock.json が同じなら npm ci を飛ばす（約 10 秒の短縮）
     - name: Restore node_modules
       id: modules
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: node_modules
         key: node-modules-${{ runner.os }}-node24-${{ hashFiles('package-lock.json') }}
