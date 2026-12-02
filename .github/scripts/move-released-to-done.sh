@@ -2,6 +2,8 @@
 # 本番への反映が承認されたあと、GitHub Projects「PomoRead」の「承認待ち」にある PR のうち、
 # 今回反映したコミット（RELEASED_SHA）に含まれているものを「本番反映済み」に移す。
 # 承認を待つ間にマージされた別の PR は、まだ本番に出ていないので「承認待ち」のまま残す。
+# あわせて、マージせずに閉じた PR（Dependabot の PR をまとめて取り込んだときなど）をアーカイブする。
+# プロジェクトの「Item closed」は Issue だけが対象なので、これらは「未着手」に残ってしまうため。
 #
 # 必要な環境変数:
 #   GH_TOKEN      プロジェクトを読み書きできるトークン（GitHub の Secrets の PROJECT_TOKEN）
@@ -53,11 +55,12 @@ while :; do
             pageInfo { hasNextPage endCursor }
             nodes {
               id
+              isArchived
               status: fieldValueByName(name: "Status") {
                 ... on ProjectV2ItemFieldSingleSelectValue { name }
               }
               content {
-                ... on PullRequest { number merged mergeCommit { oid } repository { nameWithOwner } }
+                ... on PullRequest { number state merged mergeCommit { oid } repository { nameWithOwner } }
               }
             }
           }
@@ -77,9 +80,7 @@ waiting=$(jq -c --arg w "$WAITING" --arg repo "$REPOSITORY" '
 
 if [ -z "$waiting" ]; then
   echo "「$WAITING」の PR はない"
-  exit 0
-fi
-
+else
 while read -r item; do
   id=$(jq -r '.id' <<<"$item")
   number=$(jq -r '.number' <<<"$item")
@@ -97,3 +98,25 @@ while read -r item; do
     echo "PR #$number は今回の反映に含まれていないので「$WAITING」のまま"
   fi
 done <<<"$waiting"
+fi
+
+# マージせずに閉じた PR をアーカイブする（プロジェクトの … → Archived items で見られ、Restore で戻せる）
+unmerged=$(jq -c --arg repo "$REPOSITORY" '
+  .[] | select(.isArchived == false and .content.state == "CLOSED" and .content.merged == false
+               and .content.repository.nameWithOwner == $repo)
+  | {id, number: .content.number}' <<<"$items")
+
+if [ -z "$unmerged" ]; then
+  echo "マージせずに閉じた PR はない"
+  exit 0
+fi
+
+while read -r item; do
+  id=$(jq -r '.id' <<<"$item")
+  number=$(jq -r '.number' <<<"$item")
+  gh api graphql -f project="$project_id" -f item="$id" -f query='
+    mutation($project: ID!, $item: ID!) {
+      archiveProjectV2Item(input: { projectId: $project, itemId: $item }) { item { id } }
+    }' >/dev/null
+  echo "マージせずに閉じた PR #$number をアーカイブした"
+done <<<"$unmerged"
