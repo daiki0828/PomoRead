@@ -48,6 +48,7 @@ PR を作ったら、毎回ラベルとマイルストーンを付ける（`mcp_
   - 作業中: 手で移す
   - 承認待ち: PR をマージすると移る（プロジェクトの「Pull request merged」の設定）。master には入ったが、本番にはまだ出ていない
   - 本番反映済み: 本番への反映が承認されると、`deploy.yml` の `project` ジョブが、今回反映した版に含まれる PR を移す（`.github/scripts/move-released-to-done.sh`）。閉じた Issue もここに移る
+  - マージせずに閉じた PR（Dependabot の PR をまとめて取り込んだときなど）は、どの列にも自動で動かないので、`project` ジョブが承認のたびにアーカイブする（プロジェクトの「Item closed」は Issue だけが対象のため）
   - `project` ジョブは GitHub の Secrets の `PROJECT_TOKEN`（プロジェクトを読み書きできるトークン）を使う
   - ビューは 4 つ: `ボード`（Status の列）・`一覧`（表。Labels・Milestone・Type を表示）・`マイルストーン別`（Board の Swimlanes を Milestone にしたもの。Board の列の分け方は Status しか選べないため）・`ロードマップ`（Roadmap。Dates に `開始日`・`終了日`、Markers に Milestone。絞り込みは `-status:本番反映済み`）
   - 日付の入っていない Issue はロードマップに横棒が出ない。予定が決まったら開始日・終了日を入れる。マイルストーンに期限（Due date）を入れると、ロードマップに目印が出る
