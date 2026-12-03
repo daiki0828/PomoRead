@@ -23,7 +23,7 @@
     "@capacitor/push-notifications": "^8.1.3",
     "@capgo/capacitor-social-login": "^8.3.38",
     "@supabase/supabase-js": "^2.110.8",
-    "@tabler/icons-react": "^3.45.0",
+    "@tabler/icons-react": "^3.54.0",
     "@types/kuromoji": "^0.1.3",
     "@vercel/speed-insights": "^2.1.1",
     "ecc-universal": "^2.0.0",
