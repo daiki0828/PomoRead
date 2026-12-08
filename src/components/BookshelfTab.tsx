@@ -204,6 +204,9 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
   const authorItems = (q: string) => nameOrBookItems(searchAuthors(q).slice(0, NAME_LIMIT), searchBooksBy('author', q, { publisher: details.publisher }))
   const publisherItems = (q: string) => nameOrBookItems(searchPublishers(q).slice(0, NAME_LIMIT), searchBooksBy('publisher', q, { author: details.author }))
   const detailsFromSuggestion = useRef(false)
+  // 空の欄を選んだら、ほかの欄に入力済みの著者名・出版社の本を候補に出す（文字を打たなくても選べるように）。
+  // 候補から本を選んで全部の欄が埋まった直後は出さない
+  const showOnFocus = (value: string) => !value.trim() && !detailsFromSuggestion.current
   const inputRef = useRef<HTMLInputElement>(null)
 
   // 読み方の辞書の読み込みが入力より遅れて終わったときも、入力中の文字でサジェストを出し直す（Issue #164）
@@ -381,6 +384,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
                 onChange={e => handleTitleChange(e.target.value)}
                 onCompositionEnd={e => titleSuggest.show(titleItems((e.target as HTMLInputElement).value))}
                 onKeyDown={handleKeyDown}
+                onFocus={() => { if (showOnFocus(quickTitle)) titleSuggest.show(titleItems('')) }}
                 onBlur={() => setTimeout(titleSuggest.clear, 150)}
                 placeholder="タイトル *"
                 autoComplete="off"
@@ -398,6 +402,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
               onChange={e => handleAuthorChange(e.target.value)}
               onCompositionEnd={e => authorSuggest.show(authorItems((e.target as HTMLInputElement).value))}
               onKeyDown={e => { if (!authorSuggest.handleKey(e, applyAuthor, handleSubmit) && e.key === 'Enter') handleSubmit() }}
+              onFocus={() => { if (showOnFocus(details.author)) authorSuggest.show(authorItems('')) }}
               onBlur={() => setTimeout(authorSuggest.clear, 150)}
               placeholder="著者名 *"
               autoComplete="off"
@@ -430,6 +435,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
                 onChange={e => handlePublisherChange(e.target.value)}
                 onCompositionEnd={e => publisherSuggest.show(publisherItems((e.target as HTMLInputElement).value))}
                 onKeyDown={e => { publisherSuggest.handleKey(e, applyPublisher) }}
+                onFocus={() => { if (showOnFocus(details.publisher)) publisherSuggest.show(publisherItems('')) }}
                 onBlur={() => setTimeout(publisherSuggest.clear, 150)}
                 placeholder="出版社名"
                 autoComplete="off"
