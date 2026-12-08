@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import {
   IconPlus,
   IconTrash,
@@ -20,12 +20,12 @@ import {
   IconSearch,
 } from '@tabler/icons-react'
 import type { Book, BookStatus, Genre } from '../types'
-import { searchSuggestions, addUserSuggestion, addToAdminBooksCache } from '../suggestBooks'
+import { searchSuggestions, addUserSuggestion, addToAdminBooksCache, readingOf } from '../suggestBooks'
 import { addSuggestBook } from '../lib/db'
 import { useAuth } from '../auth/AuthContext'
 import { validateBookFields, hasErrors, formatCcode } from '../lib/validate'
 import type { FieldErrors } from '../lib/validate'
-import { getReading } from '../lib/japanese'
+import { onReadingsUpdated } from '../lib/japanese'
 import { normalize } from '../suggestBooks'
 import HelpModal from './HelpModal'
 
@@ -184,6 +184,13 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
   const detailsFromSuggestion = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
+  // 読み方の辞書の読み込みが入力より遅れて終わったときも、入力中の文字でサジェストを出し直す（Issue #164）
+  const quickTitleRef = useRef(quickTitle)
+  useEffect(() => { quickTitleRef.current = quickTitle }, [quickTitle])
+  useEffect(() => onReadingsUpdated(() => {
+    if (quickTitleRef.current.trim()) setSuggestions(searchSuggestions(quickTitleRef.current))
+  }), [])
+
   const handleTitleChange = (value: string) => {
     if (detailsFromSuggestion.current) {
       setDetails(emptyDetails)
@@ -319,9 +326,9 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
           normalize(b.catalogNumber ?? '').includes(q) ||
           normalize(b.ndc ?? '').includes(q)
         ) return true
-        const tr = getReading(b.title)
-        const ar = getReading(b.author)
-        return (tr?.includes(q) ?? false) || (ar?.includes(q) ?? false)
+        const tr = readingOf(b.title)
+        const ar = readingOf(b.author)
+        return (tr !== undefined && normalize(tr).includes(q)) || (ar !== undefined && normalize(ar).includes(q))
       })
     : statusFiltered
 

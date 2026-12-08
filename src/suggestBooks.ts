@@ -1,5 +1,6 @@
 import type { SuggestBookDB } from './types'
 import { getReading, buildReadingIndex } from './lib/japanese'
+import { SUGGEST_READINGS } from './data/suggestReadings'
 
 export interface SuggestBook {
   title: string
@@ -11,6 +12,18 @@ export interface SuggestBook {
   ccode?: string
   catalogNumber?: string
   ndc?: string
+  /** 読み（ひらがな）。データベースに保存されているもの */
+  titleReading?: string
+  authorReading?: string
+}
+
+/**
+ * タイトルや著者の読み（ひらがな）を返す。
+ * 1. データベースに保存された読み → 2. アプリに同梱した読み（scripts/build-suggest-readings.mjs で作る）
+ * → 3. 辞書（kuromoji）で作った読み の順に使う。iPhone では 3 が使えないことがあるため、1・2 を先に見る（Issue #164）
+ */
+export function readingOf(text: string, stored?: string): string | undefined {
+  return stored || SUGGEST_READINGS[text] || getReading(text)
 }
 
 export const SUGGEST_BOOKS: SuggestBook[] = [
@@ -208,9 +221,12 @@ export function searchSuggestions(query: string): SuggestBook[] {
   for (const b of allBooks) {
     const key = `${normalize(b.title)}|${normalize(b.author)}|${normalize(b.publisher ?? '')}`
     if (seen.has(key)) continue
+    const titleReading = readingOf(b.title, b.titleReading)
+    const authorReading = readingOf(b.author, b.authorReading)
     const matches =
       normalize(b.title).includes(q) || normalize(b.author).includes(q) ||
-      (getReading(b.title)?.includes(q) ?? false) || (getReading(b.author)?.includes(q) ?? false)
+      (titleReading !== undefined && normalize(titleReading).includes(q)) ||
+      (authorReading !== undefined && normalize(authorReading).includes(q))
     if (matches) { seen.add(key); results.push(b) }
     if (results.length === 6) break
   }

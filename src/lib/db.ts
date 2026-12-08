@@ -1,6 +1,7 @@
 import type { Book, Session, Profile, UserRole, AdminAction, AdminActionType, SuggestBookDB, SuggestStatus, Feedback, FeedbackStatus } from '../types'
 import { getBooks as lsGetBooks, saveBooks as lsSaveBooks, getSessions as lsGetSessions, saveSessions as lsSaveSessions } from '../storage'
 import { supabase } from './supabase'
+import { readingFor } from './japanese'
 
 // ---- DB row types ----
 
@@ -29,6 +30,7 @@ interface SuggestBookRow {
   id: string; title: string; author: string; genre: string; publisher: string
   total_pages: number; isbn?: string; ccode?: string; catalog_number?: string; ndc?: string
   status?: string; created_by?: string | null; created_at?: string
+  title_reading?: string | null; author_reading?: string | null
 }
 
 interface FeedbackRow {
@@ -333,6 +335,8 @@ export async function getSuggestBooks(): Promise<SuggestBookDB[]> {
       ccode: row.ccode || undefined,
       catalogNumber: row.catalog_number || undefined,
       ndc: row.ndc || undefined,
+      titleReading: row.title_reading || undefined,
+      authorReading: row.author_reading || undefined,
       status: (row.status as SuggestStatus | undefined) ?? 'approved',
       createdBy: row.created_by ?? null,
       createdAt: row.created_at,
@@ -354,7 +358,10 @@ export async function addSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<v
     .eq('publisher', book.publisher)
     .maybeSingle()
   if (existing) return
+  const [titleReading, authorReading] = await Promise.all([readingFor(book.title), readingFor(book.author)])
   const { error } = await supabase.from('suggest_books').insert({
+    title_reading: titleReading ?? null,
+    author_reading: authorReading ?? null,
     title: book.title,
     author: book.author,
     genre: book.genre,
@@ -369,7 +376,10 @@ export async function addSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<v
 }
 
 export async function updateSuggestBook(book: SuggestBookDB): Promise<void> {
+  const [titleReading, authorReading] = await Promise.all([readingFor(book.title), readingFor(book.author)])
   const { error } = await supabase.from('suggest_books').update({
+    title_reading: titleReading ?? null,
+    author_reading: authorReading ?? null,
     title: book.title,
     author: book.author,
     genre: book.genre,
