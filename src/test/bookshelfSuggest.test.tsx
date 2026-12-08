@@ -24,32 +24,34 @@ describe('本を追加 — 入力欄ごとのサジェスト', () => {
     expect(list()).toBeNull()
   })
 
-  it('著者名の欄では著者名の候補を出し、選ぶと著者名の欄に入る', () => {
+  it('著者名の欄には本の候補だけを出し、著者名だけの候補や見出しは出さない', () => {
     renderTab()
-    const author = screen.getByPlaceholderText('著者名 *')
-    fireEvent.change(author, { target: { value: 'なつめ' } })
-    fireEvent.mouseDown(within(list()!).getByText('夏目漱石'))
-    expect(author).toHaveValue('夏目漱石')
-    expect(screen.getByPlaceholderText('タイトル *')).toHaveValue('')
-    expect(list()).toBeNull()
+    fireEvent.change(screen.getByPlaceholderText('著者名 *'), { target: { value: 'なつめ' } })
+    const options = within(list()!).getAllByRole('option')
+    expect(options.length).toBeGreaterThan(0)
+    // どの候補にも、本のタイトルと「著者 / 出版社」の両方がある
+    for (const o of options) expect(o.querySelector('.suggest-meta')).not.toBeNull()
+    expect(list()!.querySelector('.suggest-group')).toBeNull()
   })
 
-  it('出版社の欄では出版社の候補を出し、選ぶと出版社の欄に入る', () => {
+  it('出版社の欄には本の候補だけを出し、出版社だけの候補や見出しは出さない', () => {
     renderTab()
     fireEvent.click(screen.getByText(/詳細設定/))
-    const publisher = screen.getByPlaceholderText('出版社名')
-    fireEvent.change(publisher, { target: { value: '新潮' } })
-    fireEvent.mouseDown(within(list()!).getByText('新潮社'))
-    expect(publisher).toHaveValue('新潮社')
+    fireEvent.change(screen.getByPlaceholderText('出版社名'), { target: { value: '新潮' } })
+    const options = within(list()!).getAllByRole('option')
+    expect(options.length).toBeGreaterThan(0)
+    for (const o of options) expect(o.querySelector('.suggest-meta')).not.toBeNull()
+    expect(list()!.querySelector('.suggest-group')).toBeNull()
   })
 
-  it('矢印キーと Enter でも著者名を選べる', () => {
+  it('著者名の欄で、矢印キーと Enter でも本を選べる', () => {
     renderTab()
     const author = screen.getByPlaceholderText('著者名 *')
     fireEvent.change(author, { target: { value: '太宰' } })
     fireEvent.keyDown(author, { key: 'ArrowDown' })
     fireEvent.keyDown(author, { key: 'Enter' })
     expect(author).toHaveValue('太宰治')
+    expect(screen.getByPlaceholderText('タイトル *')).not.toHaveValue('')
   })
 
   it('著者名の欄で本を選ぶと、タイトルなどもまとめて入る', () => {

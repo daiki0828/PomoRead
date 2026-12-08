@@ -256,30 +256,3 @@ export function searchBooksBy(field: 'author' | 'publisher', query: string): Sug
   return results
 }
 
-/** 名前の一覧から、重ねずに当たるものを返す */
-function searchNames(query: string, pick: (b: SuggestBook) => { name: string; reading?: string } | null): string[] {
-  if (!query.trim()) return []
-  const q = normalize(query)
-  const seen = new Set<string>()
-  const results: string[] = []
-  for (const b of allSuggestBooks()) {
-    const p = pick(b)
-    if (!p || !p.name.trim()) continue
-    const key = normalize(p.name)
-    if (seen.has(key)) continue
-    seen.add(key)
-    if (hits(p.name, p.reading, q)) results.push(p.name)
-    if (results.length === SUGGEST_LIMIT) break
-  }
-  return results
-}
-
-/** 著者名の欄: 著者名（とその読み）で著者を探す */
-export function searchAuthors(query: string): string[] {
-  return searchNames(query, b => ({ name: b.author, reading: readingOf(b.author, b.authorReading) }))
-}
-
-/** 出版社の欄: 出版社名で出版社を探す（出版社には読みのデータがない） */
-export function searchPublishers(query: string): string[] {
-  return searchNames(query, b => (b.publisher ? { name: b.publisher } : null))
-}

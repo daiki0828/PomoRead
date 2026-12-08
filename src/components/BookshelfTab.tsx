@@ -20,8 +20,8 @@ import {
   IconSearch,
 } from '@tabler/icons-react'
 import type { Book, BookStatus, Genre } from '../types'
-import { searchSuggestions, searchAuthors, searchPublishers, searchBooksBy, addUserSuggestion, addToAdminBooksCache, readingOf, type SuggestBook } from '../suggestBooks'
-import { SuggestList, useSuggest, nameOrBookItems, type NameOrBook } from './SuggestList'
+import { searchSuggestions, searchBooksBy, addUserSuggestion, addToAdminBooksCache, readingOf, type SuggestBook } from '../suggestBooks'
+import { SuggestList, useSuggest } from './SuggestList'
 import { addSuggestBook } from '../lib/db'
 import { useAuth } from '../auth/AuthContext'
 import { validateBookFields, hasErrors, formatCcode } from '../lib/validate'
@@ -172,10 +172,6 @@ function renderBook(s: SuggestBook) {
   )
 }
 
-function renderNameOrBook(item: NameOrBook<SuggestBook>) {
-  return item.kind === 'name' ? <span className="suggest-title">{item.name}</span> : renderBook(item.book)
-}
-
 export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props) {
   const { user } = useAuth()
   const [showHelp, setShowHelp] = useState(false)
@@ -195,12 +191,11 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
   const [memoInput, setMemoInput] = useState<Record<string, string>>({})
   // サジェストは入力欄ごとに分ける（タイトル・著者名・出版社）
   const titleSuggest = useSuggest<SuggestBook>()
-  // 著者名・出版社の欄には、名前の候補と、その名前の本の候補を出す
-  const authorSuggest = useSuggest<NameOrBook<SuggestBook>>()
-  const publisherSuggest = useSuggest<NameOrBook<SuggestBook>>()
-  const NAME_LIMIT = 3
-  const authorItems = (q: string) => nameOrBookItems(searchAuthors(q).slice(0, NAME_LIMIT), searchBooksBy('author', q))
-  const publisherItems = (q: string) => nameOrBookItems(searchPublishers(q).slice(0, NAME_LIMIT), searchBooksBy('publisher', q))
+  // 著者名・出版社の欄には、その著者・出版社の本の候補だけを出す（選ぶとタイトルなどもまとめて入る）
+  const authorSuggest = useSuggest<SuggestBook>()
+  const publisherSuggest = useSuggest<SuggestBook>()
+  const authorItems = (q: string) => searchBooksBy('author', q)
+  const publisherItems = (q: string) => searchBooksBy('publisher', q)
   const detailsFromSuggestion = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -240,20 +235,18 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
     setDetails(d => ({ ...d, author: value }))
     authorSuggest.show(authorItems(value))
   }
-  const applyAuthor = (item: NameOrBook<SuggestBook>) => {
+  const applyAuthor = (s: SuggestBook) => {
     authorSuggest.clear()
-    if (item.kind === 'book') applySuggestion(item.book)
-    else setDetails(d => ({ ...d, author: item.name }))
+    applySuggestion(s)
   }
 
   const handlePublisherChange = (value: string) => {
     setDetails(d => ({ ...d, publisher: value }))
     publisherSuggest.show(publisherItems(value))
   }
-  const applyPublisher = (item: NameOrBook<SuggestBook>) => {
+  const applyPublisher = (s: SuggestBook) => {
     publisherSuggest.clear()
-    if (item.kind === 'book') applySuggestion(item.book)
-    else setDetails(d => ({ ...d, publisher: item.name }))
+    applySuggestion(s)
   }
 
   const handleSubmit = () => {
@@ -399,8 +392,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
               items={authorSuggest.items}
               active={authorSuggest.active}
               onPick={applyAuthor}
-              groupOf={item => (item.kind === 'name' ? '著者名' : '本')}
-              render={renderNameOrBook}
+              render={renderBook}
             />
           </div>
           <button className="btn-primary quick-add-btn" onClick={handleSubmit} disabled={!quickTitle.trim() || !details.author.trim()}>
@@ -431,8 +423,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
                 items={publisherSuggest.items}
                 active={publisherSuggest.active}
                 onPick={applyPublisher}
-                groupOf={item => (item.kind === 'name' ? '出版社' : '本')}
-                render={renderNameOrBook}
+                render={renderBook}
               />
             </div>
             <div className="form-field">
