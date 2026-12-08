@@ -73,7 +73,8 @@ jobs:
           {
             echo "## 本番に出す前のプレビュー"
             echo ""
-            echo "https://$STAGING_HOST （この版のアドレス: $url）"
+            # この版だけの vercel.app のアドレスは、Vercel にログインしないと開けないので出さない
+            echo "https://$STAGING_HOST"
             echo ""
             echo "動きを確かめてから、この実行の画面で「Review deployments」→「production」を承認すると、データベースと pomoread.com に反映されます。"
             echo "プレビューも本番と同じデータベースを使うので、データを書き換える操作は本番のデータに入ります。"
@@ -99,7 +100,7 @@ jobs:
           body=$(cat <<BODY
           本番に出す前のプレビューができました。承認するまで本番（pomoread.com・データベース・TestFlight）には反映されません。
 
-          - プレビュー: https://$STAGING_HOST （この版だけのアドレス: $URL）
+          - プレビュー: https://$STAGING_HOST
           - 承認・却下: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
             - 「Review deployments」→「Production」→「Approve and deploy」または「Reject」
 
@@ -110,7 +111,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           COMMENT_ID: ${{ needs.notify.outputs.comment_id }}
-          URL: ${{ steps.preview.outputs.url }}
           STAGING_HOST: staging.pomoread.com
 
   approve:
