@@ -28,6 +28,7 @@ import type { FieldErrors } from '../lib/validate'
 import { onReadingsUpdated } from '../lib/japanese'
 import { normalize } from '../suggestBooks'
 import HelpModal from './HelpModal'
+import { isImeKey } from '../lib/ime'
 
 const BOOKSHELF_HELP = [
   {
@@ -215,6 +216,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (isImeKey(e)) return
     if (suggestions.length === 0) {
       if (e.key === 'Enter') handleSubmit()
       return
@@ -378,7 +380,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
               className="quick-add-input author-input"
               value={details.author}
               onChange={e => setDetails({ ...details, author: e.target.value })}
-              onKeyDown={e => { if (e.key === 'Enter') handleSubmit() }}
+              onKeyDown={e => { if (e.key === 'Enter' && !isImeKey(e)) handleSubmit() }}
               placeholder="著者名 *"
               autoComplete="off"
             />
