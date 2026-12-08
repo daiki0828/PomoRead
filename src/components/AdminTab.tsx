@@ -13,6 +13,9 @@ import type { Profile, UserRole, SuggestBookDB, SuggestStatus, Feedback, Feedbac
 import type { AdminAction } from '../types'
 import ConfirmDialog from './ConfirmDialog'
 import HelpModal from './HelpModal'
+import { BusyLabel, Spinner } from './Busy'
+import { useBusyAction } from '../hooks/useBusyAction'
+import { withTimeout, TIMEOUT_MS } from '../lib/withTimeout'
 import { markFeedbackViewed, readFeedbackViewed } from '../lib/feedbackAlerts'
 import IssueMenu from './IssueMenu'
 import type { HelpItem } from './HelpModal'
@@ -114,6 +117,10 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
   const [suggestAdding, setSuggestAdding] = useState(false)
   const [seeding, setSeeding] = useState(false)
   const [seedProgress, setSeedProgress] = useState<string | null>(null)
+  const [seedError, setSeedError] = useState<string | null>(null)
+  const seedCancelled = useRef(false)
+  // 一覧の中のボタン（状態の変更・保存など）の実行中と失敗
+  const action = useBusyAction()
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editForm, setEditForm] = useState({ title: '', author: '', genre: 'その他', publisher: '', totalPages: '', isbn: '', ccode: '', catalogNumber: '', ndc: '' })
   const [suggestSearch, setSuggestSearch] = useState('')
@@ -131,7 +138,11 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
     setLoading(true)
     setLoadError(false)
     try {
-      const [p, b, s, a, sb, fb] = await Promise.all([getAllProfiles(), getAllBooksAdmin(), getAllSessionsAdmin(), getAdminActions(), getSuggestBooks(), getFeedbackList()])
+      // 通信できないときに読み込み中のままにならないよう、時間切れを付ける（Issue #165）
+      const [p, b, s, a, sb, fb] = await withTimeout(
+        Promise.all([getAllProfiles(), getAllBooksAdmin(), getAllSessionsAdmin(), getAdminActions(), getSuggestBooks(), getFeedbackList()]),
+        TIMEOUT_MS * 2,
+      )
       setProfiles(p)
       setBooks(b)
       setSessions(s)
@@ -232,24 +243,40 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
 
   const handleSeedSuggests = async () => {
     setSeeding(true)
+    setSeedError(null)
+    seedCancelled.current = false
     setSeedProgress('投入中...')
     let count = 0
-    for (const book of SUGGEST_BOOKS) {
-      await addSuggestBook({
-        title: book.title,
-        author: book.author,
-        genre: book.genre,
-        publisher: book.publisher,
-        totalPages: book.totalPages,
-      })
-      count++
-      setSeedProgress(`${count} / ${SUGGEST_BOOKS.length} 件処理中...`)
+    try {
+      for (const book of SUGGEST_BOOKS) {
+        // 「中止」を押したら、今の 1 件が終わったところで止める
+        if (seedCancelled.current) break
+        await withTimeout(addSuggestBook({
+          title: book.title,
+          author: book.author,
+          genre: book.genre,
+          publisher: book.publisher,
+          totalPages: book.totalPages,
+        }), TIMEOUT_MS)
+        count++
+        setSeedProgress(`${count} / ${SUGGEST_BOOKS.length} 件処理中...`)
+      }
+    } catch {
+      setSeedError(`${count} 件目のあとで止まりました。もう一度押すと続きから入れ直します`)
     }
+    try {
+      const sb = await withTimeout(getSuggestBooks(), TIMEOUT_MS)
+      setSuggestBooks(sb)
+      setAdminBooksCache(sb, user?.id)
+    } catch { /* 一覧の読み直しに失敗しても、投入した分はデータベースに残っている */ }
+    setSeedProgress(null)
+    setSeeding(false)
+  }
+
+  const reloadSuggests = async () => {
     const sb = await getSuggestBooks()
     setSuggestBooks(sb)
     setAdminBooksCache(sb, user?.id)
-    setSeedProgress(null)
-    setSeeding(false)
   }
 
   const handleAddSuggest = async () => {
@@ -258,7 +285,7 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
     setSuggestAddErrors(errs)
     if (hasErrors(errs)) return
     setSuggestAdding(true)
-    try {
+    const ok = await action.run('add-suggest', async () => {
       const newTitle = suggestForm.title.trim()
       await addSuggestBook({
         title: newTitle,
@@ -271,17 +298,13 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
         catalogNumber: suggestForm.catalogNumber.trim() || undefined,
         ndc: suggestForm.ndc.trim() || undefined,
       })
-      const sb = await getSuggestBooks()
-      setSuggestBooks(sb)
-      setAdminBooksCache(sb, user?.id)
+      await reloadSuggests()
+    })
+    if (ok) {
       setSuggestForm({ title: '', author: '', genre: 'その他', publisher: '', totalPages: '', isbn: '', ccode: '', catalogNumber: '', ndc: '' })
       setSuggestAddErrors({})
-    } catch (e) {
-      console.error('サジェスト追加エラー:', e)
-      alert(`追加に失敗しました: ${e instanceof Error ? e.message : String(e)}`)
-    } finally {
-      setSuggestAdding(false)
     }
+    setSuggestAdding(false)
   }
 
   const handleEditStart = (sb: SuggestBookDB) => {
@@ -293,7 +316,8 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
     const errs = validateBookFields(editForm)
     setSuggestEditErrors(errs)
     if (hasErrors(errs)) return
-    await updateSuggestBook({
+    const ok = await action.run(`edit-${id}`, async () => {
+     await updateSuggestBook({
       id,
       title: editForm.title.trim(),
       author: formatAuthor(editForm.author.trim()),
@@ -304,12 +328,12 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
       ccode: editForm.ccode.trim() || undefined,
       catalogNumber: editForm.catalogNumber.trim() || undefined,
       ndc: editForm.ndc.trim() || undefined,
+     })
+     await reloadSuggests()
     })
+    if (!ok) return
     setEditingId(null)
     setSuggestEditErrors({})
-    const sb = await getSuggestBooks()
-    setSuggestBooks(sb)
-    setAdminBooksCache(sb, user?.id)
   }
 
   const handleDeleteSuggest = (id: string) => {
@@ -323,19 +347,15 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
       requireReason: false,
       onConfirm: async () => {
         await deleteSuggestBook(id)
-        const sb = await getSuggestBooks()
-        setSuggestBooks(sb)
-        setAdminBooksCache(sb, user?.id)
+        await reloadSuggests()
       },
     })
   }
 
-  const handleSuggestStatus = async (id: string, status: SuggestStatus) => {
+  const handleSuggestStatus = (id: string, status: SuggestStatus) => action.run(`status-${id}-${status}`, async () => {
     await updateSuggestStatus(id, status)
-    const sb = await getSuggestBooks()
-    setSuggestBooks(sb)
-    setAdminBooksCache(sb, user?.id)
-  }
+    await reloadSuggests()
+  })
 
   const totalSessions = sessions.length
   const totalMinutes = sessions.reduce((sum, s) => sum + s.duration, 0)
@@ -395,7 +415,16 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
       </div>
 
       {loading ? (
-        <div className="admin-loading">読み込み中...</div>
+        <div className="admin-loading" role="status" aria-label="読み込み中">
+          {/* 中身の形だけを薄く出して光らせる（スケルトン）。動きを減らす設定では光らない */}
+          {[0, 1, 2, 3].map(i => (
+            <div key={i} className="skeleton-card" aria-hidden="true">
+              <span className="skeleton-line skeleton-line--wide" />
+              <span className="skeleton-line" />
+            </div>
+          ))}
+          <p className="admin-loading-text"><BusyLabel busy busyText="読み込み中..." slowAfter={5000}>{null}</BusyLabel></p>
+        </div>
       ) : loadError ? (
         <div className="admin-load-error">
           <p>データの読み込みに失敗しました</p>
@@ -553,14 +582,18 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
                           <button
                             key={val}
                             className={`feedback-status-btn feedback-status-btn--${val}${f.status === val ? ' active' : ''}`}
+                            disabled={action.busyKey !== null}
                             onClick={async () => {
                               if (f.status === val) return
-                              await updateFeedbackStatus(f.id, val)
-                              setFeedbackList(prev => prev.map(x => x.id === f.id ? { ...x, status: val } : x))
+                              const ok = await action.run(`fb-${f.id}-${val}`, () => updateFeedbackStatus(f.id, val))
+                              if (ok) setFeedbackList(prev => prev.map(x => x.id === f.id ? { ...x, status: val } : x))
                             }}
-                          >{label}</button>
+                          ><BusyLabel busy={action.isBusy(`fb-${f.id}-${val}`)} busyText={label}>{label}</BusyLabel></button>
                         ))}
                       </div>
+                      {([['pending'], ['in_progress'], ['done'], ['rejected']] as [FeedbackStatus][]).map(([val]) => action.errorFor(`fb-${f.id}-${val}`) && (
+                        <p key={val} className="admin-action-error error-shake" role="alert">{action.errorFor(`fb-${f.id}-${val}`)}</p>
+                      ))}
                     </div>
                   )
                 })}
@@ -628,16 +661,19 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
               onClick={handleAddSuggest}
               disabled={suggestAdding || !suggestForm.title.trim() || !suggestForm.author.trim() || !suggestForm.publisher.trim()}
             >
-              <IconPlus size={15} /> 追加
+              <BusyLabel busy={suggestAdding} busyText="追加中..."><IconPlus size={15} /> 追加</BusyLabel>
             </button>
           </div>
+          {action.errorFor('add-suggest') && <p className="admin-action-error error-shake" role="alert">{action.errorFor('add-suggest')}</p>}
           {suggestBooks.length < SUGGEST_BOOKS.length && (
             <div className="admin-seed-row">
               <span className="admin-seed-hint">初期サジェスト（{SUGGEST_BOOKS.length}件）がDBに未登録です</span>
               <button className="admin-suggest-add-btn" onClick={handleSeedSuggests} disabled={seeding}>
                 <IconPlus size={15} /> 初期データを投入
               </button>
-              {seedProgress && <span className="admin-seed-progress">{seedProgress}</span>}
+              {seedProgress && <span className="admin-seed-progress" role="status"><Spinner size={12} /> {seedProgress}</span>}
+              {seeding && <button className="admin-ban-btn" onClick={() => { seedCancelled.current = true }}><IconX size={15} /> 中止</button>}
+              {seedError && <span className="admin-action-error error-shake" role="alert">{seedError}</span>}
             </div>
           )}
           <div className="bookshelf-search-wrap" style={{ margin: '8px 0' }}>
@@ -724,9 +760,12 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
                     </div>
                   </div>
                   <div className="admin-suggest-edit-actions">
-                    <button className="admin-suggest-add-btn" onClick={() => handleEditSave(sb.id)} disabled={!editForm.title.trim() || !editForm.author.trim() || !editForm.publisher.trim()}><IconDeviceFloppy size={15} /> 保存</button>
-                    <button className="admin-ban-btn" onClick={() => setEditingId(null)}><IconX size={15} /> キャンセル</button>
+                    <button className="admin-suggest-add-btn" onClick={() => handleEditSave(sb.id)} disabled={action.isBusy(`edit-${sb.id}`) || !editForm.title.trim() || !editForm.author.trim() || !editForm.publisher.trim()}>
+                      <BusyLabel busy={action.isBusy(`edit-${sb.id}`)} busyText="保存中..."><IconDeviceFloppy size={15} /> 保存</BusyLabel>
+                    </button>
+                    <button className="admin-ban-btn" onClick={() => { setEditingId(null); action.clearError() }} disabled={action.isBusy(`edit-${sb.id}`)}><IconX size={15} /> キャンセル</button>
                   </div>
+                  {action.errorFor(`edit-${sb.id}`) && <p className="admin-action-error error-shake" role="alert">{action.errorFor(`edit-${sb.id}`)}</p>}
                 </div>
               ) : (
                 <div key={sb.id} className="admin-user-card">
@@ -744,18 +783,21 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
                   </div>
                   <div className="admin-user-actions">
                     {(sb.status ?? 'approved') !== 'approved' && (
-                      <button className="admin-edit-btn" onClick={() => handleSuggestStatus(sb.id, 'approved')} title={sb.status === 'pending' ? '承認して全ユーザーに公開' : '公開に戻す'}>
-                        <IconCheck size={15} /> {sb.status === 'pending' ? '承認' : '公開に戻す'}
+                      <button className="admin-edit-btn" onClick={() => handleSuggestStatus(sb.id, 'approved')} disabled={action.busyKey !== null} title={sb.status === 'pending' ? '承認して全ユーザーに公開' : '公開に戻す'}>
+                        <BusyLabel busy={action.isBusy(`status-${sb.id}-approved`)} busyText="変更中..."><IconCheck size={15} /> {sb.status === 'pending' ? '承認' : '公開に戻す'}</BusyLabel>
                       </button>
                     )}
                     {(sb.status ?? 'approved') !== 'hidden' && (
-                      <button className="admin-ban-btn" onClick={() => handleSuggestStatus(sb.id, 'hidden')} title="だれの候補にも出さない">
-                        <IconEyeOff size={15} /> 非表示
+                      <button className="admin-ban-btn" onClick={() => handleSuggestStatus(sb.id, 'hidden')} disabled={action.busyKey !== null} title="だれの候補にも出さない">
+                        <BusyLabel busy={action.isBusy(`status-${sb.id}-hidden`)} busyText="変更中..."><IconEyeOff size={15} /> 非表示</BusyLabel>
                       </button>
                     )}
                     <button className="admin-edit-btn" onClick={() => handleEditStart(sb)} title="編集"><IconPencil size={15} /> 編集</button>
                     <button className="admin-delete-btn" onClick={() => handleDeleteSuggest(sb.id)} title="削除"><IconTrash size={15} /> 削除</button>
                   </div>
+                  {(action.errorFor(`status-${sb.id}-approved`) ?? action.errorFor(`status-${sb.id}-hidden`)) && (
+                    <p className="admin-action-error error-shake" role="alert">{action.errorFor(`status-${sb.id}-approved`) ?? action.errorFor(`status-${sb.id}-hidden`)}</p>
+                  )}
                 </div>
               ))}
                 </div>

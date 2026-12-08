@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import AuthModal from '../auth/AuthModal'
 
 const mocks = vi.hoisted(() => ({
@@ -45,5 +45,28 @@ describe('メール送信後の迷惑メールフォルダの案内', () => {
   it('送信前のフォームには案内を表示しない', () => {
     render(<AuthModal onClose={vi.fn()} />)
     expect(screen.queryByText(SPAM_NOTE)).not.toBeInTheDocument()
+  })
+})
+
+describe('送信中の表示と時間切れ（Issue #165）', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    mocks.resetPassword.mockImplementation(() => Promise.resolve(null))
+  })
+
+  it('送信中は回る印と「処理中...」を出し、15 秒たっても終わらなければ、理由を出してもう一度押せるようにする', async () => {
+    vi.useFakeTimers()
+    mocks.resetPassword.mockImplementation(() => new Promise(() => {}))
+    render(<AuthModal onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'パスワードをお忘れですか？' }))
+    fireEvent.change(screen.getByPlaceholderText('メールアドレス'), { target: { value: 'a@example.com' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'リセットメールを送信' })) })
+
+    expect(screen.getByText('処理中...')).toBeInTheDocument()
+    expect(document.querySelector('.auth-submit .spinner')).not.toBeNull()
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+    expect(screen.getByText(/時間がかかっています。通信の状態を確かめて/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'リセットメールを送信' })).toBeEnabled()
   })
 })
