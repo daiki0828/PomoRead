@@ -199,27 +199,34 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
   const authorSuggest = useSuggest<NameOrBook<SuggestBook>>()
   const publisherSuggest = useSuggest<NameOrBook<SuggestBook>>()
   const NAME_LIMIT = 3
-  const authorItems = (q: string) => nameOrBookItems(searchAuthors(q).slice(0, NAME_LIMIT), searchBooksBy('author', q))
-  const publisherItems = (q: string) => nameOrBookItems(searchPublishers(q).slice(0, NAME_LIMIT), searchBooksBy('publisher', q))
+  // 本の候補は、ほかの欄に入力済みの著者名・出版社でしぼる（著者名を先に入れたら、その著者の本だけを出す）
+  const titleItems = (q: string, d: { author: string; publisher: string } = details) => searchSuggestions(q, { author: d.author, publisher: d.publisher })
+  const authorItems = (q: string) => nameOrBookItems(searchAuthors(q).slice(0, NAME_LIMIT), searchBooksBy('author', q, { publisher: details.publisher }))
+  const publisherItems = (q: string) => nameOrBookItems(searchPublishers(q).slice(0, NAME_LIMIT), searchBooksBy('publisher', q, { author: details.author }))
   const detailsFromSuggestion = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   // 読み方の辞書の読み込みが入力より遅れて終わったときも、入力中の文字でサジェストを出し直す（Issue #164）
   const quickTitleRef = useRef(quickTitle)
   useEffect(() => { quickTitleRef.current = quickTitle }, [quickTitle])
+  const detailsRef = useRef(details)
+  useEffect(() => { detailsRef.current = details }, [details])
   const showTitleSuggest = titleSuggest.show
   useEffect(() => onReadingsUpdated(() => {
-    if (quickTitleRef.current.trim()) showTitleSuggest(searchSuggestions(quickTitleRef.current))
+    const d = detailsRef.current
+    if (quickTitleRef.current.trim()) showTitleSuggest(searchSuggestions(quickTitleRef.current, { author: d.author, publisher: d.publisher }))
   }), [showTitleSuggest])
 
   const handleTitleChange = (value: string) => {
-    if (detailsFromSuggestion.current) {
+    // 候補から入れた著者名などは、タイトルを打ち直したら消す（そのときは、しぼらずに探す）
+    const fromSuggestion = detailsFromSuggestion.current
+    if (fromSuggestion) {
       setDetails(emptyDetails)
       setShowDetails(false)
       detailsFromSuggestion.current = false
     }
     setQuickTitle(value)
-    titleSuggest.show(searchSuggestions(value))
+    titleSuggest.show(titleItems(value, fromSuggestion ? emptyDetails : details))
   }
 
   const applySuggestion = (s: SuggestBook) => {
@@ -372,7 +379,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
                 className="quick-add-input"
                 value={quickTitle}
                 onChange={e => handleTitleChange(e.target.value)}
-                onCompositionEnd={e => titleSuggest.show(searchSuggestions((e.target as HTMLInputElement).value))}
+                onCompositionEnd={e => titleSuggest.show(titleItems((e.target as HTMLInputElement).value))}
                 onKeyDown={handleKeyDown}
                 onBlur={() => setTimeout(titleSuggest.clear, 150)}
                 placeholder="タイトル *"

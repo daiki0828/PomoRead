@@ -220,8 +220,19 @@ const allSuggestBooks = (): SuggestBook[] => [...SUGGEST_BOOKS, ...getUserSugges
 const hits = (text: string, reading: string | undefined, q: string) =>
   normalize(text).includes(q) || (reading !== undefined && normalize(reading).includes(q))
 
+/** ほかの欄に入力済みの著者名・出版社。本の候補をこれでしぼる（空の項目ではしぼらない） */
+export interface BookFilter { author?: string; publisher?: string }
+
+const matchesFilter = (b: SuggestBook, f: BookFilter): boolean => {
+  const author = normalize(f.author ?? '')
+  if (author && !hits(b.author, readingOf(b.author, b.authorReading), author)) return false
+  const publisher = normalize(f.publisher ?? '')
+  if (publisher && !(b.publisher && hits(b.publisher, undefined, publisher))) return false
+  return true
+}
+
 /** タイトルの欄: タイトル（とその読み）で本を探す */
-export function searchSuggestions(query: string): SuggestBook[] {
+export function searchSuggestions(query: string, filter: BookFilter = {}): SuggestBook[] {
   if (!query.trim()) return []
   const q = normalize(query)
   const seen = new Set<string>()
@@ -229,7 +240,7 @@ export function searchSuggestions(query: string): SuggestBook[] {
   for (const b of allSuggestBooks()) {
     const key = `${normalize(b.title)}|${normalize(b.author)}|${normalize(b.publisher ?? '')}`
     if (seen.has(key)) continue
-    if (hits(b.title, readingOf(b.title, b.titleReading), q)) { seen.add(key); results.push(b) }
+    if (hits(b.title, readingOf(b.title, b.titleReading), q) && matchesFilter(b, filter)) { seen.add(key); results.push(b) }
     if (results.length === SUGGEST_LIMIT) break
   }
   return results
@@ -239,7 +250,7 @@ export function searchSuggestions(query: string): SuggestBook[] {
 export const SUGGEST_BOOK_LIMIT = 5
 
 /** 著者名・出版社の欄: その項目で本を探す（著者名は読みでも当たる） */
-export function searchBooksBy(field: 'author' | 'publisher', query: string): SuggestBook[] {
+export function searchBooksBy(field: 'author' | 'publisher', query: string, filter: BookFilter = {}): SuggestBook[] {
   if (!query.trim()) return []
   const q = normalize(query)
   const seen = new Set<string>()
@@ -250,7 +261,7 @@ export function searchBooksBy(field: 'author' | 'publisher', query: string): Sug
     const hit = field === 'author'
       ? hits(b.author, readingOf(b.author, b.authorReading), q)
       : !!b.publisher && hits(b.publisher, undefined, q)
-    if (hit) { seen.add(key); results.push(b) }
+    if (hit && matchesFilter(b, filter)) { seen.add(key); results.push(b) }
     if (results.length === SUGGEST_BOOK_LIMIT) break
   }
   return results
