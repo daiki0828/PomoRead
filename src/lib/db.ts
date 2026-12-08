@@ -102,22 +102,37 @@ function sessionFromRow(row: SessionRow): Session {
 
 // ---- books ----
 
+// 直前の読み書きで、ログインしているのにサーバーに届かず、端末の記録で代わりにしたか（Issue #165）。
+// 同期の表示を「同期済み」ではなく「オフライン」にするのに使う
+let fellBack = false
+export const usedLocalFallback = () => fellBack
+export const resetLocalFallback = () => { fellBack = false }
+
+/** ログインの確認が、ログインしていないからではなく、通信の失敗で終わったか */
+function isNetworkAuthError(error: { name?: string } | null): boolean {
+  return !!error && error.name !== 'AuthSessionMissingError'
+}
+
 export async function getBooks(): Promise<Book[]> {
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return lsGetBooks()
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  if (!user) {
+    if (isNetworkAuthError(userError)) fellBack = true
+    return lsGetBooks()
+  }
 
   const { data, error } = await supabase
     .from('books')
     .select('*')
     .eq('user_id', user.id)
     .order('created_at', { ascending: true })
-  if (error) return lsGetBooks()
+  if (error) { fellBack = true; return lsGetBooks() }
   return (data ?? []).map(r => fromRow(r as unknown as BookRow))
 }
 
 export async function saveBook(book: Book): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
   if (!user) {
+    if (isNetworkAuthError(userError)) fellBack = true
     const books = lsGetBooks()
     const idx = books.findIndex(b => b.id === book.id)
     if (idx >= 0) books[idx] = book; else books.push(book)
@@ -129,8 +144,9 @@ export async function saveBook(book: Book): Promise<void> {
 }
 
 export async function saveAllBooks(books: Book[]): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
   if (!user) {
+    if (isNetworkAuthError(userError)) fellBack = true
     lsSaveBooks(books)
     return
   }
@@ -139,8 +155,9 @@ export async function saveAllBooks(books: Book[]): Promise<void> {
 }
 
 export async function deleteBook(id: string): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
   if (!user) {
+    if (isNetworkAuthError(userError)) fellBack = true
     lsSaveBooks(lsGetBooks().filter(b => b.id !== id))
     return
   }
@@ -150,21 +167,25 @@ export async function deleteBook(id: string): Promise<void> {
 // ---- sessions ----
 
 export async function getSessions(): Promise<Session[]> {
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return lsGetSessions()
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  if (!user) {
+    if (isNetworkAuthError(userError)) fellBack = true
+    return lsGetSessions()
+  }
 
   const { data, error } = await supabase
     .from('sessions')
     .select('*')
     .eq('user_id', user.id)
     .order('date', { ascending: true })
-  if (error) return lsGetSessions()
+  if (error) { fellBack = true; return lsGetSessions() }
   return (data ?? []).map(r => sessionFromRow(r as unknown as SessionRow))
 }
 
 export async function saveSession(session: Session): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
   if (!user) {
+    if (isNetworkAuthError(userError)) fellBack = true
     const sessions = lsGetSessions()
     lsSaveSessions([...sessions, session])
     return

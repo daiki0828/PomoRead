@@ -11,11 +11,12 @@ import AdminTab, { type AdminSection } from './components/AdminTab'
 import { useFeedbackAlerts } from './hooks/useFeedbackAlerts'
 import { registerAdminPush } from './lib/adminPush'
 import SyncIndicator from './components/SyncIndicator'
+import SplashScreen from './components/SplashScreen'
 import TutorialOverlay, { shouldShowTutorial } from './components/TutorialOverlay'
 import AuthModal from './auth/AuthModal'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import type { Book, Session } from './types'
-import { getBooks, saveBook, saveAllBooks, deleteBook, getSessions, saveSession, getSuggestBooks } from './lib/db'
+import { getBooks, saveBook, saveAllBooks, deleteBook, getSessions, saveSession, getSuggestBooks, usedLocalFallback, resetLocalFallback } from './lib/db'
 import { setAdminBooksCache, SUGGEST_BOOKS, getUserSuggestions } from './suggestBooks'
 import { buildReadingIndex } from './lib/japanese'
 
@@ -38,6 +39,8 @@ function AppInner() {
   const [splashDone, setSplashDone] = useState(false)
   const [splashVisible, setSplashVisible] = useState(true)
   const [showTutorial, setShowTutorial] = useState(false)
+  // 数を増やすと、サーバーからの読み込みをやり直す（オフラインの表示を押したとき）
+  const [reloadKey, setReloadKey] = useState(0)
   // 管理タブを開くときの最初の画面。通知から開いたときはフィードバックにする（key を変えて開き直す）
   const [adminView, setAdminView] = useState<{ section: AdminSection; key: number }>({ section: 'users', key: 0 })
   const isAdmin = role === 'admin'
@@ -119,13 +122,15 @@ function AppInner() {
       setSyncState('offline')
       setDataLoaded(true)
     }, 8000)
+    resetLocalFallback()
     Promise.all([getBooks(), getSessions(), getSuggestBooks()])
       .then(([b, s, sb]) => {
         clearTimeout(timeout)
         setBooks(b)
         setSessions(s)
         setAdminBooksCache(sb, user?.id)
-        setSyncState('synced')
+        // サーバーに届かず端末の記録を出したときは「オフライン」にして、押すと読み込み直せるようにする
+        setSyncState(usedLocalFallback() ? 'offline' : 'synced')
         setDataLoaded(true)
         if (shouldShowTutorial()) setShowTutorial(true)
         const allTexts = [
@@ -135,7 +140,7 @@ function AppInner() {
         buildReadingIndex(allTexts)
       })
       .catch(() => { clearTimeout(timeout); setSyncState('offline'); setDataLoaded(true) })
-  }, [authLoading, user])
+  }, [authLoading, user, reloadKey])
 
   useEffect(() => {
     const root = document.documentElement
@@ -149,9 +154,11 @@ function AppInner() {
 
   const withSync = useCallback(async (fn: () => Promise<void>) => {
     setSyncState('syncing')
+    resetLocalFallback()
     try {
       await fn()
-      setSyncState('synced')
+      // サーバーに届かず端末に保存したときは「オフライン」にする（次の起動・ログインで送り直す）
+      setSyncState(usedLocalFallback() ? 'offline' : 'synced')
     } catch {
       setSyncState('offline')
     }
@@ -191,28 +198,7 @@ function AppInner() {
   }, [withSync])
 
   if (splashVisible) {
-    const exiting = !authLoading && dataLoaded && splashDone
-    return (
-      <div className={`app-splash${exiting ? ' exiting' : ''}`}>
-        <div className="app-splash-icon">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96">
-            <rect width="64" height="64" rx="14" fill="#534AB7"/>
-            <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="3.5"/>
-            <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,0.75)" strokeWidth="3.5"
-              strokeDasharray="122.5 40.8" strokeLinecap="round"
-              transform="rotate(-90 32 32)"/>
-            <path d="M18 22 C18 21 20 20 25 20 C28.5 20 31 21.5 31 22.5 L31 43 C29 42 26 41.5 22 42 C19.5 42.5 18 42 18 41 Z" fill="white"/>
-            <path d="M46 22 C46 21 44 20 39 20 C35.5 20 33 21.5 33 22.5 L33 43 C35 42 38 41.5 42 42 C44.5 42.5 46 42 46 41 Z" fill="rgba(255,255,255,0.7)"/>
-            <line x1="32" y1="21" x2="32" y2="43" stroke="#534AB7" strokeWidth="1.5" opacity="0.5"/>
-            <line x1="21" y1="27" x2="29" y2="26.5" stroke="#534AB7" strokeWidth="1.2" opacity="0.25" strokeLinecap="round"/>
-            <line x1="21" y1="30.5" x2="29" y2="30" stroke="#534AB7" strokeWidth="1.2" opacity="0.25" strokeLinecap="round"/>
-            <line x1="21" y1="34" x2="27" y2="33.5" stroke="#534AB7" strokeWidth="1.2" opacity="0.25" strokeLinecap="round"/>
-          </svg>
-        </div>
-        <h1 className="app-splash-title">PomoRead</h1>
-        <p className="app-splash-sub">読書ポモドーロタイマー</p>
-      </div>
-    )
+    return <SplashScreen exiting={!authLoading && dataLoaded && splashDone} />
   }
 
   return (
@@ -220,7 +206,7 @@ function AppInner() {
       <div className="app-top">
       <header className="app-header">
         <h1 className="app-title">PomoRead</h1>
-        <SyncIndicator state={syncState} isLoggedIn={!!user} />
+        <SyncIndicator state={syncState} isLoggedIn={!!user} onRetry={() => setReloadKey(k => k + 1)} />
       </header>
 
       <nav className="tab-nav">

@@ -154,13 +154,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const signIn = async (email: string, password: string): Promise<string | null> => {
-    const timeout = new Promise<{ error: { message: string } }>(resolve =>
-      setTimeout(() => resolve({ error: { message: 'タイムアウトしました。再度お試しください' } }), 15000)
-    )
-    const { error } = await Promise.race([
-      supabase.auth.signInWithPassword({ email, password }),
-      timeout,
-    ])
+    // 時間切れは、ログインの画面（AuthModal）の側で付ける
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
     return error?.message ?? null
   }
 

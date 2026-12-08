@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import SettingsTab from '../components/SettingsTab'
 
 const mocks = vi.hoisted(() => ({
@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   signOut: vi.fn(),
   deleteAccount: vi.fn(),
   updateUser: vi.fn(() => Promise.resolve({ error: null as { message: string } | null })),
+  submitFeedback: vi.fn(() => Promise.resolve()),
 }))
 
 vi.mock('../auth/AuthContext', () => ({
@@ -28,7 +29,7 @@ vi.mock('../lib/supabase', () => ({
 }))
 
 vi.mock('../lib/db', () => ({
-  submitFeedback: vi.fn(),
+  submitFeedback: mocks.submitFeedback,
 }))
 
 const defaultProps = {
@@ -120,5 +121,49 @@ describe('passwordRecoveryMode が true の場合', () => {
 
     expect(await screen.findByText('パスワードの変更に失敗しました')).toBeInTheDocument()
     expect(mocks.clearPasswordRecoveryMode).not.toHaveBeenCalled()
+  })
+})
+
+describe('実行中の表示と時間切れ（Issue #165）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.passwordRecoveryMode = true
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('パスワードの変更が終わらなければ、15 秒で理由を出して、もう一度押せるようにする', async () => {
+    vi.useFakeTimers()
+    mocks.updateUser.mockImplementation(() => new Promise(() => {}))
+    render(<SettingsTab {...defaultProps} />)
+    fireEvent.change(screen.getByPlaceholderText('新しいパスワード（8文字以上）'), { target: { value: 'newpass123' } })
+    fireEvent.change(screen.getByPlaceholderText('パスワードを再入力'), { target: { value: 'newpass123' } })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'パスワードを更新' })) })
+    expect(screen.getByText('変更中...')).toBeInTheDocument()
+    await act(async () => { await vi.advanceTimersByTimeAsync(15000) })
+    expect(screen.getByRole('alert')).toHaveTextContent(/時間がかかっています/)
+    expect(screen.getByRole('button', { name: 'パスワードを更新' })).toBeEnabled()
+  })
+
+  it('アカウントの削除が終わらなければ、理由を出して、もう一度押せるようにする', async () => {
+    vi.useFakeTimers()
+    mocks.passwordRecoveryMode = false
+    mocks.deleteAccount.mockImplementation(() => new Promise(() => {}))
+    render(<SettingsTab {...defaultProps} user={{ id: 'u1', email: 'a@example.com' } as never} />)
+    fireEvent.click(screen.getByRole('button', { name: 'アカウント削除' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '削除する' })) })
+    expect(screen.getByText('削除中...')).toBeInTheDocument()
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000) })
+    expect(screen.getByRole('alert')).toHaveTextContent(/時間がかかっています/)
+    expect(screen.getByRole('button', { name: '削除する' })).toBeEnabled()
+  })
+
+  it('フィードバックを送れたら、チェックの印と「送信しました」を出す', async () => {
+    mocks.passwordRecoveryMode = false
+    render(<SettingsTab {...defaultProps} />)
+    fireEvent.click(screen.getByRole('button', { name: 'フィードバックを送る' }))
+    fireEvent.change(screen.getByPlaceholderText('フィードバックを入力してください...'), { target: { value: 'よいアプリです' } })
+    fireEvent.click(screen.getByRole('button', { name: '送信' }))
+    await waitFor(() => expect(screen.getByText(/送信しました/)).toBeInTheDocument())
+    expect(document.querySelector('.feedback-sent-msg .pop-in')).not.toBeNull()
   })
 })
