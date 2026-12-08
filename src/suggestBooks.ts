@@ -231,9 +231,12 @@ const matchesFilter = (b: SuggestBook, f: BookFilter): boolean => {
   return true
 }
 
-/** タイトルの欄: タイトル（とその読み）で本を探す */
+/** しぼり込みの条件が 1 つでも入っているか */
+const hasFilter = (f: BookFilter) => !!normalize(f.author ?? '') || !!normalize(f.publisher ?? '')
+
+/** タイトルの欄: タイトル（とその読み）で本を探す。文字が空でも、しぼり込みの条件があればその本を出す */
 export function searchSuggestions(query: string, filter: BookFilter = {}): SuggestBook[] {
-  if (!query.trim()) return []
+  if (!query.trim() && !hasFilter(filter)) return []
   const q = normalize(query)
   const seen = new Set<string>()
   const results: SuggestBook[] = []
@@ -249,9 +252,9 @@ export function searchSuggestions(query: string, filter: BookFilter = {}): Sugge
 /** 著者名・出版社の欄に、名前の候補と一緒に出す本の件数の上限 */
 export const SUGGEST_BOOK_LIMIT = 5
 
-/** 著者名・出版社の欄: その項目で本を探す（著者名は読みでも当たる） */
+/** 著者名・出版社の欄: その項目で本を探す（著者名は読みでも当たる）。文字が空でも、しぼり込みの条件があればその本を出す */
 export function searchBooksBy(field: 'author' | 'publisher', query: string, filter: BookFilter = {}): SuggestBook[] {
-  if (!query.trim()) return []
+  if (!query.trim() && !hasFilter(filter)) return []
   const q = normalize(query)
   const seen = new Set<string>()
   const results: SuggestBook[] = []
