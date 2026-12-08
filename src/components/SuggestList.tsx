@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useState, type ReactNode, type KeyboardEvent } from 'react'
+import { isImeKey } from '../lib/ime'
 
 /** 入力欄の下に出すサジェストの状態と、矢印キー・Enter・Escape の扱い */
 export function useSuggest<T>() {
@@ -8,8 +9,9 @@ export function useSuggest<T>() {
   const show = useCallback((list: T[]) => { setItems(list); setActive(-1) }, [])
   const clear = useCallback(() => { setItems([]); setActive(-1) }, [])
 
-  /** キーを扱ったら true。候補が出ていないときは何もしない */
+  /** キーを扱ったら true。候補が出ていないときは何もしない。変換中のキー（変換を確定する Enter を含む）は、扱ったことにして何もしない */
   const handleKey = (e: KeyboardEvent, pick: (item: T) => void, onEnter?: () => void): boolean => {
+    if (isImeKey(e)) return true
     if (items.length === 0) return false
     if (e.key === 'ArrowDown') {
       e.preventDefault()
