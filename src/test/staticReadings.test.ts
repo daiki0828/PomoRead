@@ -7,7 +7,7 @@ vi.mock('../lib/japanese', () => ({
   getReading: vi.fn().mockReturnValue(undefined),
 }))
 
-import { searchSuggestions, setAdminBooksCache } from '../suggestBooks'
+import { searchSuggestions, searchAuthors, setAdminBooksCache } from '../suggestBooks'
 
 describe('searchSuggestions — 辞書が使えないときも、前もって作った読みで探せる', () => {
   it('組み込みの本を、確定前のひらがなのタイトルで探せる（にんげんしっかく → 人間失格）', () => {
@@ -15,9 +15,8 @@ describe('searchSuggestions — 辞書が使えないときも、前もって作
     expect(results.some(r => r.title === '人間失格')).toBe(true)
   })
 
-  it('組み込みの本を、ひらがなの著者名で探せる（なつめ → 夏目漱石の本）', () => {
-    const results = searchSuggestions('なつめ')
-    expect(results.some(r => r.author === '夏目漱石')).toBe(true)
+  it('組み込みの本の著者を、ひらがなの著者名で探せる（なつめ → 夏目漱石）', () => {
+    expect(searchAuthors('なつめ')).toContain('夏目漱石')
   })
 
   it('データベースの本は、保存されている読みで探せる', () => {
@@ -26,7 +25,7 @@ describe('searchSuggestions — 辞書が使えないときも、前もって作
       titleReading: 'かくうのかんじぼん', authorReading: 'やまだはなこ', status: 'approved',
     }])
     expect(searchSuggestions('かくうの').some(r => r.title === '架空の漢字本')).toBe(true)
-    expect(searchSuggestions('やまだ').some(r => r.title === '架空の漢字本')).toBe(true)
+    expect(searchAuthors('やまだ')).toContain('山田花子')
   })
 })
 

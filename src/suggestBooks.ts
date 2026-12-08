@@ -212,23 +212,74 @@ export function addUserSuggestion(book: SuggestBook): void {
   buildReadingIndex([book.title, book.author])
 }
 
+/** 1 つの入力欄に出すサジェストの件数の上限 */
+export const SUGGEST_LIMIT = 6
+
+const allSuggestBooks = (): SuggestBook[] => [...SUGGEST_BOOKS, ...getUserSuggestions(), ..._adminBooks]
+
+const hits = (text: string, reading: string | undefined, q: string) =>
+  normalize(text).includes(q) || (reading !== undefined && normalize(reading).includes(q))
+
+/** タイトルの欄: タイトル（とその読み）で本を探す */
 export function searchSuggestions(query: string): SuggestBook[] {
   if (!query.trim()) return []
   const q = normalize(query)
-  const allBooks = [...SUGGEST_BOOKS, ...getUserSuggestions(), ..._adminBooks]
   const seen = new Set<string>()
   const results: SuggestBook[] = []
-  for (const b of allBooks) {
+  for (const b of allSuggestBooks()) {
     const key = `${normalize(b.title)}|${normalize(b.author)}|${normalize(b.publisher ?? '')}`
     if (seen.has(key)) continue
-    const titleReading = readingOf(b.title, b.titleReading)
-    const authorReading = readingOf(b.author, b.authorReading)
-    const matches =
-      normalize(b.title).includes(q) || normalize(b.author).includes(q) ||
-      (titleReading !== undefined && normalize(titleReading).includes(q)) ||
-      (authorReading !== undefined && normalize(authorReading).includes(q))
-    if (matches) { seen.add(key); results.push(b) }
-    if (results.length === 6) break
+    if (hits(b.title, readingOf(b.title, b.titleReading), q)) { seen.add(key); results.push(b) }
+    if (results.length === SUGGEST_LIMIT) break
   }
   return results
+}
+
+/** 著者名・出版社の欄に、名前の候補と一緒に出す本の件数の上限 */
+export const SUGGEST_BOOK_LIMIT = 5
+
+/** 著者名・出版社の欄: その項目で本を探す（著者名は読みでも当たる） */
+export function searchBooksBy(field: 'author' | 'publisher', query: string): SuggestBook[] {
+  if (!query.trim()) return []
+  const q = normalize(query)
+  const seen = new Set<string>()
+  const results: SuggestBook[] = []
+  for (const b of allSuggestBooks()) {
+    const key = `${normalize(b.title)}|${normalize(b.author)}|${normalize(b.publisher ?? '')}`
+    if (seen.has(key)) continue
+    const hit = field === 'author'
+      ? hits(b.author, readingOf(b.author, b.authorReading), q)
+      : !!b.publisher && hits(b.publisher, undefined, q)
+    if (hit) { seen.add(key); results.push(b) }
+    if (results.length === SUGGEST_BOOK_LIMIT) break
+  }
+  return results
+}
+
+/** 名前の一覧から、重ねずに当たるものを返す */
+function searchNames(query: string, pick: (b: SuggestBook) => { name: string; reading?: string } | null): string[] {
+  if (!query.trim()) return []
+  const q = normalize(query)
+  const seen = new Set<string>()
+  const results: string[] = []
+  for (const b of allSuggestBooks()) {
+    const p = pick(b)
+    if (!p || !p.name.trim()) continue
+    const key = normalize(p.name)
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (hits(p.name, p.reading, q)) results.push(p.name)
+    if (results.length === SUGGEST_LIMIT) break
+  }
+  return results
+}
+
+/** 著者名の欄: 著者名（とその読み）で著者を探す */
+export function searchAuthors(query: string): string[] {
+  return searchNames(query, b => ({ name: b.author, reading: readingOf(b.author, b.authorReading) }))
+}
+
+/** 出版社の欄: 出版社名で出版社を探す（出版社には読みのデータがない） */
+export function searchPublishers(query: string): string[] {
+  return searchNames(query, b => (b.publisher ? { name: b.publisher } : null))
 }
