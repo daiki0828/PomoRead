@@ -1954,12 +1954,19 @@ a.help-btn { text-decoration: none; }
 /* 小さな回る印。色は文字の色に合わせる */
 .spinner {
   display: inline-block; flex-shrink: 0; box-sizing: border-box;
+  width: 0.9em; height: 0.9em;
   border: 2px solid currentColor; border-right-color: transparent;
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
-  vertical-align: -2px;
+  vertical-align: -0.1em;
 }
-.busy-label { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+/*
+ * 回る印を、文字のベースラインにそろえる。
+ * 中身のない印のベースラインは下の端なので、下の端を文字のベースラインに合わせ、
+ * 漢字・かなの下のはみ出し（0.1em ほど）の分だけ下げる。フォントや行の高さが変わっても、ずれない
+ */
+.busy-label { display: inline-flex; align-items: baseline; justify-content: center; gap: 6px; }
+.busy-label > .spinner { position: relative; top: 0.1em; }
 
 /* 終わったときのチェックの印（ぽんと出る） */
 .pop-in { animation: pop-in 0.3s cubic-bezier(0.34,1.56,0.64,1) both; }
