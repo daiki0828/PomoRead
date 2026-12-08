@@ -25,9 +25,14 @@ const FIXES = [
   ['登美彦', 'とみひこ'], ['敬也', 'けいや'], ['白夜行', 'びゃくやこう'], ['白鯨', 'はくげい'], ['守り人', 'もりびと'],
   ['罪と罰', 'つみとばつ'], ['龍瞬', 'りゅうしゅん'], ['有川浩', 'ありかわひろ'], ['史健', 'ふみたけ'], ['中巻', 'ちゅうかん'],
   ['(下)', '(げ)'],
+  // 数字・英字は、ひらがなで打ったときに見つかるよう読みにする
+  ['1984年', 'せんきゅうひゃくはちじゅうよねん'], ['1Q84', 'いちきゅうはちよん'], ['BOOK', 'ぶっく'],
+  ['7つ', 'ななつ'], ['9の', 'きゅうの'], ['451', 'よんひゃくごじゅういち'], ['容疑者X', 'ようぎしゃえっくす'],
+  ['J.K.', 'じぇー・けー・'], ['R・', 'あーる・'], ['Deep Learning', 'でぃーぷらーにんぐ'],
 ]
 
-const toHiragana = s => s.replace(/[ァ-ン]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60))
+// カタカナ → ひらがな（ヴ はひらがなの ゔ にする。日本語の入力で「ゔ」と打ったときに見つかるように）
+const toHiragana = s => s.replace(/[ァ-ン]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/ヴ/g, 'ゔ')
 
 kuromoji.builder({ dicPath: join(root, 'node_modules/kuromoji/dict') }).build((err, tokenizer) => {
   if (err) throw err
