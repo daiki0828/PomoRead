@@ -212,23 +212,40 @@ export function addUserSuggestion(book: SuggestBook): void {
   buildReadingIndex([book.title, book.author])
 }
 
-export function searchSuggestions(query: string): SuggestBook[] {
+/** サジェストで当てはまった項目。この順に組にして並べる */
+export type SuggestField = 'title' | 'author' | 'publisher'
+export const SUGGEST_FIELDS: SuggestField[] = ['title', 'author', 'publisher']
+export const SUGGEST_FIELD_LABELS: Record<SuggestField, string> = { title: 'タイトル', author: '著者名', publisher: '出版社' }
+/** 1 つの組に出す件数の上限 */
+export const SUGGEST_GROUP_LIMIT = 4
+
+export interface SuggestResult extends SuggestBook {
+  matchedBy: SuggestField
+}
+
+const hits = (text: string | undefined, reading: string | undefined, q: string) =>
+  (text !== undefined && normalize(text).includes(q)) ||
+  (reading !== undefined && normalize(reading).includes(q))
+
+/** タイトル → 著者名 → 出版社 の順に組にして返す。1 冊は最初に当てはまった組にだけ入る */
+export function searchSuggestions(query: string): SuggestResult[] {
   if (!query.trim()) return []
   const q = normalize(query)
   const allBooks = [...SUGGEST_BOOKS, ...getUserSuggestions(), ..._adminBooks]
   const seen = new Set<string>()
-  const results: SuggestBook[] = []
+  const groups: Record<SuggestField, SuggestResult[]> = { title: [], author: [], publisher: [] }
   for (const b of allBooks) {
     const key = `${normalize(b.title)}|${normalize(b.author)}|${normalize(b.publisher ?? '')}`
     if (seen.has(key)) continue
-    const titleReading = readingOf(b.title, b.titleReading)
-    const authorReading = readingOf(b.author, b.authorReading)
-    const matches =
-      normalize(b.title).includes(q) || normalize(b.author).includes(q) ||
-      (titleReading !== undefined && normalize(titleReading).includes(q)) ||
-      (authorReading !== undefined && normalize(authorReading).includes(q))
-    if (matches) { seen.add(key); results.push(b) }
-    if (results.length === 6) break
+    const field: SuggestField | null =
+      hits(b.title, readingOf(b.title, b.titleReading), q) ? 'title'
+      : hits(b.author, readingOf(b.author, b.authorReading), q) ? 'author'
+      : hits(b.publisher, undefined, q) ? 'publisher'
+      : null
+    if (!field) continue
+    seen.add(key)
+    if (groups[field].length < SUGGEST_GROUP_LIMIT) groups[field].push({ ...b, matchedBy: field })
+    if (SUGGEST_FIELDS.every(f => groups[f].length >= SUGGEST_GROUP_LIMIT)) break
   }
-  return results
+  return SUGGEST_FIELDS.flatMap(f => groups[f])
 }

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, Fragment } from 'react'
 import {
   IconPlus,
   IconTrash,
@@ -20,7 +20,7 @@ import {
   IconSearch,
 } from '@tabler/icons-react'
 import type { Book, BookStatus, Genre } from '../types'
-import { searchSuggestions, addUserSuggestion, addToAdminBooksCache, readingOf } from '../suggestBooks'
+import { searchSuggestions, addUserSuggestion, addToAdminBooksCache, readingOf, SUGGEST_FIELD_LABELS } from '../suggestBooks'
 import { addSuggestBook } from '../lib/db'
 import { useAuth } from '../auth/AuthContext'
 import { validateBookFields, hasErrors, formatCcode } from '../lib/validate'
@@ -362,14 +362,18 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
               {suggestions.length > 0 && (
                 <ul className="suggest-list">
                   {suggestions.map((s, i) => (
-                    <li
-                      key={i}
-                      className={`suggest-item${i === activeSuggestIdx ? ' active' : ''}`}
-                      onMouseDown={() => applySuggestion(i)}
-                    >
-                      <span className="suggest-title">{s.title}</span>
-                      <span className="suggest-meta">{formatAuthor(s.author)}{s.publisher ? ` / ${s.publisher}` : ''}</span>
-                    </li>
+                    <Fragment key={i}>
+                      {s.matchedBy !== suggestions[i - 1]?.matchedBy && (
+                        <li className="suggest-group" role="presentation">{SUGGEST_FIELD_LABELS[s.matchedBy]}</li>
+                      )}
+                      <li
+                        className={`suggest-item${i === activeSuggestIdx ? ' active' : ''}`}
+                        onMouseDown={() => applySuggestion(i)}
+                      >
+                        <span className="suggest-title">{s.title}</span>
+                        <span className="suggest-meta">{formatAuthor(s.author)}{s.publisher ? ` / ${s.publisher}` : ''}</span>
+                      </li>
+                    </Fragment>
                   ))}
                 </ul>
               )}
