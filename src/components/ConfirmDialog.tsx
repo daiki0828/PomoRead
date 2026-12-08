@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconAlertTriangle } from '@tabler/icons-react'
+import { BusyLabel } from './Busy'
+import { withTimeout, errorText, TIMEOUT_MS } from '../lib/withTimeout'
 
 interface Props {
   message: string
@@ -8,7 +10,8 @@ interface Props {
   cancelLabel?: string
   danger?: boolean
   requireReason?: boolean
-  onConfirm: (reason: string) => void
+  /** Promise を返すと、終わるまで実行中の表示を出す。失敗したら閉じずに理由を出す */
+  onConfirm: (reason: string) => void | Promise<void>
   onCancel: () => void
 }
 
@@ -22,19 +25,35 @@ export default function ConfirmDialog({
   onCancel,
 }: Props) {
   const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const handleConfirm = async () => {
+    setError(null)
+    const result = onConfirm(reason.trim())
+    if (!result) return
+    setBusy(true)
+    try {
+      await withTimeout(result, TIMEOUT_MS)
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel()
+      if (e.key === 'Escape' && !busy) onCancel()
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [onCancel])
+  }, [onCancel, busy])
 
   const canConfirm = !requireReason || reason.trim().length > 0
 
   return createPortal(
-    <div className="confirm-overlay" onClick={onCancel}>
+    <div className="confirm-overlay" onClick={() => { if (!busy) onCancel() }}>
       <div className="confirm-dialog" onClick={e => e.stopPropagation()}>
         <div className="confirm-icon">
           <IconAlertTriangle size={24} />
@@ -53,14 +72,15 @@ export default function ConfirmDialog({
             />
           </div>
         )}
+        {error && <p className="confirm-error error-shake" role="alert">{error}</p>}
         <div className="confirm-actions">
-          <button className="confirm-cancel-btn" onClick={onCancel}>{cancelLabel}</button>
+          <button className="confirm-cancel-btn" onClick={onCancel} disabled={busy}>{cancelLabel}</button>
           <button
             className={`confirm-ok-btn${danger ? ' danger' : ''}`}
-            onClick={() => onConfirm(reason.trim())}
-            disabled={!canConfirm}
+            onClick={() => { void handleConfirm() }}
+            disabled={!canConfirm || busy}
           >
-            {confirmLabel}
+            <BusyLabel busy={busy} busyText="実行中...">{confirmLabel}</BusyLabel>
           </button>
         </div>
       </div>
