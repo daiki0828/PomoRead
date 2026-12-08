@@ -3,9 +3,12 @@ import { useSlow } from '../hooks/useSlow'
 
 export const SLOW_TEXT = '時間がかかっています…'
 
-/** 小さな回る印。動きを減らす設定の人には止まって見える（文字で伝える） */
-export function Spinner({ size = 14 }: { size?: number }) {
-  return <span className="spinner" style={{ width: size, height: size }} aria-hidden="true" />
+/**
+ * 小さな回る印。動きを減らす設定の人には止まって見える（文字で伝える）
+ * size を省くと、まわりの文字の大きさに合わせる（BusyLabel の中では文字のベースラインにそろう）
+ */
+export function Spinner({ size }: { size?: number }) {
+  return <span className="spinner" style={size ? { width: size, height: size } : undefined} aria-hidden="true" />
 }
 
 interface BusyLabelProps {
