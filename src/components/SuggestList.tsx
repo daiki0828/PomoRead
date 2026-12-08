@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode, type KeyboardEvent } from 'react'
+import { Fragment, useCallback, useState, type ReactNode, type KeyboardEvent } from 'react'
 
 /** 入力欄の下に出すサジェストの状態と、矢印キー・Enter・Escape の扱い */
 export function useSuggest<T>() {
@@ -37,24 +37,43 @@ interface Props<T> {
   active: number
   onPick: (item: T) => void
   render: (item: T) => ReactNode
+  /** 組の名前。前の候補と変わるところに見出しを出す */
+  groupOf?: (item: T) => string
 }
 
-export function SuggestList<T>({ items, active, onPick, render }: Props<T>) {
+export function SuggestList<T>({ items, active, onPick, render, groupOf }: Props<T>) {
   if (items.length === 0) return null
   return (
     <ul className="suggest-list" role="listbox">
-      {items.map((item, i) => (
-        <li
-          key={i}
-          role="option"
-          aria-selected={i === active}
-          className={`suggest-item${i === active ? ' active' : ''}`}
-          // 押した瞬間に入力欄のフォーカスが外れて一覧が消えないよう、mousedown で選ぶ
-          onMouseDown={e => { e.preventDefault(); onPick(item) }}
-        >
-          {render(item)}
-        </li>
-      ))}
+      {items.map((item, i) => {
+        const group = groupOf?.(item)
+        return (
+          <Fragment key={i}>
+            {group && group !== (i > 0 ? groupOf?.(items[i - 1]) : undefined) && (
+              <li className="suggest-group" role="presentation">{group}</li>
+            )}
+            <li
+              role="option"
+              aria-selected={i === active}
+              className={`suggest-item${i === active ? ' active' : ''}`}
+              // 押した瞬間に入力欄のフォーカスが外れて一覧が消えないよう、mousedown で選ぶ
+              onMouseDown={e => { e.preventDefault(); onPick(item) }}
+            >
+              {render(item)}
+            </li>
+          </Fragment>
+        )
+      })}
     </ul>
   )
+}
+
+/** 著者名・出版社の欄の候補: 名前そのものか、その名前の本 */
+export type NameOrBook<B> = { kind: 'name'; name: string } | { kind: 'book'; book: B }
+
+export function nameOrBookItems<B>(names: string[], books: B[]): NameOrBook<B>[] {
+  return [
+    ...names.map(name => ({ kind: 'name' as const, name })),
+    ...books.map(book => ({ kind: 'book' as const, book })),
+  ]
 }

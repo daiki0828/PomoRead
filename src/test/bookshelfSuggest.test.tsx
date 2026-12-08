@@ -51,4 +51,22 @@ describe('本を追加 — 入力欄ごとのサジェスト', () => {
     fireEvent.keyDown(author, { key: 'Enter' })
     expect(author).toHaveValue('太宰治')
   })
+
+  it('著者名の欄で本を選ぶと、タイトルなどもまとめて入る', () => {
+    renderTab()
+    fireEvent.change(screen.getByPlaceholderText('著者名 *'), { target: { value: '太宰' } })
+    fireEvent.mouseDown(within(list()!).getByText('人間失格'))
+    expect(screen.getByPlaceholderText('タイトル *')).toHaveValue('人間失格')
+    expect(screen.getByPlaceholderText('著者名 *')).toHaveValue('太宰治')
+    expect(screen.getByPlaceholderText('出版社名')).toHaveValue('新潮社')
+  })
+
+  it('出版社の欄で本を選ぶと、タイトルなどもまとめて入る', () => {
+    renderTab()
+    fireEvent.click(screen.getByText(/詳細設定/))
+    fireEvent.change(screen.getByPlaceholderText('出版社名'), { target: { value: '新潮社' } })
+    fireEvent.mouseDown(within(list()!).getByText('人間失格'))
+    expect(screen.getByPlaceholderText('タイトル *')).toHaveValue('人間失格')
+    expect(screen.getByPlaceholderText('著者名 *')).toHaveValue('太宰治')
+  })
 })

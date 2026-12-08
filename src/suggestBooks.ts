@@ -235,6 +235,27 @@ export function searchSuggestions(query: string): SuggestBook[] {
   return results
 }
 
+/** 著者名・出版社の欄に、名前の候補と一緒に出す本の件数の上限 */
+export const SUGGEST_BOOK_LIMIT = 5
+
+/** 著者名・出版社の欄: その項目で本を探す（著者名は読みでも当たる） */
+export function searchBooksBy(field: 'author' | 'publisher', query: string): SuggestBook[] {
+  if (!query.trim()) return []
+  const q = normalize(query)
+  const seen = new Set<string>()
+  const results: SuggestBook[] = []
+  for (const b of allSuggestBooks()) {
+    const key = `${normalize(b.title)}|${normalize(b.author)}|${normalize(b.publisher ?? '')}`
+    if (seen.has(key)) continue
+    const hit = field === 'author'
+      ? hits(b.author, readingOf(b.author, b.authorReading), q)
+      : !!b.publisher && hits(b.publisher, undefined, q)
+    if (hit) { seen.add(key); results.push(b) }
+    if (results.length === SUGGEST_BOOK_LIMIT) break
+  }
+  return results
+}
+
 /** 名前の一覧から、重ねずに当たるものを返す */
 function searchNames(query: string, pick: (b: SuggestBook) => { name: string; reading?: string } | null): string[] {
   if (!query.trim()) return []
