@@ -212,40 +212,53 @@ export function addUserSuggestion(book: SuggestBook): void {
   buildReadingIndex([book.title, book.author])
 }
 
-/** サジェストで当てはまった項目。この順に組にして並べる */
-export type SuggestField = 'title' | 'author' | 'publisher'
-export const SUGGEST_FIELDS: SuggestField[] = ['title', 'author', 'publisher']
-export const SUGGEST_FIELD_LABELS: Record<SuggestField, string> = { title: 'タイトル', author: '著者名', publisher: '出版社' }
-/** 1 つの組に出す件数の上限 */
-export const SUGGEST_GROUP_LIMIT = 4
+/** 1 つの入力欄に出すサジェストの件数の上限 */
+export const SUGGEST_LIMIT = 6
 
-export interface SuggestResult extends SuggestBook {
-  matchedBy: SuggestField
-}
+const allSuggestBooks = (): SuggestBook[] => [...SUGGEST_BOOKS, ...getUserSuggestions(), ..._adminBooks]
 
-const hits = (text: string | undefined, reading: string | undefined, q: string) =>
-  (text !== undefined && normalize(text).includes(q)) ||
-  (reading !== undefined && normalize(reading).includes(q))
+const hits = (text: string, reading: string | undefined, q: string) =>
+  normalize(text).includes(q) || (reading !== undefined && normalize(reading).includes(q))
 
-/** タイトル → 著者名 → 出版社 の順に組にして返す。1 冊は最初に当てはまった組にだけ入る */
-export function searchSuggestions(query: string): SuggestResult[] {
+/** タイトルの欄: タイトル（とその読み）で本を探す */
+export function searchSuggestions(query: string): SuggestBook[] {
   if (!query.trim()) return []
   const q = normalize(query)
-  const allBooks = [...SUGGEST_BOOKS, ...getUserSuggestions(), ..._adminBooks]
   const seen = new Set<string>()
-  const groups: Record<SuggestField, SuggestResult[]> = { title: [], author: [], publisher: [] }
-  for (const b of allBooks) {
+  const results: SuggestBook[] = []
+  for (const b of allSuggestBooks()) {
     const key = `${normalize(b.title)}|${normalize(b.author)}|${normalize(b.publisher ?? '')}`
     if (seen.has(key)) continue
-    const field: SuggestField | null =
-      hits(b.title, readingOf(b.title, b.titleReading), q) ? 'title'
-      : hits(b.author, readingOf(b.author, b.authorReading), q) ? 'author'
-      : hits(b.publisher, undefined, q) ? 'publisher'
-      : null
-    if (!field) continue
-    seen.add(key)
-    if (groups[field].length < SUGGEST_GROUP_LIMIT) groups[field].push({ ...b, matchedBy: field })
-    if (SUGGEST_FIELDS.every(f => groups[f].length >= SUGGEST_GROUP_LIMIT)) break
+    if (hits(b.title, readingOf(b.title, b.titleReading), q)) { seen.add(key); results.push(b) }
+    if (results.length === SUGGEST_LIMIT) break
   }
-  return SUGGEST_FIELDS.flatMap(f => groups[f])
+  return results
+}
+
+/** 名前の一覧から、重ねずに当たるものを返す */
+function searchNames(query: string, pick: (b: SuggestBook) => { name: string; reading?: string } | null): string[] {
+  if (!query.trim()) return []
+  const q = normalize(query)
+  const seen = new Set<string>()
+  const results: string[] = []
+  for (const b of allSuggestBooks()) {
+    const p = pick(b)
+    if (!p || !p.name.trim()) continue
+    const key = normalize(p.name)
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (hits(p.name, p.reading, q)) results.push(p.name)
+    if (results.length === SUGGEST_LIMIT) break
+  }
+  return results
+}
+
+/** 著者名の欄: 著者名（とその読み）で著者を探す */
+export function searchAuthors(query: string): string[] {
+  return searchNames(query, b => ({ name: b.author, reading: readingOf(b.author, b.authorReading) }))
+}
+
+/** 出版社の欄: 出版社名で出版社を探す（出版社には読みのデータがない） */
+export function searchPublishers(query: string): string[] {
+  return searchNames(query, b => (b.publisher ? { name: b.publisher } : null))
 }

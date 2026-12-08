@@ -464,14 +464,7 @@ label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-
   cursor: pointer;
   transition: background 0.1s;
 }
-.suggest-group {
-  padding: 6px 14px 4px;
-  font-size: 0.7rem; font-weight: 600; letter-spacing: 0.04em;
-  color: var(--color-text-muted);
-  background: var(--color-bg);
-  border-top: 1px solid var(--color-border);
-}
-.suggest-group:first-child { border-top: none; }
+.suggest-field { position: relative; }
 .suggest-item:hover, .suggest-item.active { background: var(--accent-dim); }
 .suggest-title { font-size: 0.9rem; font-weight: 500; color: var(--color-text); }
 .suggest-meta { font-size: 0.78rem; color: var(--color-text-muted); white-space: nowrap; }

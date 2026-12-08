@@ -1,43 +1,51 @@
 import { describe, it, expect } from 'vitest'
-import { searchSuggestions, SUGGEST_GROUP_LIMIT } from '../suggestBooks'
+import { searchSuggestions, searchAuthors, searchPublishers, SUGGEST_LIMIT } from '../suggestBooks'
 
-// サジェストを「タイトル」「著者名」「出版社」のどれに当てはまったかで分けて出す
-describe('searchSuggestions — 当てはまった項目ごとに分ける', () => {
-  it('タイトルに当てはまった本は、タイトルの組に入る', () => {
-    const results = searchSuggestions('人間失格')
-    const hit = results.find(r => r.title === '人間失格')
-    expect(hit?.matchedBy).toBe('title')
+// サジェストは入力欄ごとに分ける: タイトルの欄はタイトル、著者名の欄は著者名、出版社の欄は出版社で探す
+describe('タイトルの欄 — searchSuggestions はタイトルだけで探す', () => {
+  it('タイトルで当たる', () => {
+    expect(searchSuggestions('人間失格').some(r => r.title === '人間失格')).toBe(true)
   })
 
-  it('著者名だけに当てはまった本は、著者名の組に入る', () => {
-    const results = searchSuggestions('太宰')
-    expect(results.length).toBeGreaterThan(0)
-    expect(results.every(r => r.matchedBy === 'author')).toBe(true)
+  it('著者名だけでは当たらない', () => {
+    expect(searchSuggestions('太宰')).toHaveLength(0)
   })
 
-  it('出版社でも探せて、出版社の組に入る', () => {
-    const results = searchSuggestions('新潮社')
-    expect(results.length).toBeGreaterThan(0)
-    expect(results.every(r => r.matchedBy === 'publisher')).toBe(true)
+  it('出版社だけでは当たらない', () => {
+    expect(searchSuggestions('新潮社')).toHaveLength(0)
+  })
+})
+
+describe('著者名の欄 — searchAuthors は著者名を重ねずに返す', () => {
+  it('漢字で当たる', () => {
+    expect(searchAuthors('太宰')).toEqual(['太宰治'])
   })
 
-  it('組は タイトル → 著者名 → 出版社 の順に並ぶ', () => {
-    const order = { title: 0, author: 1, publisher: 2 }
-    for (const q of ['の', 'な', 'し']) {
-      const ranks = searchSuggestions(q).map(r => order[r.matchedBy])
-      expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
-    }
+  it('ひらがなの読みでも当たる（なつめ → 夏目漱石）', () => {
+    expect(searchAuthors('なつめ')).toContain('夏目漱石')
   })
 
-  it('タイトルと著者名の両方に当てはまる本は、タイトルの組に 1 回だけ出る', () => {
-    const results = searchSuggestions('こころ')
-    expect(results.filter(r => r.title === 'こころ')).toHaveLength(1)
+  it('同じ著者は 1 回だけ出る', () => {
+    const results = searchAuthors('東野')
+    expect(results).toEqual([...new Set(results)])
+    expect(results).toContain('東野圭吾')
   })
 
-  it('組ごとに件数の上限がある', () => {
-    const results = searchSuggestions('の')
-    for (const field of ['title', 'author', 'publisher'] as const) {
-      expect(results.filter(r => r.matchedBy === field).length).toBeLessThanOrEqual(SUGGEST_GROUP_LIMIT)
-    }
+  it('タイトルだけでは当たらない', () => {
+    expect(searchAuthors('人間失格')).toHaveLength(0)
+  })
+
+  it('空のときは出さない', () => {
+    expect(searchAuthors('  ')).toHaveLength(0)
+  })
+})
+
+describe('出版社の欄 — searchPublishers は出版社を重ねずに返す', () => {
+  it('当たる出版社を 1 回だけ返す', () => {
+    expect(searchPublishers('新潮')).toEqual(['新潮社'])
+  })
+
+  it('件数に上限がある', () => {
+    expect(searchPublishers('社').length).toBeLessThanOrEqual(SUGGEST_LIMIT)
   })
 })
