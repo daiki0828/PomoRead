@@ -182,7 +182,10 @@ export async function getSessions(): Promise<Session[]> {
     .eq('user_id', user.id)
     .order('date', { ascending: true })
   if (error) { fellBack = true; return lsGetSessions() }
-  return (data ?? []).map(r => sessionFromRow(r as unknown as SessionRow))
+  const sessions = (data ?? []).map(r => sessionFromRow(r as unknown as SessionRow))
+  // 送れずに端末に残っている記録も、送り直すまでの間は一覧に出す（送れた分は二重に出さない）
+  const ids = new Set(sessions.map(s => s.id))
+  return [...sessions, ...lsGetSessions().filter(s => !ids.has(s.id))]
 }
 
 export async function saveSession(session: Session): Promise<void> {
@@ -194,7 +197,11 @@ export async function saveSession(session: Session): Promise<void> {
     return
   }
   const { error } = await supabase.from('sessions').upsert(sessionToRow(session, user.id))
-  if (error) throw new Error(error.message)
+  if (error) {
+    // 送れなかった記録は端末に残し、次の起動・ログインのとき（migrateLocalDataToSupabase）に送り直す
+    fellBack = true
+    lsSaveSessions([...lsGetSessions(), session])
+  }
 }
 
 // ---- profiles ----

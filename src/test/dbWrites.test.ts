@@ -6,6 +6,7 @@ type Result = { data?: unknown; error: { message: string } | null }
 const calls: [string, string, unknown[]][] = []
 let failOn: string | null = null // 'books.delete' のように、失敗させる操作
 let user: { id: string } | null = { id: 'u1' }
+let rows: Record<string, unknown[]> = {} // 読み込み（select）で返す行
 
 function builder(table: string) {
   let op = 'select'
@@ -20,7 +21,7 @@ function builder(table: string) {
   // 本物と同じく await されたときに結果を返すため、わざと then を持たせる
   // oxlint-disable-next-line unicorn/no-thenable
   b.then = (resolve: (r: Result) => unknown) =>
-    resolve(failOn === `${table}.${op}` ? { data: null, error: { message: 'Failed to fetch' } } : { data: [], error: null })
+    resolve(failOn === `${table}.${op}` ? { data: null, error: { message: 'Failed to fetch' } } : { data: rows[table] ?? [], error: null })
   return b
 }
 
@@ -34,7 +35,7 @@ vi.mock('../lib/supabase', () => ({
 }))
 vi.mock('../lib/japanese', () => ({ readingFor: () => Promise.resolve(undefined) }))
 
-import { saveSession, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction } from '../lib/db'
+import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction } from '../lib/db'
 import type { AdminAction, Session } from '../types'
 
 const session: Session = { id: 's1', bookId: 'b1', bookTitle: '本', date: '2026-12-09', duration: 1500 }
@@ -43,16 +44,11 @@ const action: AdminAction = {
   previousValue: 'user', newValue: 'admin', reason: '確認', createdAt: '2026-12-09T00:00:00Z',
 }
 
-beforeEach(() => { calls.length = 0; failOn = null; user = { id: 'u1' } })
+beforeEach(() => { calls.length = 0; failOn = null; user = { id: 'u1' }; rows = {}; localStorage.clear(); resetLocalFallback() })
 
 // 通信に失敗したのに何も起きなかったことにすると、画面は「同期済み」「変更した」と出たまま、
 // 実際には保存されていない。失敗は呼び出し元に伝え、画面で「オフライン」やエラーを出せるようにする
 describe('サーバーへの書き込みに失敗したら、失敗を伝える', () => {
-  it('集中の記録の保存', async () => {
-    failOn = 'sessions.upsert'
-    await expect(saveSession(session)).rejects.toThrow('Failed to fetch')
-  })
-
   it('本の削除', async () => {
     failOn = 'books.delete'
     await expect(deleteBook('b1')).rejects.toThrow('Failed to fetch')
@@ -82,6 +78,28 @@ describe('サーバーへの書き込みに失敗したら、失敗を伝える'
     failOn = 'profiles.update'
     await expect(revertAdminAction(action)).rejects.toThrow('Failed to fetch')
     expect(calls.some(([t]) => t === 'admin_actions')).toBe(false)
+  })
+})
+
+// 集中の記録は、送れなかったら消えてしまうので、端末に残して次の起動・ログインで送り直す
+describe('集中の記録を送れなかったとき', () => {
+  it('端末に残し、送れなかったことを覚えておく（画面は「オフライン」になる）', async () => {
+    failOn = 'sessions.upsert'
+    await saveSession(session)
+    expect(JSON.parse(localStorage.getItem('pr_sessions') ?? '[]')).toEqual([session])
+    expect(usedLocalFallback()).toBe(true)
+  })
+
+  it('端末に残った記録も、送り直すまでの間、一覧に出す', async () => {
+    rows = { sessions: [{ id: 's0', user_id: 'u1', book_id: 'b1', book_title: '本', date: '2026-12-08', duration: 1500 }] }
+    localStorage.setItem('pr_sessions', JSON.stringify([session]))
+    expect((await getSessions()).map(s => s.id)).toEqual(['s0', 's1'])
+  })
+
+  it('もう送れた記録が端末に残っていても、二重には出さない', async () => {
+    rows = { sessions: [{ id: 's1', user_id: 'u1', book_id: 'b1', book_title: '本', date: '2026-12-09', duration: 1500 }] }
+    localStorage.setItem('pr_sessions', JSON.stringify([session]))
+    expect((await getSessions()).map(s => s.id)).toEqual(['s1'])
   })
 })
 
