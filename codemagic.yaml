@@ -15,7 +15,8 @@ workflows:
         - pattern: master
           include: true
     environment:
-      node: latest
+      # latest だと試験版（v27.0.0-alpha など）が入ることがあるので、CI（ci.yml）と同じ 24 に固定する
+      node: 24
       # Xcode 27（iOS 27 の SDK）で作ると、UIScene を使っていない今のアプリは開いた瞬間に閉じる。
       # Capacitor 9（UIScene で起動する形）に上げるまでは、Xcode 26 に固定する
       xcode: 26.6
@@ -118,7 +119,7 @@ workflows:
         - ios
       vars:
         PACKAGE_NAME: com.readingpomodoro.app
-      node: latest
+      node: 24
       java: 21
     scripts:
       - name: Install dependencies
@@ -160,7 +161,7 @@ workflows:
         - ios
       vars:
         PACKAGE_NAME: com.readingpomodoro.app
-      node: latest
+      node: 24
       java: 21
     scripts:
       - name: Install dependencies
