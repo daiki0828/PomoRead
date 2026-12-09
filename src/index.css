@@ -1863,10 +1863,13 @@ a.help-btn { text-decoration: none; }
   :root:not([data-theme="light"]) .book-dropdown-search-clear { background: #3E3E5E; }
 }
 
-/* ===== Wide screens (≥ 1024px) ===== */
-@media (min-width: 1024px) {
+/* ===== Wide screens（iPad の縦向き 820px 以上。768px 以下はスマホ・小さいタブレットの指定） ===== */
+@media (min-width: 769px) {
+  /* 本棚は 2 列に並べる（1 列だと、iPad の縦向きでカードが横に長く間延びするため） */
   .book-list { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
   .book-list > :not(.book-card) { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
   .summary-cards { grid-template-columns: repeat(5, 1fr); }
 }
 
