@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import TutorialOverlay from '../components/TutorialOverlay'
 
 const renderTutorial = (onTabChange = vi.fn()) => {
@@ -43,13 +43,21 @@ describe('チュートリアルの動き', () => {
     expect(spot.style.left).toBe('')
   })
 
-  it('タブの切り替えは、スポットライトが動き終わってから行う（描き直しで動きが止まらないように）', () => {
+  it('タブの切り替えは、スポットライトが動き始めるのと同時に行う（次へを押したらすぐ）', () => {
     vi.useFakeTimers()
     const onTabChange = renderTutorial()
     fireEvent.click(screen.getByText('次へ →'))
-    expect(onTabChange).not.toHaveBeenCalled()
-    act(() => { vi.advanceTimersByTime(400) })
     expect(onTabChange).toHaveBeenCalledWith('timer')
+  })
+
+  it('前へで戻ったときも、すぐに前のタブに切り替える', () => {
+    vi.useFakeTimers()
+    const onTabChange = renderTutorial()
+    fireEvent.click(screen.getByText('次へ →'))
+    fireEvent.click(screen.getByText('次へ →'))
+    expect(onTabChange).toHaveBeenLastCalledWith('bookshelf')
+    fireEvent.click(screen.getByText('← 前へ'))
+    expect(onTabChange).toHaveBeenLastCalledWith('timer')
   })
 })
 
@@ -77,7 +85,7 @@ describe('最初のカードから次へ進むとき', () => {
 // パソコンの画面では、タブを切り替えると上のタブのボタンの幅が変わって、ボタンの位置が少し動く。
 // 動く前に測った位置のままだと、スポットライトがボタンからずれる
 describe('タブを切り替えたあとのスポットライトの位置', () => {
-  it('タブを切り替えたら、ボタンの位置を測り直す', () => {
+  it('タブを切り替えたあとのボタンの位置を測る', () => {
     vi.useFakeTimers()
     let left = 100
     const onTabChange = vi.fn(() => { left = 120 })
@@ -86,9 +94,8 @@ describe('タブを切り替えたあとのスポットライトの位置', () =
     const btn = document.querySelector('.tab-nav .tab-btn') as HTMLElement
     btn.getBoundingClientRect = () => ({ top: 10, left, width: 80, height: 40, right: left + 80, bottom: 50, x: left, y: 10, toJSON: () => ({}) })
     fireEvent.click(screen.getByText('次へ →'))
+    // タブを切り替えたあとの位置（ずれたあとの位置）に、最初から向かう
     const spot = () => (document.querySelector('.tutorial-spotlight') as HTMLElement).style.transform
-    expect(spot()).toBe('translate(92px, 2px)')
-    act(() => { vi.advanceTimersByTime(500) })
     expect(onTabChange).toHaveBeenCalled()
     expect(spot()).toBe('translate(112px, 2px)')
   })
