@@ -52,3 +52,24 @@ describe('チュートリアルの動き', () => {
     expect(onTabChange).toHaveBeenCalledWith('timer')
   })
 })
+
+// 最初の「PomoRead へようこそ！」から次へ進むときの動き
+// （真ん中のカードが、大きさを変えながら斜めに滑っていき、画面全体も一段暗くなっていた）
+describe('最初のカードから次へ進むとき', () => {
+  it('真ん中のカードを滑らせず、新しい位置でカードを出し直す', () => {
+    renderTutorial()
+    const before = document.querySelector('.tutorial-tooltip')
+    fireEvent.click(screen.getByText('次へ →'))
+    const after = document.querySelector('.tutorial-tooltip')
+    expect(after).not.toBeNull()
+    expect(after).not.toBe(before)
+  })
+
+  it('スポットライトがあるときは、背景の暗い幕を重ねない（二重に暗くならない）', () => {
+    renderTutorial()
+    const overlay = document.querySelector('.tutorial-overlay') as HTMLElement
+    expect(overlay.classList.contains('has-spot')).toBe(false)
+    fireEvent.click(screen.getByText('次へ →'))
+    expect(document.querySelector('.tutorial-overlay')!.classList.contains('has-spot')).toBe(true)
+  })
+})

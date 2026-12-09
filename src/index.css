@@ -1627,6 +1627,9 @@ a.help-btn { text-decoration: none; }
   z-index: 3000;
   cursor: pointer;
 }
+/* スポットライトがあるときは、スポットライトの影が暗くするので幕は透明に（二重に暗くならないように）。
+   幕とスポットライトは同時にぱっと入れ替える（ふわっと入れ替えると、途中で画面が一瞬明るくなる） */
+.tutorial-overlay.has-spot { background: transparent; }
 
 /* スポットライト（対象要素をくり抜く） */
 /* 位置は TutorialOverlay が transform で決める（top・left を動かすより軽く、iPhone でもなめらか）。動く時間は MOVE_MS と合わせる */
@@ -1641,11 +1644,6 @@ a.help-btn { text-decoration: none; }
   transition: transform 0.3s cubic-bezier(0.4,0,0.2,1),
               width 0.3s cubic-bezier(0.4,0,0.2,1),
               height 0.3s cubic-bezier(0.4,0,0.2,1);
-  animation: tutorialSpotIn 0.3s ease;
-}
-@keyframes tutorialSpotIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
 }
 
 /* ツールチップ */
