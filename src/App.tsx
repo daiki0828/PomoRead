@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
-import { IconClock, IconBooks, IconChartBar, IconSettings, IconShield, IconMessageCircle } from '@tabler/icons-react'
+import { IconMessageCircle } from '@tabler/icons-react'
+import TabBar, { type Tab } from './components/TabBar'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import { supabase } from './lib/supabase'
 import { APP_URL_SCHEME } from './lib/constants'
@@ -20,7 +21,6 @@ import { getBooks, saveBook, saveAllBooks, deleteBook, getSessions, saveSession,
 import { setAdminBooksCache, SUGGEST_BOOKS, getUserSuggestions } from './suggestBooks'
 import { buildReadingIndex } from './lib/japanese'
 
-type Tab = 'timer' | 'bookshelf' | 'stats' | 'settings' | 'admin'
 export type Theme = 'light' | 'dark' | 'system'
 export type SyncState = 'idle' | 'syncing' | 'synced' | 'offline'
 
@@ -209,54 +209,6 @@ function AppInner() {
         <SyncIndicator state={syncState} isLoggedIn={!!user} onRetry={() => setReloadKey(k => k + 1)} />
       </header>
 
-      <nav className="tab-nav">
-        <button
-          className={`tab-btn ${tab === 'timer' ? 'active' : ''}`}
-          onClick={() => setTab('timer')}
-        >
-          <IconClock size={18} />
-          タイマー
-        </button>
-        <button
-          className={`tab-btn ${tab === 'bookshelf' ? 'active' : ''}${timerRunning ? ' tab-btn-locked' : ''}`}
-          onClick={() => { if (!timerRunning) setTab('bookshelf') }}
-          disabled={timerRunning}
-          title={timerRunning ? 'タイマー動作中は移動できません' : undefined}
-        >
-          <IconBooks size={18} />
-          本棚
-        </button>
-        <button
-          className={`tab-btn ${tab === 'stats' ? 'active' : ''}${timerRunning ? ' tab-btn-locked' : ''}`}
-          onClick={() => { if (!timerRunning) setTab('stats') }}
-          disabled={timerRunning}
-          title={timerRunning ? 'タイマー動作中は移動できません' : undefined}
-        >
-          <IconChartBar size={18} />
-          統計
-        </button>
-        <div className="tab-nav-right">
-          {role === 'admin' && (
-            <button
-              className={`tab-btn admin-tab-btn ${tab === 'admin' ? 'active' : ''}`}
-              onClick={() => setTab('admin')}
-            >
-              <IconShield size={18} />
-              管理
-              {feedbackUnread > 0 && (
-                <span className="tab-badge" aria-label={`未読のフィードバック ${feedbackUnread} 件`}>{feedbackUnread}</span>
-              )}
-            </button>
-          )}
-          <button
-            className={`tab-btn ${tab === 'settings' ? 'active' : ''}`}
-            onClick={() => setTab('settings')}
-          >
-            <IconSettings size={18} />
-            設定
-          </button>
-        </div>
-      </nav>
       </div>
 
       <main className="app-main">
@@ -288,6 +240,14 @@ function AppInner() {
         )}
         {tab === 'admin' && role === 'admin' && <AdminTab key={adminView.key} initialSection={adminView.section} />}
       </main>
+
+      <TabBar
+        tab={tab}
+        onChange={setTab}
+        timerRunning={timerRunning}
+        isAdmin={role === 'admin'}
+        feedbackUnread={feedbackUnread}
+      />
 
       {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
       {showTutorial && <TutorialOverlay onDone={() => setShowTutorial(false)} onTabChange={setTab} />}
