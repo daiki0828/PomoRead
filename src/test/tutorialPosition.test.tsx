@@ -2,13 +2,12 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import TutorialOverlay from '../components/TutorialOverlay'
 
-const renderTutorial = (onTabChange = vi.fn()) => {
-  // スポットライトを当てるタブのボタン（画面の上のタブ）
+const renderTutorial = (onTabChange = vi.fn(), isAdmin = false) => {
+  // スポットライトを当てるタブのボタン（画面の下のタブ。設定はいつも最後）
   const nav = document.createElement('div')
   nav.id = 'test-nav'
   nav.innerHTML = `
-    <nav class="tab-nav"><button class="tab-btn">タイマー</button><button class="tab-btn">本棚</button><button class="tab-btn">統計</button></nav>
-    <div class="tab-nav-right"><button class="tab-btn">設定</button></div>`
+    <nav class="tab-nav"><button class="tab-btn">タイマー</button><button class="tab-btn">本棚</button><button class="tab-btn">統計</button>${isAdmin ? '<button class="tab-btn">管理</button>' : ''}<button class="tab-btn">設定</button></nav>`
   document.body.prepend(nav)
   render(<TutorialOverlay onDone={vi.fn()} onTabChange={onTabChange} />)
   return onTabChange
@@ -117,5 +116,33 @@ describe('最初のカード「PomoRead へようこそ！」', () => {
     fireEvent.click(screen.getByText('← 前へ'))
     expect(screen.getByText('PomoRead へようこそ！')).toBeInTheDocument()
     expect(onTabChange).toHaveBeenLastCalledWith('timer')
+  })
+})
+
+// タブを画面の下に移したので、設定のステップは帯の最後のボタンを照らし、カードはその上に出す
+describe('設定のステップ（下のタブ）', () => {
+  const rect = (top: number, left: number) => ({ top, left, width: 70, height: 50, right: left + 70, bottom: top + 50, x: left, y: top, toJSON: () => ({}) })
+  const toSettings = () => { for (let i = 0; i < 4; i++) fireEvent.click(screen.getByText('次へ →')) }
+  const spot = () => document.querySelector('.tutorial-spotlight') as HTMLElement
+
+  for (const isAdmin of [false, true]) {
+    it(`${isAdmin ? '管理者のときも、' : ''}光の枠が設定のタブ（帯の最後のボタン）に合う`, () => {
+      renderTutorial(vi.fn(), isAdmin)
+      const btns = [...document.querySelectorAll('.tab-nav .tab-btn')] as HTMLElement[]
+      btns.forEach((b, i) => { b.getBoundingClientRect = () => rect(700, 10 + i * 80) })
+      toSettings()
+      const lastLeft = 10 + (btns.length - 1) * 80
+      expect(spot().style.transform).toBe(`translate(${lastLeft - 8}px, 692px)`)
+    })
+  }
+
+  it('照らす場所が画面の下にあるとき、カードは光の枠の上に出る', () => {
+    renderTutorial()
+    const last = document.querySelector('.tab-nav > .tab-btn:last-child') as HTMLElement
+    last.getBoundingClientRect = () => rect(window.innerHeight - 60, 300)
+    toSettings()
+    const card = document.querySelector('.tutorial-tooltip') as HTMLElement
+    expect(card.style.bottom).not.toBe('')
+    expect(card.style.top).toBe('')
   })
 })

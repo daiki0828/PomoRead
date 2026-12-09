@@ -70,7 +70,7 @@ const STEPS: Step[] = [
       'アカウントを作成してログインすると、データがクラウドに保存されます。',
       'ログイン中はスマホ・PC など複数デバイス間でデータが自動同期されます。',
     ],
-    selector: '.tab-nav-right .tab-btn:last-child',
+    selector: '.tab-nav > .tab-btn:last-child',
     tab: 'settings',
   },
 ]
