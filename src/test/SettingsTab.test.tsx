@@ -38,6 +38,8 @@ const defaultProps = {
   user: null,
   onOpenAuth: vi.fn(),
   onSignOut: vi.fn(),
+  onShowTutorial: vi.fn(),
+  timerRunning: false,
 }
 
 describe('passwordRecoveryMode が false の場合', () => {
@@ -165,5 +167,25 @@ describe('実行中の表示と時間切れ（Issue #165）', () => {
     fireEvent.click(screen.getByRole('button', { name: '送信' }))
     await waitFor(() => expect(screen.getByText(/送信しました/)).toBeInTheDocument())
     expect(document.querySelector('.feedback-sent-msg .pop-in')).not.toBeNull()
+  })
+})
+
+describe('チュートリアルをもう一度見る', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.passwordRecoveryMode = false
+  })
+
+  it('ボタンを押すと、チュートリアルを開く', () => {
+    const onShowTutorial = vi.fn()
+    render(<SettingsTab {...defaultProps} onShowTutorial={onShowTutorial} />)
+    fireEvent.click(screen.getByRole('button', { name: /チュートリアルをもう一度見る/ }))
+    expect(onShowTutorial).toHaveBeenCalledTimes(1)
+  })
+
+  it('タイマーが動いている間は押せない（チュートリアルはタブを切り替えるため）', () => {
+    render(<SettingsTab {...defaultProps} timerRunning />)
+    expect(screen.getByRole('button', { name: /チュートリアルをもう一度見る/ })).toBeDisabled()
+    expect(screen.getByText(/タイマーを止めると見られます/)).toBeInTheDocument()
   })
 })
