@@ -1298,6 +1298,8 @@ label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-
   transition: background 0.15s;
 }
 .btn-google:hover { background: var(--color-border); }
+/* Apple と Google のボタンが続くときは、少し間を空ける */
+.btn-apple + .btn-google { margin-top: 10px; }
 .auth-done {
   text-align: center; padding: 12px 0;
   display: flex; flex-direction: column; gap: 10px;
