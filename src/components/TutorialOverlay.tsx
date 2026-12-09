@@ -125,7 +125,9 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
   // ツールチップ位置: スポットライトの下、なければ画面中央
   const tooltipStyle = (() => {
     if (!spotRect) {
-      return { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' } as React.CSSProperties
+      // 出てくるときのアニメーションが transform を動かすので、真ん中に寄せるのは translate で行う
+      // （transform で寄せると、アニメーションの間だけ打ち消されて右下にずれて見える）
+      return { top: '50%', left: '50%', translate: '-50% -50%' } as React.CSSProperties
     }
     const gap = 14
     const tooltipW = 320
