@@ -5,7 +5,13 @@ coverage
 .env*.local
 
 .vercel
-.claude/
+.claude/*
+!.claude/skills/
+!.claude/agents/
+!.claude/commands/
+!.claude/rules/
+!.claude/hooks/
+!.claude/settings.json
 supabase/.temp/
 public/dict/
 
