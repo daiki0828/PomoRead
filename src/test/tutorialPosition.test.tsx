@@ -100,3 +100,22 @@ describe('タブを切り替えたあとのスポットライトの位置', () =
     expect(spot()).toBe('translate(112px, 2px)')
   })
 })
+
+// 設定の画面から「チュートリアルをもう一度見る」で開いたときも、最初のカードはタイマーの画面の上に出す
+describe('最初のカード「PomoRead へようこそ！」', () => {
+  it('開いたらすぐ、タイマーのタブに切り替える', () => {
+    const onTabChange = renderTutorial()
+    expect(screen.getByText('PomoRead へようこそ！')).toBeInTheDocument()
+    expect(onTabChange).toHaveBeenCalledWith('timer')
+  })
+
+  it('前へで最初のカードに戻ったときも、タイマーのタブにする', () => {
+    const onTabChange = renderTutorial()
+    fireEvent.click(screen.getByText('次へ →'))
+    fireEvent.click(screen.getByText('次へ →'))
+    fireEvent.click(screen.getByText('← 前へ'))
+    fireEvent.click(screen.getByText('← 前へ'))
+    expect(screen.getByText('PomoRead へようこそ！')).toBeInTheDocument()
+    expect(onTabChange).toHaveBeenLastCalledWith('timer')
+  })
+})

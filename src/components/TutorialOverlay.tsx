@@ -24,6 +24,8 @@ const STEPS: Step[] = [
       '本棚・タイマー・統計の3つの機能で、読書習慣をサポートします。',
       '主な機能を順番にご紹介します。',
     ],
+    // 設定の画面から開き直したときも、タイマーの画面の上で始める
+    tab: 'timer',
   },
   {
     icon: <IconClock size={18} />,
@@ -117,6 +119,12 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
     if (tab) onTabChange(tab)
     setStep(next)
   }
+
+  // 開いたときに、最初のステップのタブ（タイマー）にする
+  useLayoutEffect(() => {
+    const tab = STEPS[0].tab
+    if (tab) onTabChange(tab)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // スポットライトの位置。描く前に測って、すぐに動き始める
   useLayoutEffect(() => {
