@@ -132,7 +132,9 @@ jobs:
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v3
         with:
-          version: latest
+          # latest だと、そのたびに GitHub に最新の版を問い合わせるので、回数の制限（rate limit）で時々失敗していた。
+          # 版を決めておく。上げるときは、ここの数字を変える
+          version: 3.5.0
 
       - name: Verify Supabase token is set
         run: |
