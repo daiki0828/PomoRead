@@ -7,7 +7,7 @@ import {
 import { IconQuestionMark, IconLayoutGrid, IconTrendingUp, IconBooks, IconChartPie, IconFlame, IconCalendar, IconRun, IconChartBar, IconSum } from '@tabler/icons-react'
 import type { Book, Session } from '../types'
 import HelpModal from './HelpModal'
-import { toLocalDate } from '../lib/format'
+import { toLocalDate, parseLocalDate } from '../lib/format'
 
 const STATS_HELP = [
   {
@@ -357,7 +357,7 @@ function calcStreak(sessions: Session[]): { current: number; best: number } {
     if (i === 0) {
       run = 1
     } else {
-      const prev = new Date(sorted[i - 1])
+      const prev = parseLocalDate(sorted[i - 1])
       prev.setDate(prev.getDate() + 1)
       run = toLocalDate(prev) === sorted[i] ? run + 1 : 1
     }
@@ -388,7 +388,7 @@ type CumulativeGranularity = 'weekly' | 'monthly' | 'quarterly'
 
 function getCumulativeGranularity(firstDateStr: string): CumulativeGranularity {
   const totalWeeks = Math.ceil(
-    (Date.now() - new Date(firstDateStr).getTime()) / (7 * 24 * 60 * 60 * 1000)
+    (Date.now() - parseLocalDate(firstDateStr).getTime()) / (7 * 24 * 60 * 60 * 1000)
   )
   if (totalWeeks <= 12) return 'weekly'
   if (totalWeeks <= 52) return 'monthly'
@@ -408,7 +408,7 @@ function getCumulativeData(sessions: Session[]): { label: string; 累計セッ�
   if (granularity === 'weekly') {
     // Monday of first week
     const getWeekStart = (dateStr: string): Date => {
-      const d = new Date(dateStr); d.setHours(0, 0, 0, 0)
+      const d = parseLocalDate(dateStr)
       d.setDate(d.getDate() - (d.getDay() === 0 ? 6 : d.getDay() - 1))
       return d
     }
@@ -600,7 +600,7 @@ export default function StatsTab({ books, sessions }: Props) {
   const avgMinutesPerDay = activeDays > 0 ? Math.round((totalMinutes / activeDays) * 10) / 10 : 0
   const firstDate = sessions.length > 0 ? sessions.map(s => s.date).sort()[0] : null
   const weeksSinceFirst = firstDate
-    ? Math.max(1, Math.ceil((nowMs - new Date(firstDate).getTime()) / (7 * 24 * 60 * 60 * 1000)))
+    ? Math.max(1, Math.ceil((nowMs - parseLocalDate(firstDate).getTime()) / (7 * 24 * 60 * 60 * 1000)))
     : 1
   const avgSessionsPerWeek = sessions.length > 0 ? Math.round((totalSessions / weeksSinceFirst) * 10) / 10 : 0
   const booksWithSessions = books.filter(b => b.sessions > 0).length
