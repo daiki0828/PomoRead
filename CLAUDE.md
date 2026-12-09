@@ -9,6 +9,7 @@
 - 秘密の値はチャットに貼ってもらわない。Supabase の Secrets、GitHub の Secrets、Claude の環境の network secrets などに、本人が直接入れる
 - 不具合は、先に失敗するテストを書いて原因を確かめてから直す
 - push する前に、CI と同じ確認をする: `npx tsc -b --noEmit` → `npm run lint` → `npm test` → `npm run build`
+- テストがコードのどれだけを通るか（カバレッジ）は `npm run test:coverage` で測れる。結果は画面と `coverage/index.html` に出る。CI では測っていない（決まった割合も設けていない）
 
 ### PR からマージ・本番反映までの流れ
 

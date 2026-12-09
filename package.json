@@ -10,6 +10,7 @@
     "android": "npm run build && npx cap sync android",
     "ios": "npm run build && npx cap sync ios",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "lint": "oxlint src --deny-warnings"
   },
   "dependencies": {
@@ -40,6 +41,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "dotenv": "^18.0.10",
     "happy-dom": "^21.0.4",
     "oxlint": "^1.96.0",

@@ -12,5 +12,12 @@ export default defineConfig({
     environment: 'happy-dom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
+    // `npm run test:coverage` で、テストがコードのどれだけを通るかを測る（結果は coverage/ に出る）
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/test/**', 'src/**/*.d.ts', 'src/main.tsx'],
+      reporter: ['text-summary', 'text', 'html'],
+    },
   },
 })
