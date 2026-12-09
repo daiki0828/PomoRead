@@ -1,8 +1,10 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { IconSparkles, IconClock, IconBooks, IconChartBar, IconSettings } from '@tabler/icons-react'
 
 const TUTORIAL_KEY = 'pr_tutorial_done'
+/** スポットライトとカードが動く時間（index.css の .tutorial-spotlight・.tutorial-tooltip と合わせる） */
+const MOVE_MS = 300
 
 interface Rect { top: number; left: number; width: number; height: number }
 
@@ -102,24 +104,24 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
     onDone()
   }, [onDone])
 
-  // ステップ変更時にタブ遷移 & スポットライト位置更新
+  // スポットライトを先に動かし、動き終わってからタブを切り替える。
+  // タブを切り替えると後ろの画面（統計のグラフなど）を描き直すので、その間は動きが止まってガタつくため
   useEffect(() => {
-    if (current.tab) onTabChange(current.tab)
+    if (!current.tab) return
+    const tab = current.tab
+    const timer = setTimeout(() => onTabChange(tab), MOVE_MS)
+    return () => clearTimeout(timer)
   }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // タブ遷移後に DOM が更新されるまで少し待ってから位置取得
-  useEffect(() => {
+  // スポットライトの位置。上のタブのボタンはタブを切り替えても動かないので、描く前にすぐ測る
+  useLayoutEffect(() => {
+    const el = current.selector ? document.querySelector(current.selector) : null
     // 画面上の要素の位置（DOM）を読んで合わせるため、effect の中で更新する
     // oxlint-disable-next-line react/set-state-in-effect
-    if (!current.selector) { setSpotRect(null); return }
-    const timer = setTimeout(() => {
-      const el = document.querySelector(current.selector!)
-      if (!el) { setSpotRect(null); return }
-      const r = el.getBoundingClientRect()
-      const pad = 8
-      setSpotRect({ top: r.top - pad, left: r.left - pad, width: r.width + pad * 2, height: r.height + pad * 2 })
-    }, 80)
-    return () => clearTimeout(timer)
+    if (!el) { setSpotRect(null); return }
+    const r = el.getBoundingClientRect()
+    const pad = 8
+    setSpotRect({ top: r.top - pad, left: r.left - pad, width: r.width + pad * 2, height: r.height + pad * 2 })
   }, [step, current.selector])
 
   // ツールチップ位置: スポットライトの下、なければ画面中央
@@ -152,7 +154,8 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
       {spotRect && (
         <div
           className="tutorial-spotlight"
-          style={{ top: spotRect.top, left: spotRect.left, width: spotRect.width, height: spotRect.height }}
+          // 位置は transform で動かす（top・left を動かすと、まわりを暗くする大きな影ごと毎回計算し直して重い）
+          style={{ transform: `translate(${spotRect.left}px, ${spotRect.top}px)`, width: spotRect.width, height: spotRect.height }}
         />
       )}
 
@@ -165,12 +168,14 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
           ))}
         </div>
 
-        <h3 className="tutorial-title">{current.icon}{current.title}</h3>
-        <ul className="tutorial-desc-list">
-          {current.desc.map((line, i) => (
-            <li key={i}>{line}</li>
-          ))}
-        </ul>
+        <div className="tutorial-step" key={step}>
+          <h3 className="tutorial-title">{current.icon}{current.title}</h3>
+          <ul className="tutorial-desc-list">
+            {current.desc.map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ul>
+        </div>
 
         <div className="tutorial-actions">
           <button className="tutorial-skip-btn" onClick={finish}>スキップ</button>
