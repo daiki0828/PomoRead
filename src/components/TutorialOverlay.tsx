@@ -148,7 +148,8 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
   return createPortal(
     <>
       {/* 背景オーバーレイ（クリックでスキップ） */}
-      <div className="tutorial-overlay" onClick={finish} />
+      {/* スポットライトがあるときは、スポットライトの影が暗くするので、幕は透明にする（二重に暗くならないように） */}
+      <div className={`tutorial-overlay${spotRect ? ' has-spot' : ''}`} onClick={finish} />
 
       {/* スポットライト */}
       {spotRect && (
@@ -160,7 +161,14 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
       )}
 
       {/* ツールチップ */}
-      <div className="tutorial-tooltip" style={tooltipStyle} onClick={e => e.stopPropagation()}>
+      {/* 真ん中のカードとスポットライトのそばのカードは、置き方が違うので滑らせると斜めに大きく動く。
+          置き方が変わるときは key を変えてカードを出し直す（ふわっと出る） */}
+      <div
+        key={spotRect ? 'spot' : 'center'}
+        className="tutorial-tooltip"
+        style={tooltipStyle}
+        onClick={e => e.stopPropagation()}
+      >
         {/* ステップドット */}
         <div className="tutorial-dots">
           {STEPS.map((_, i) => (
