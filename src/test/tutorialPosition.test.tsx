@@ -2,12 +2,16 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import TutorialOverlay from '../components/TutorialOverlay'
 
-const renderTutorial = (onTabChange = vi.fn(), isAdmin = false) => {
-  // スポットライトを当てるタブのボタン（画面の下のタブ。先頭に選んでいる印のレンズがあり、設定はいつも最後）
+const renderTutorial = (onTabChange = vi.fn(), isAdmin = false, layout: 'bottom' | 'top' = 'bottom') => {
+  // スポットライトを当てるタブのボタン。どのボタンにも data-tab が付いている
+  // bottom: アプリの画面の下のタブ（先頭に選んでいる印のレンズがあり、設定はいつも最後）
+  // top: ブラウザの画面の上のタブ（設定と管理は右の組に入る）
   const nav = document.createElement('div')
   nav.id = 'test-nav'
-  nav.innerHTML = `
-    <nav class="tab-nav"><span class="tab-indicator" aria-hidden="true"></span><button class="tab-btn">タイマー</button><button class="tab-btn">本棚</button><button class="tab-btn">統計</button>${isAdmin ? '<button class="tab-btn">管理</button>' : ''}<button class="tab-btn">設定</button></nav>`
+  const admin = isAdmin ? '<button class="tab-btn" data-tab="admin">管理</button>' : ''
+  nav.innerHTML = layout === 'bottom'
+    ? `<nav class="tab-nav"><span class="tab-indicator" aria-hidden="true"></span><button class="tab-btn" data-tab="timer">タイマー</button><button class="tab-btn" data-tab="bookshelf">本棚</button><button class="tab-btn" data-tab="stats">統計</button>${admin}<button class="tab-btn" data-tab="settings">設定</button></nav>`
+    : `<nav class="top-nav"><button class="top-nav-btn" data-tab="timer">タイマー</button><button class="top-nav-btn" data-tab="bookshelf">本棚</button><button class="top-nav-btn" data-tab="stats">統計</button><div class="top-nav-right">${admin.replace('tab-btn', 'top-nav-btn')}<button class="top-nav-btn" data-tab="settings">設定</button></div></nav>`
   document.body.prepend(nav)
   render(<TutorialOverlay onDone={vi.fn()} onTabChange={onTabChange} />)
   return onTabChange
@@ -133,6 +137,19 @@ describe('設定のステップ（下のタブ）', () => {
       toSettings()
       const lastLeft = 10 + (btns.length - 1) * 80
       expect(spot().style.transform).toBe(`translate(${lastLeft - 8}px, 692px)`)
+    })
+  }
+
+  for (const isAdmin of [false, true]) {
+    it(`ブラウザの上のタブでも${isAdmin ? '（管理者）' : ''}、光の枠が設定のタブに合う`, () => {
+      renderTutorial(vi.fn(), isAdmin, 'top')
+      const settings = document.querySelector('[data-tab="settings"]') as HTMLElement
+      document.querySelectorAll('.top-nav [data-tab]').forEach((b, i) => {
+        (b as HTMLElement).getBoundingClientRect = () => rect(60, 10 + i * 80)
+      })
+      settings.getBoundingClientRect = () => rect(60, 900)
+      toSettings()
+      expect(spot().style.transform).toBe('translate(892px, 52px)')
     })
   }
 

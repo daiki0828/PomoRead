@@ -26,8 +26,36 @@ describe('画面の下のタブの帯', () => {
   it('選んでいるタブの印は、カプセルの形のレンズで、滑って動く', () => {
     const lens = rule('.tab-indicator')
     expect(lens).toMatch(/border-radius:\s*999px/)
-    expect(lens).toMatch(/transition:[^;]*transform/)
+    expect(lens).toMatch(/transition:[^;]*translate/)
+    expect(lens).not.toMatch(/transition:[^;]*transform/)
     expect(rule('.tab-indicator.moving')).toMatch(/scale/)
+  })
+
+  // パソコンや iPad では、帯を広めにして、タブどうしの間隔をゆったりさせる
+  it('パソコン・iPad での帯の幅は、最大 720px まで広がる', () => {
+    expect(rule('.tab-nav')).toMatch(/max-width:\s*720px/)
+  })
+
+  // 動いている間にふくらんだレンズが、帯の上下や端から外にはみ出さないようにする
+  // （帯の内側の余白は 6px。いちばん端のタブでも、横に 6px 以上広がらない大きさにする）
+  it('動いている間のレンズは、縦にはふくらまず、横も少しだけ広がる', () => {
+    const m = rule('.tab-indicator.moving').match(/scale:\s*([\d.]+)(?:\s+([\d.]+))?/)
+    expect(m).not.toBeNull()
+    const sx = Number(m![1])
+    const sy = Number(m![2] ?? m![1])
+    expect(sy).toBeLessThanOrEqual(1)
+    expect(sx).toBeLessThanOrEqual(1.08)
+  })
+
+  // 行き先を通り過ぎてから戻る、ばねのような動きにしない
+  it('レンズは行き先を通り過ぎずに止まる', () => {
+    const t = rule('.tab-indicator').match(/transition:([^;]*)/)?.[1] ?? ''
+    const curves = [...t.matchAll(/cubic-bezier\(([^)]*)\)/g)].map(c => c[1].split(',').map(Number))
+    expect(curves.length).toBeGreaterThan(0)
+    for (const [, y1, , y2] of curves) {
+      expect(y1).toBeLessThanOrEqual(1)
+      expect(y2).toBeLessThanOrEqual(1)
+    }
   })
 
   // 本の選択や入力の候補の一覧が、帯の下に潜らないようにする

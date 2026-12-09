@@ -20,6 +20,12 @@ describe('画面の下のタブ', () => {
     expect(labels()).toEqual(['タイマー', '本棚', '統計', '管理', '設定'])
   })
 
+  it('チュートリアルが照らせるよう、どのボタンにも data-tab が付く', () => {
+    setup({ isAdmin: true })
+    const tabs = [...document.querySelectorAll('.tab-nav [data-tab]')].map(b => b.getAttribute('data-tab'))
+    expect(tabs).toEqual(['timer', 'bookshelf', 'stats', 'admin', 'settings'])
+  })
+
   it('タイマーが動いている間は、本棚と統計だけ押せない', () => {
     const { onChange } = setup({ timerRunning: true })
     expect(screen.getByRole('button', { name: '本棚' })).toBeDisabled()
@@ -62,7 +68,10 @@ describe('選んでいるタブの印', () => {
     const { rerender } = render(<TabBar tab="timer" onChange={onChange} timerRunning={false} isAdmin={false} feedbackUnread={0} />)
     place()
     rerender(<TabBar tab="stats" onChange={onChange} timerRunning={false} isAdmin={false} feedbackUnread={0} />)
-    expect(lens().style.transform).toBe('translateX(166px)')
+    // 位置は translate で動かす。transform で動かすと、動いている間にふくらませる scale が位置まで引き伸ばし、
+    // 右のタブほど行き先を通り過ぎて見える
+    expect(lens().style.translate).toBe('166px')
+    expect(lens().style.transform).toBe('')
     expect(lens().style.width).toBe('76px')
   })
 

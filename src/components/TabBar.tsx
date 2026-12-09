@@ -43,7 +43,7 @@ export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackU
     if (firstRef.current) { firstRef.current = false; return }
     // oxlint-disable-next-line react/set-state-in-effect
     setMoving(true)
-    const id = setTimeout(() => setMoving(false), 450)
+    const id = setTimeout(() => setMoving(false), 400)
     return () => clearTimeout(id)
   }, [tab])
 
@@ -52,14 +52,15 @@ export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackU
       <span
         className={`tab-indicator${moving ? ' moving' : ''}`}
         aria-hidden="true"
-        style={lens ? { transform: `translateX(${lens.left}px)`, width: `${lens.width}px` } : { opacity: 0 }}
+        style={lens ? { translate: `${lens.left}px`, width: `${lens.width}px` } : { opacity: 0 }}
       />
-      <button className={cls('timer')} onClick={() => onChange('timer')}>
+      <button data-tab="timer" className={cls('timer')} onClick={() => onChange('timer')}>
         <IconClock size={24} stroke={sw('timer')} />
         <span className="tab-label">タイマー</span>
       </button>
       <button
         className={cls('bookshelf', lockedCls)}
+        data-tab="bookshelf"
         onClick={() => { if (!timerRunning) onChange('bookshelf') }}
         disabled={timerRunning}
         title={timerRunning ? LOCKED_TITLE : undefined}
@@ -69,6 +70,7 @@ export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackU
       </button>
       <button
         className={cls('stats', lockedCls)}
+        data-tab="stats"
         onClick={() => { if (!timerRunning) onChange('stats') }}
         disabled={timerRunning}
         title={timerRunning ? LOCKED_TITLE : undefined}
@@ -77,7 +79,7 @@ export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackU
         <span className="tab-label">統計</span>
       </button>
       {isAdmin && (
-        <button className={cls('admin', ' admin-tab-btn')} onClick={() => onChange('admin')}>
+        <button data-tab="admin" className={cls('admin', ' admin-tab-btn')} onClick={() => onChange('admin')}>
           <IconShield size={24} stroke={sw('admin')} />
           <span className="tab-label">管理</span>
           {feedbackUnread > 0 && (
@@ -85,7 +87,7 @@ export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackU
           )}
         </button>
       )}
-      <button className={cls('settings')} onClick={() => onChange('settings')}>
+      <button data-tab="settings" className={cls('settings')} onClick={() => onChange('settings')}>
         <IconSettings size={24} stroke={sw('settings')} />
         <span className="tab-label">設定</span>
       </button>
