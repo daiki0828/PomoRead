@@ -91,6 +91,56 @@ body {
 }
 .app-title { font-size: 1.2rem; font-weight: 700; color: var(--accent); }
 
+/* ===== ブラウザで開いたときの、画面の上のタブ（iPhone・iPad のアプリでは下の .tab-nav を使う） ===== */
+/* ヘッダーとタブを 1 つの箱のようにつなげる */
+.app-web .app-top { padding: 8px 0 0; }
+.app-web .app-header { border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; }
+/* ブラウザでは下のタブの帯がないので、iPhone の下のバーの分の余白をここで空ける */
+.app-web { padding-bottom: env(safe-area-inset-bottom); }
+.top-nav {
+  display: flex;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0 0 var(--radius) var(--radius);
+  padding: 8px 12px;
+  gap: 4px;
+  margin: 0 0 8px;
+}
+.top-nav-right { margin-left: auto; display: flex; gap: 4px; }
+.top-nav-btn {
+  display: flex; align-items: center; gap: 7px;
+  padding: 9px 18px;
+  background: none; border: none; border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  font-size: 1rem; font-weight: 500;
+  cursor: pointer; transition: color 0.15s, background 0.15s;
+}
+.top-nav-btn.active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+.top-nav-btn:hover:not(.active) { background: var(--color-border); color: var(--color-text); }
+.top-nav-btn-locked { opacity: 0.35; cursor: not-allowed !important; }
+.top-nav-btn-locked:hover { background: none !important; }
+.top-nav-admin { color: var(--accent) !important; }
+.top-nav-admin.active { background: var(--accent) !important; color: #fff !important; }
+.top-nav-badge { background: #EF4444; color: #fff; font-size: 0.68rem; font-weight: 700; border-radius: 999px; padding: 1px 6px; line-height: 1.4; }
+.top-nav-admin.active .top-nav-badge { background: #fff; color: var(--accent); }
+@media (max-width: 768px) {
+  .app-web .app-top { padding-top: 0; }
+  .top-nav-btn { padding: 8px 14px; font-size: 0.9rem; }
+}
+/* 狭い画面では、アイコンだけにする */
+@media (max-width: 600px) {
+  .top-nav-btn { padding: 8px 12px; gap: 0; font-size: 0; }
+  .top-nav-btn svg { display: block; }
+  .top-nav-badge { font-size: 0.68rem; margin-left: 4px; }
+}
+@media (max-width: 480px) {
+  .top-nav-btn { padding: 8px 10px; }
+}
+
 .tab-nav {
   /* 画面の下に浮かぶ、角の丸いカプセルの形のタブの帯。中身が短いときも .app-main が伸びるので、いちばん下に来る */
   position: sticky;

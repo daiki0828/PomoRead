@@ -1,6 +1,8 @@
 import { useState, useCallback, useEffect } from 'react'
 import { IconMessageCircle } from '@tabler/icons-react'
 import TabBar, { type Tab } from './components/TabBar'
+import TopTabNav from './components/TopTabNav'
+import { isNativeApp } from './lib/platform'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import { supabase } from './lib/supabase'
 import { APP_URL_SCHEME } from './lib/constants'
@@ -201,14 +203,18 @@ function AppInner() {
     return <SplashScreen exiting={!authLoading && dataLoaded && splashDone} />
   }
 
+  // タブの置き場所: iPhone・iPad のアプリでは画面の下、ブラウザでは画面の上（ヘッダーのすぐ下）
+  const native = isNativeApp()
+  const tabProps = { tab, onChange: setTab, timerRunning, isAdmin: role === 'admin', feedbackUnread }
+
   return (
-    <div className="app">
+    <div className={`app ${native ? 'app-native' : 'app-web'}`}>
       <div className="app-top">
       <header className="app-header">
         <h1 className="app-title">PomoRead</h1>
         <SyncIndicator state={syncState} isLoggedIn={!!user} onRetry={() => setReloadKey(k => k + 1)} />
       </header>
-
+      {!native && <TopTabNav {...tabProps} />}
       </div>
 
       <main className="app-main">
@@ -241,13 +247,7 @@ function AppInner() {
         {tab === 'admin' && role === 'admin' && <AdminTab key={adminView.key} initialSection={adminView.section} />}
       </main>
 
-      <TabBar
-        tab={tab}
-        onChange={setTab}
-        timerRunning={timerRunning}
-        isAdmin={role === 'admin'}
-        feedbackUnread={feedbackUnread}
-      />
+      {native && <TabBar {...tabProps} />}
 
       {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
       {showTutorial && <TutorialOverlay onDone={() => setShowTutorial(false)} onTabChange={setTab} />}

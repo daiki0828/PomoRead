@@ -20,6 +20,12 @@ describe('画面の下のタブ', () => {
     expect(labels()).toEqual(['タイマー', '本棚', '統計', '管理', '設定'])
   })
 
+  it('チュートリアルが照らせるよう、どのボタンにも data-tab が付く', () => {
+    setup({ isAdmin: true })
+    const tabs = [...document.querySelectorAll('.tab-nav [data-tab]')].map(b => b.getAttribute('data-tab'))
+    expect(tabs).toEqual(['timer', 'bookshelf', 'stats', 'admin', 'settings'])
+  })
+
   it('タイマーが動いている間は、本棚と統計だけ押せない', () => {
     const { onChange } = setup({ timerRunning: true })
     expect(screen.getByRole('button', { name: '本棚' })).toBeDisabled()
