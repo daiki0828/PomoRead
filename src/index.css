@@ -1298,6 +1298,8 @@ label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-
   transition: background 0.15s;
 }
 .btn-google:hover { background: var(--color-border); }
+/* Apple と Google のボタンが続くときは、少し間を空ける */
+.btn-apple + .btn-google { margin-top: 10px; }
 .auth-done {
   text-align: center; padding: 12px 0;
   display: flex; flex-direction: column; gap: 10px;
@@ -1627,16 +1629,23 @@ a.help-btn { text-decoration: none; }
 }
 
 /* スポットライト（対象要素をくり抜く） */
+/* 位置は TutorialOverlay が transform で決める（top・left を動かすより軽く、iPhone でもなめらか）。動く時間は MOVE_MS と合わせる */
 .tutorial-spotlight {
   position: fixed;
+  top: 0; left: 0;
   border-radius: var(--radius-sm);
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
   z-index: 3001;
   pointer-events: none;
-  transition: top 0.3s cubic-bezier(0.4,0,0.2,1),
-              left 0.3s cubic-bezier(0.4,0,0.2,1),
+  will-change: transform;
+  transition: transform 0.3s cubic-bezier(0.4,0,0.2,1),
               width 0.3s cubic-bezier(0.4,0,0.2,1),
               height 0.3s cubic-bezier(0.4,0,0.2,1);
+  animation: tutorialSpotIn 0.3s ease;
+}
+@keyframes tutorialSpotIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 /* ツールチップ */
@@ -1649,6 +1658,16 @@ a.help-btn { text-decoration: none; }
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.24);
   z-index: 3002;
   animation: tutorialFadeIn 0.2s ease;
+  /* スポットライトと同じ速さで動かす（一瞬で飛ばないように） */
+  transition: top 0.3s cubic-bezier(0.4,0,0.2,1),
+              left 0.3s cubic-bezier(0.4,0,0.2,1),
+              translate 0.3s cubic-bezier(0.4,0,0.2,1);
+}
+/* ステップを進めたときに、文字をふわっと入れ替える */
+.tutorial-step { animation: tutorialStepIn 0.25s ease; }
+@keyframes tutorialStepIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 @keyframes tutorialFadeIn {
   from { opacity: 0; transform: translateY(6px); }
@@ -2036,8 +2055,10 @@ a.help-btn { text-decoration: none; }
 /* 動きを減らす設定の人には、動きを止める（文字で伝わるようにしてある） */
 @media (prefers-reduced-motion: reduce) {
   .spinner, .sync-indicator .spin, .app-splash-ring, .skeleton-line,
-  .pop-in, .error-shake, .app-loading-spinner {
+  .pop-in, .error-shake, .app-loading-spinner,
+  .tutorial-spotlight, .tutorial-tooltip, .tutorial-step {
     animation: none !important;
   }
+  .tutorial-spotlight, .tutorial-tooltip { transition: none !important; }
   .spinner { border-right-color: currentColor; opacity: 0.5; }
 }
