@@ -59,7 +59,7 @@ body {
   inset: 0;
   overflow: hidden;
   padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
+  /* 下の余白（iPhone の下のバー）は、画面の下のタブの帯が内側の余白で受け持つ */
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
 }
@@ -95,20 +95,13 @@ body {
   /* 画面の下に固定するタブの帯。中身が短いときも .app-main が伸びるので、いちばん下に来る */
   position: sticky;
   bottom: 0;
-  z-index: 100;
+  /* 下に開く一覧（本の選択・入力の候補、z-index 100）より下、モーダル（200 以上）より下 */
+  z-index: 50;
   display: flex;
   justify-content: center;
   background: var(--color-surface);
   border-top: 1px solid var(--color-border);
-  padding: 6px 4px;
-}
-/* body が iPhone の下のバーの分だけ余白を空けているので、その余白まで帯の色を続ける */
-.tab-nav::after {
-  content: '';
-  position: absolute;
-  left: 0; right: 0; top: 100%;
-  height: env(safe-area-inset-bottom);
-  background: var(--color-surface);
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
 }
 .tab-btn {
   position: relative;
@@ -1399,7 +1392,6 @@ label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-
 .feedback-error-msg { font-size: 0.83rem; color: #e05252; }
 
 /* ---- admin ---- */
-
 .admin-tab { display: flex; flex-direction: column; gap: 16px; }
 .admin-header { display: flex; align-items: center; gap: 8px; }
 .admin-header h2 { font-size: 1.1rem; font-weight: 700; flex: 1; }
@@ -1914,7 +1906,7 @@ a.help-btn { text-decoration: none; }
   .help-detail-panel { padding: 16px 20px; }
 }
 
-/* タブ：アイコンのみ (≤ 600px) */
+/* ≤ 600px */
 @media (max-width: 600px) {
   .app-header { padding: 10px 14px; }
   .app-title { font-size: 1.05rem; }
@@ -1925,8 +1917,6 @@ a.help-btn { text-decoration: none; }
   /* ヘッダー */
   .app-header { padding: 10px 12px; }
   .app-title { font-size: 1rem; }
-
-  /* タブナビ */
 
   /* メインコンテンツ */
   .app-main { padding: 10px 8px 4px; }
