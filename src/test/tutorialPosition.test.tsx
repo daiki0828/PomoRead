@@ -73,3 +73,23 @@ describe('最初のカードから次へ進むとき', () => {
     expect(document.querySelector('.tutorial-overlay')!.classList.contains('has-spot')).toBe(true)
   })
 })
+
+// パソコンの画面では、タブを切り替えると上のタブのボタンの幅が変わって、ボタンの位置が少し動く。
+// 動く前に測った位置のままだと、スポットライトがボタンからずれる
+describe('タブを切り替えたあとのスポットライトの位置', () => {
+  it('タブを切り替えたら、ボタンの位置を測り直す', () => {
+    vi.useFakeTimers()
+    let left = 100
+    const onTabChange = vi.fn(() => { left = 120 })
+    renderTutorial(onTabChange)
+    // 2 つ目のステップ（タイマーのタブ）が照らす、最初のタブのボタン
+    const btn = document.querySelector('.tab-nav .tab-btn') as HTMLElement
+    btn.getBoundingClientRect = () => ({ top: 10, left, width: 80, height: 40, right: left + 80, bottom: 50, x: left, y: 10, toJSON: () => ({}) })
+    fireEvent.click(screen.getByText('次へ →'))
+    const spot = () => (document.querySelector('.tutorial-spotlight') as HTMLElement).style.transform
+    expect(spot()).toBe('translate(92px, 2px)')
+    act(() => { vi.advanceTimersByTime(500) })
+    expect(onTabChange).toHaveBeenCalled()
+    expect(spot()).toBe('translate(112px, 2px)')
+  })
+})
