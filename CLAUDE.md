@@ -65,7 +65,7 @@ PR を作ったら、毎回ラベルとマイルストーンを付ける（PR �
     - **`優先度`**（Single select・ID `51056939`）: `高`（公開や利用者に大きく関わるので先にやる）・`中`（次の版までにやる）・`低`（手が空いたらやる）。Issue を作るたびに必ず付ける
     - **`開始日`**・**`終了日`**（Date）: 予定が分かっている Issue に入れる
     - 入れ方（REST）: `echo '{"issue_field_values":[{"field_id":51056939,"value":"高"}]}' | gh api -X POST repos/daiki0828/PomoRead/issues/<番号>/issue-field-values --input -`（`value` は選択肢の名前で入れられる。今入っている値は `gh api repos/daiki0828/PomoRead/issues/<番号> --jq .issue_field_values` で見られる）
-    - 開始日・終了日の ID は、画面で一度入れた Issue を上の方法で読むと分かる
+    - 開始日は ID `50481801`、終了日は ID `50481834`（Date）。値は `2027-03-31` の形で入れる。例: `echo '{"issue_field_values":[{"field_id":50481801,"value":"2026-12-11"},{"field_id":50481834,"value":"2027-03-31"}]}' | gh api -X POST repos/daiki0828/PomoRead/issues/<番号>/issue-field-values --input -`
     - プロジェクト「PomoRead」の表やロードマップのビューにも出せる。ロードマップでは、View → Dates で開始日・終了日を選ぶ
 - Issue に対応する PR を作るときは、PR の説明の「関連タスク」に **`Closes #番号`** を書く。Issue の Development 欄に PR がつながり、マージすると Issue が自動で閉じる
 - 大きな作業は、**親の Issue と子の Issue（Sub-issues）**に分ける。先にやる必要がある Issue があるときは、Relationships の Blocked by でつなぐ
