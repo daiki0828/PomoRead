@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import {
   IconPlus,
   IconTrash,
@@ -20,12 +20,13 @@ import {
   IconSearch,
 } from '@tabler/icons-react'
 import type { Book, BookStatus, Genre } from '../types'
-import { searchSuggestions, addUserSuggestion, addToAdminBooksCache } from '../suggestBooks'
+import { searchSuggestions, searchAuthors, searchPublishers, searchBooksBy, addUserSuggestion, addToAdminBooksCache, readingOf, type SuggestBook } from '../suggestBooks'
+import { SuggestList, useSuggest, nameOrBookItems, type NameOrBook } from './SuggestList'
 import { addSuggestBook } from '../lib/db'
 import { useAuth } from '../auth/AuthContext'
 import { validateBookFields, hasErrors, formatCcode } from '../lib/validate'
 import type { FieldErrors } from '../lib/validate'
-import { getReading } from '../lib/japanese'
+import { onReadingsUpdated } from '../lib/japanese'
 import { normalize } from '../suggestBooks'
 import HelpModal from './HelpModal'
 
@@ -162,6 +163,19 @@ function StatusPicker({ value, onChange }: { value: BookStatus; onChange: (s: Bo
   )
 }
 
+function renderBook(s: SuggestBook) {
+  return (
+    <>
+      <span className="suggest-title">{s.title}</span>
+      <span className="suggest-meta">{formatAuthor(s.author)}{s.publisher ? ` / ${s.publisher}` : ''}</span>
+    </>
+  )
+}
+
+function renderNameOrBook(item: NameOrBook<SuggestBook>) {
+  return item.kind === 'name' ? <span className="suggest-title">{item.name}</span> : renderBook(item.book)
+}
+
 export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props) {
   const { user } = useAuth()
   const [showHelp, setShowHelp] = useState(false)
@@ -179,56 +193,77 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
   const [editingPageId, setEditingPageId] = useState<string | null>(null)
   const [pageInput, setPageInput] = useState('')
   const [memoInput, setMemoInput] = useState<Record<string, string>>({})
-  const [suggestions, setSuggestions] = useState<ReturnType<typeof searchSuggestions>>([])
-  const [activeSuggestIdx, setActiveSuggestIdx] = useState(-1)
+  // サジェストは入力欄ごとに分ける（タイトル・著者名・出版社）
+  const titleSuggest = useSuggest<SuggestBook>()
+  // 著者名・出版社の欄には、名前の候補と、その名前の本の候補を出す
+  const authorSuggest = useSuggest<NameOrBook<SuggestBook>>()
+  const publisherSuggest = useSuggest<NameOrBook<SuggestBook>>()
+  const NAME_LIMIT = 3
+  // 本の候補は、ほかの欄に入力済みの著者名・出版社でしぼる（著者名を先に入れたら、その著者の本だけを出す）
+  const titleItems = (q: string, d: { author: string; publisher: string } = details) => searchSuggestions(q, { author: d.author, publisher: d.publisher })
+  const authorItems = (q: string) => nameOrBookItems(searchAuthors(q).slice(0, NAME_LIMIT), searchBooksBy('author', q, { publisher: details.publisher }))
+  const publisherItems = (q: string) => nameOrBookItems(searchPublishers(q).slice(0, NAME_LIMIT), searchBooksBy('publisher', q, { author: details.author }))
   const detailsFromSuggestion = useRef(false)
+  // 空の欄を選んだら、ほかの欄に入力済みの著者名・出版社の本を候補に出す（文字を打たなくても選べるように）。
+  // 候補から本を選んで全部の欄が埋まった直後は出さない
+  const showOnFocus = (value: string) => !value.trim() && !detailsFromSuggestion.current
   const inputRef = useRef<HTMLInputElement>(null)
 
+  // 読み方の辞書の読み込みが入力より遅れて終わったときも、入力中の文字でサジェストを出し直す（Issue #164）
+  const quickTitleRef = useRef(quickTitle)
+  useEffect(() => { quickTitleRef.current = quickTitle }, [quickTitle])
+  const detailsRef = useRef(details)
+  useEffect(() => { detailsRef.current = details }, [details])
+  const showTitleSuggest = titleSuggest.show
+  useEffect(() => onReadingsUpdated(() => {
+    const d = detailsRef.current
+    if (quickTitleRef.current.trim()) showTitleSuggest(searchSuggestions(quickTitleRef.current, { author: d.author, publisher: d.publisher }))
+  }), [showTitleSuggest])
+
   const handleTitleChange = (value: string) => {
-    if (detailsFromSuggestion.current) {
+    // 候補から入れた著者名などは、タイトルを打ち直したら消す（そのときは、しぼらずに探す）
+    const fromSuggestion = detailsFromSuggestion.current
+    if (fromSuggestion) {
       setDetails(emptyDetails)
       setShowDetails(false)
       detailsFromSuggestion.current = false
     }
     setQuickTitle(value)
-    setSuggestions(searchSuggestions(value))
-    setActiveSuggestIdx(-1)
+    titleSuggest.show(titleItems(value, fromSuggestion ? emptyDetails : details))
   }
 
-  const applySuggestion = (idx: number) => {
-    const s = suggestions[idx]
-    if (!s) return
+  const applySuggestion = (s: SuggestBook) => {
     setQuickTitle(s.title)
     setDetails(prev => ({ ...prev, author: s.author, publisher: s.publisher ?? '', genre: s.genre as Genre, totalPages: s.totalPages ?? prev.totalPages, isbn: s.isbn ?? prev.isbn, ccode: s.ccode ?? prev.ccode, catalogNumber: s.catalogNumber ?? prev.catalogNumber, ndc: s.ndc ?? prev.ndc }))
     setShowDetails(true)
     detailsFromSuggestion.current = true
-    setSuggestions([])
-    setActiveSuggestIdx(-1)
+    titleSuggest.clear()
     inputRef.current?.focus()
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (suggestions.length === 0) {
-      if (e.key === 'Enter') handleSubmit()
-      return
-    }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      setActiveSuggestIdx(i => Math.min(i + 1, suggestions.length - 1))
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      setActiveSuggestIdx(i => Math.max(i - 1, -1))
-    } else if (e.key === 'Enter') {
-      e.preventDefault()
-      if (activeSuggestIdx >= 0) {
-        applySuggestion(activeSuggestIdx)
-      } else {
-        setSuggestions([])
-        handleSubmit()
-      }
-    } else if (e.key === 'Escape') {
-      setSuggestions([])
-    }
+    if (titleSuggest.handleKey(e, applySuggestion, handleSubmit)) return
+    if (e.key === 'Enter') handleSubmit()
+  }
+
+  const handleAuthorChange = (value: string) => {
+    setDetails(d => ({ ...d, author: value }))
+    authorSuggest.show(authorItems(value))
+  }
+  const applyAuthor = (item: NameOrBook<SuggestBook>) => {
+    authorSuggest.clear()
+    if (item.kind === 'book') applySuggestion(item.book)
+    else setDetails(d => ({ ...d, author: item.name }))
+  }
+
+  const handlePublisherChange = (value: string) => {
+    setDetails(d => ({ ...d, publisher: value }))
+    publisherSuggest.show(publisherItems(value))
+  }
+  const applyPublisher = (item: NameOrBook<SuggestBook>) => {
+    publisherSuggest.clear()
+    if (item.kind === 'book') applySuggestion(item.book)
+    else setDetails(d => ({ ...d, publisher: item.name }))
   }
 
   const handleSubmit = () => {
@@ -259,7 +294,8 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
     setAddErrors({})
     setDetails(emptyDetails)
     setShowDetails(false)
-    setSuggestions([])
+    titleSuggest.clear()
+    authorSuggest.clear()
     inputRef.current?.focus()
   }
 
@@ -319,9 +355,9 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
           normalize(b.catalogNumber ?? '').includes(q) ||
           normalize(b.ndc ?? '').includes(q)
         ) return true
-        const tr = getReading(b.title)
-        const ar = getReading(b.author)
-        return (tr?.includes(q) ?? false) || (ar?.includes(q) ?? false)
+        const tr = readingOf(b.title)
+        const ar = readingOf(b.author)
+        return (tr !== undefined && normalize(tr).includes(q)) || (ar !== undefined && normalize(ar).includes(q))
       })
     : statusFiltered
 
@@ -346,34 +382,37 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
                 className="quick-add-input"
                 value={quickTitle}
                 onChange={e => handleTitleChange(e.target.value)}
-                onCompositionEnd={e => setSuggestions(searchSuggestions((e.target as HTMLInputElement).value))}
+                onCompositionEnd={e => titleSuggest.show(titleItems((e.target as HTMLInputElement).value))}
                 onKeyDown={handleKeyDown}
-                onBlur={() => setTimeout(() => setSuggestions([]), 150)}
+                onFocus={() => { if (showOnFocus(quickTitle)) titleSuggest.show(titleItems('')) }}
+                onBlur={() => setTimeout(titleSuggest.clear, 150)}
                 placeholder="タイトル *"
                 autoComplete="off"
               />
-              {suggestions.length > 0 && (
-                <ul className="suggest-list">
-                  {suggestions.map((s, i) => (
-                    <li
-                      key={i}
-                      className={`suggest-item${i === activeSuggestIdx ? ' active' : ''}`}
-                      onMouseDown={() => applySuggestion(i)}
-                    >
-                      <span className="suggest-title">{s.title}</span>
-                      <span className="suggest-meta">{formatAuthor(s.author)}{s.publisher ? ` / ${s.publisher}` : ''}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <SuggestList
+                items={titleSuggest.items}
+                active={titleSuggest.active}
+                onPick={applySuggestion}
+                render={renderBook}
+              />
             </div>
             <input
               className="quick-add-input author-input"
               value={details.author}
-              onChange={e => setDetails({ ...details, author: e.target.value })}
-              onKeyDown={e => { if (e.key === 'Enter') handleSubmit() }}
+              onChange={e => handleAuthorChange(e.target.value)}
+              onCompositionEnd={e => authorSuggest.show(authorItems((e.target as HTMLInputElement).value))}
+              onKeyDown={e => { if (!authorSuggest.handleKey(e, applyAuthor, handleSubmit) && e.key === 'Enter') handleSubmit() }}
+              onFocus={() => { if (showOnFocus(details.author)) authorSuggest.show(authorItems('')) }}
+              onBlur={() => setTimeout(authorSuggest.clear, 150)}
               placeholder="著者名 *"
               autoComplete="off"
+            />
+            <SuggestList
+              items={authorSuggest.items}
+              active={authorSuggest.active}
+              onPick={applyAuthor}
+              groupOf={item => (item.kind === 'name' ? '著者名' : '本')}
+              render={renderNameOrBook}
             />
           </div>
           <button className="btn-primary quick-add-btn" onClick={handleSubmit} disabled={!quickTitle.trim() || !details.author.trim()}>
@@ -389,12 +428,24 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
         </button>
         {showDetails && (
           <div className="details-grid">
-            <div className="form-field">
+            <div className="form-field suggest-field">
               <label>出版社</label>
               <input
                 value={details.publisher}
-                onChange={e => setDetails({ ...details, publisher: e.target.value })}
+                onChange={e => handlePublisherChange(e.target.value)}
+                onCompositionEnd={e => publisherSuggest.show(publisherItems((e.target as HTMLInputElement).value))}
+                onKeyDown={e => { publisherSuggest.handleKey(e, applyPublisher) }}
+                onFocus={() => { if (showOnFocus(details.publisher)) publisherSuggest.show(publisherItems('')) }}
+                onBlur={() => setTimeout(publisherSuggest.clear, 150)}
                 placeholder="出版社名"
+                autoComplete="off"
+              />
+              <SuggestList
+                items={publisherSuggest.items}
+                active={publisherSuggest.active}
+                onPick={applyPublisher}
+                groupOf={item => (item.kind === 'name' ? '出版社' : '本')}
+                render={renderNameOrBook}
               />
             </div>
             <div className="form-field">

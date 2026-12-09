@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { IconX, IconBrandGoogle, IconBrandApple, IconMail, IconLock, IconEye, IconEyeOff } from '@tabler/icons-react'
 import { useAuth } from './AuthContext'
+import { BusyLabel, Spinner } from '../components/Busy'
+import { withTimeout, TimeoutError, errorText, TIMEOUT_MS } from '../lib/withTimeout'
+import { useResetOnReturn } from '../hooks/useResetOnReturn'
 
 const isNative = (window as any).Capacitor?.isNativePlatform?.() === true
 const isIOS = isNative && (window as any).Capacitor?.getPlatform?.() === 'ios'
@@ -11,6 +14,21 @@ interface Props {
 }
 
 type Mode = 'login' | 'signup' | 'reset'
+// 実行中のボタン（どのボタンに印を出すか）
+type Busy = 'submit' | 'google' | 'apple' | null
+
+// Google・Apple は、ログインの画面で利用者が操作する時間も含むので長めにする
+const SOCIAL_TIMEOUT_MS = 120000
+
+/** 通信に時間切れを付け、失敗の文に変える。成功なら null */
+async function runWithTimeout(fn: () => Promise<string | null>, ms: number): Promise<string | null> {
+  try {
+    const err = await withTimeout(fn(), ms)
+    return err ? translateError(err) : null
+  } catch (e) {
+    return e instanceof TimeoutError ? errorText(e) : translateError(e instanceof Error ? e.message : String(e))
+  }
+}
 
 export default function AuthModal({ onClose }: Props) {
   const { signIn, signUp, signInWithGoogle, signInWithApple, resetPassword } = useAuth()
@@ -21,7 +39,10 @@ export default function AuthModal({ onClose }: Props) {
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState<Busy>(null)
+  const loading = busy !== null
+  // Google・Apple の画面から戻ってきても終わらないときは、実行中を解いて、もう一度押せるようにする
+  useResetOnReturn(busy === 'google' || busy === 'apple', () => setBusy(null))
   const [done, setDone] = useState(false)
 
   useEffect(() => {
@@ -34,10 +55,10 @@ export default function AuthModal({ onClose }: Props) {
     e.preventDefault()
     setError(null)
     if (mode === 'reset') {
-      setLoading(true)
-      const err = await resetPassword(email)
-      setLoading(false)
-      if (err) { setError(translateError(err)) } else { setDone(true) }
+      setBusy('submit')
+      const err = await runWithTimeout(() => resetPassword(email), TIMEOUT_MS)
+      setBusy(null)
+      if (err) { setError(err) } else { setDone(true) }
       return
     }
     if (mode === 'signup' && !confirm) {
@@ -48,13 +69,11 @@ export default function AuthModal({ onClose }: Props) {
       setError('パスワードが一致しません')
       return
     }
-    setLoading(true)
-    const err = mode === 'login'
-      ? await signIn(email, password)
-      : await signUp(email, password)
-    setLoading(false)
+    setBusy('submit')
+    const err = await runWithTimeout(() => mode === 'login' ? signIn(email, password) : signUp(email, password), TIMEOUT_MS)
+    setBusy(null)
     if (err) {
-      setError(translateError(err))
+      setError(err)
     } else if (mode === 'signup') {
       setDone(true)
     } else {
@@ -62,21 +81,12 @@ export default function AuthModal({ onClose }: Props) {
     }
   }
 
-  const handleGoogle = async () => {
+  const handleSocial = async (kind: 'google' | 'apple') => {
     setError(null)
-    setLoading(true)
-    const err = await signInWithGoogle()
-    setLoading(false)
-    if (err) setError(translateError(err))
-    else onClose()
-  }
-
-  const handleApple = async () => {
-    setError(null)
-    setLoading(true)
-    const err = await signInWithApple()
-    setLoading(false)
-    if (err) setError(translateError(err))
+    setBusy(kind)
+    const err = await runWithTimeout(kind === 'google' ? signInWithGoogle : signInWithApple, SOCIAL_TIMEOUT_MS)
+    setBusy(null)
+    if (err) setError(err)
     else onClose()
   }
 
@@ -175,9 +185,11 @@ export default function AuthModal({ onClose }: Props) {
                   </button>
                 </div>
               )}
-              {error && <p className="auth-error">{error}</p>}
+              {error && <p className="auth-error error-shake" role="alert">{error}</p>}
               <button className="btn-primary auth-submit" type="submit" disabled={loading}>
-                {loading ? '処理中...' : mode === 'login' ? 'ログイン' : mode === 'signup' ? 'アカウント作成' : 'リセットメールを送信'}
+                <BusyLabel busy={busy === 'submit'} busyText="処理中...">
+                  {mode === 'login' ? 'ログイン' : mode === 'signup' ? 'アカウント作成' : 'リセットメールを送信'}
+                </BusyLabel>
               </button>
             </form>
 
@@ -185,13 +197,13 @@ export default function AuthModal({ onClose }: Props) {
               <>
                 <div className="auth-divider"><span>または</span></div>
                 {isIOS && (
-                  <button className="btn-apple" onClick={handleApple} disabled={loading}>
-                    <IconBrandApple size={18} />
+                  <button className="btn-apple" onClick={() => { void handleSocial('apple') }} disabled={loading}>
+                    {busy === 'apple' ? <Spinner size={18} /> : <IconBrandApple size={18} />}
                     Apple でログイン
                   </button>
                 )}
-                <button className="btn-google" onClick={handleGoogle} disabled={loading}>
-                  <IconBrandGoogle size={18} />
+                <button className="btn-google" onClick={() => { void handleSocial('google') }} disabled={loading}>
+                  {busy === 'google' ? <Spinner size={18} /> : <IconBrandGoogle size={18} />}
                   Google でログイン
                 </button>
               </>

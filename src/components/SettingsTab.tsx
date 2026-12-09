@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { IconSun, IconMoon, IconDeviceDesktop, IconUser, IconLogout, IconLogin, IconMessage, IconX, IconSend, IconShieldLock, IconTrash, IconKey } from '@tabler/icons-react'
+import { IconSun, IconMoon, IconDeviceDesktop, IconUser, IconLogout, IconLogin, IconMessage, IconX, IconSend, IconShieldLock, IconTrash, IconKey, IconCircleCheck } from '@tabler/icons-react'
 import type { User } from '@supabase/supabase-js'
 import type { Theme } from '../App'
 import { useAuth } from '../auth/AuthContext'
 import { submitFeedback } from '../lib/db'
 import { supabase } from '../lib/supabase'
+import { BusyLabel } from './Busy'
+import { withTimeout, TimeoutError, errorText, TIMEOUT_MS } from '../lib/withTimeout'
 
 interface Props {
   theme: Theme
@@ -31,7 +33,8 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth }: 
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [feedbackText, setFeedbackText] = useState('')
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
@@ -74,10 +77,16 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth }: 
       return
     }
     setPasswordSubmitting(true)
-    const { error } = await supabase.auth.updateUser({ password: newPassword })
+    let failed: string | null = null
+    try {
+      const { error } = await withTimeout(supabase.auth.updateUser({ password: newPassword }), TIMEOUT_MS)
+      if (error) failed = 'パスワードの変更に失敗しました'
+    } catch (e) {
+      failed = e instanceof TimeoutError ? errorText(e) : 'パスワードの変更に失敗しました'
+    }
     setPasswordSubmitting(false)
-    if (error) {
-      setPasswordError('パスワードの変更に失敗しました')
+    if (failed) {
+      setPasswordError(failed)
       return
     }
     setPasswordSuccess(true)
@@ -93,7 +102,7 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth }: 
             パスワードを変更
           </h2>
           {passwordSuccess ? (
-            <p className="recovery-success-msg">パスワードを変更しました</p>
+            <p className="recovery-success-msg"><IconCircleCheck size={18} className="pop-in" /> パスワードを変更しました</p>
           ) : (
             <>
               <p className="account-desc">新しいパスワードを設定してください</p>
@@ -113,13 +122,13 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth }: 
                 onChange={e => setConfirmPassword(e.target.value)}
                 disabled={passwordSubmitting}
               />
-              {passwordError && <p className="recovery-error-msg">{passwordError}</p>}
+              {passwordError && <p className="recovery-error-msg error-shake" role="alert">{passwordError}</p>}
               <button
                 className="btn-primary recovery-submit"
                 onClick={handleChangePassword}
                 disabled={passwordSubmitting || !newPassword || !confirmPassword}
               >
-                {passwordSubmitting ? '変更中...' : 'パスワードを更新'}
+                <BusyLabel busy={passwordSubmitting} busyText="変更中...">パスワードを更新</BusyLabel>
               </button>
             </>
           )}
@@ -136,9 +145,17 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth }: 
             </div>
             <p className="account-desc">データはクラウドに同期されています</p>
             <div className="account-actions">
-              <button className="btn-ghost account-signout" onClick={signOut}>
-                <IconLogout size={16} />
-                ログアウト
+              <button
+                className="btn-ghost account-signout"
+                disabled={signingOut}
+                onClick={async () => {
+                  setSigningOut(true)
+                  // 長くかかったら待つのをやめて、もう一度押せるようにする
+                  try { await withTimeout(signOut(), 10000) } catch { /* ログアウトできていなければ、アカウントの表示がそのまま残る */ }
+                  setSigningOut(false)
+                }}
+              >
+                <BusyLabel busy={signingOut} busyText="ログアウト中..."><IconLogout size={16} /> ログアウト</BusyLabel>
               </button>
               {!deleteConfirm ? (
                 <button className="btn-ghost account-delete-btn" onClick={() => setDeleteConfirm(true)}>
@@ -148,19 +165,23 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth }: 
               ) : (
                 <div className="account-delete-confirm">
                   <p className="account-delete-warning">すべてのデータが削除されます。この操作は取り消せません。</p>
-                  {deleteError && <p className="account-delete-error">削除に失敗しました。再度お試しください。</p>}
+                  {deleteError && <p className="account-delete-error error-shake" role="alert">{deleteError}</p>}
                   <div className="account-delete-actions">
-                    <button className="btn-ghost" onClick={() => { setDeleteConfirm(false); setDeleteError(false) }} disabled={deleting}>キャンセル</button>
+                    <button className="btn-ghost" onClick={() => { setDeleteConfirm(false); setDeleteError(null) }} disabled={deleting}>キャンセル</button>
                     <button
                       className="btn-danger"
                       disabled={deleting}
                       onClick={async () => {
                         setDeleting(true)
-                        setDeleteError(false)
-                        try { await deleteAccount() } catch { setDeleting(false); setDeleteError(true) }
+                        setDeleteError(null)
+                        // 削除は、データの削除とアカウントの削除の 2 段階なので、長めに待つ
+                        try { await withTimeout(deleteAccount(), TIMEOUT_MS * 2) } catch (e) {
+                          setDeleting(false)
+                          setDeleteError(e instanceof TimeoutError ? errorText(e) : '削除に失敗しました。再度お試しください。')
+                        }
                       }}
                     >
-                      {deleting ? '削除中...' : '削除する'}
+                      <BusyLabel busy={deleting} busyText="削除中...">削除する</BusyLabel>
                     </button>
                   </div>
                 </div>
@@ -222,7 +243,7 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth }: 
               </button>
             </div>
             {sent ? (
-              <p className="feedback-sent-msg">送信しました！ありがとうございます</p>
+              <p className="feedback-sent-msg" role="status"><IconCircleCheck size={22} className="pop-in" /> 送信しました！ありがとうございます</p>
             ) : (
               <>
                 <p className="feedback-modal-desc">ご意見・ご要望・不具合などをお知らせください</p>
@@ -234,7 +255,7 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth }: 
                   rows={6}
                   disabled={sending}
                 />
-                {sendError && <p className="feedback-error-msg">送信に失敗しました。時間をおいて再度お試しください。</p>}
+                {sendError && <p className="feedback-error-msg error-shake" role="alert">送信に失敗しました。時間をおいて再度お試しください。</p>}
                 <div className="feedback-actions">
                   <button className="btn-ghost" onClick={() => setFeedbackOpen(false)} disabled={sending}>キャンセル</button>
                   <button
@@ -242,8 +263,7 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth }: 
                     onClick={handleSendFeedback}
                     disabled={!feedbackText.trim() || sending}
                   >
-                    <IconSend size={16} />
-                    {sending ? '送信中...' : '送信'}
+                    <BusyLabel busy={sending} busyText="送信中..."><IconSend size={16} /> 送信</BusyLabel>
                   </button>
                 </div>
               </>
