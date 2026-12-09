@@ -81,43 +81,51 @@ body {
   top: 0;
   z-index: 100;
   background: var(--color-bg);
-  padding-top: 8px;
+  padding: 8px 0;
 }
 .app-header {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-bottom: none;
-  border-radius: var(--radius) var(--radius) 0 0;
+  border-radius: var(--radius);
   padding: 14px 20px;
 }
 .app-title { font-size: 1.2rem; font-weight: 700; color: var(--accent); }
 
 .tab-nav {
+  /* 画面の下に固定するタブの帯。中身が短いときも .app-main が伸びるので、いちばん下に来る */
+  position: sticky;
+  bottom: 0;
+  z-index: 100;
   display: flex;
+  justify-content: center;
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 0 0 var(--radius) var(--radius);
-  padding: 8px 12px;
-  gap: 4px;
-  margin: 0 0 8px;
+  border-top: 1px solid var(--color-border);
+  padding: 6px 4px;
 }
-.tab-nav-right { margin-left: auto; display: flex; gap: 4px; }
+/* body が iPhone の下のバーの分だけ余白を空けているので、その余白まで帯の色を続ける */
+.tab-nav::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; top: 100%;
+  height: env(safe-area-inset-bottom);
+  background: var(--color-surface);
+}
 .tab-btn {
-  display: flex; align-items: center; gap: 7px;
-  padding: 9px 18px;
+  position: relative;
+  flex: 1;
+  max-width: 112px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 6px 2px;
   background: none; border: none; border-radius: var(--radius-sm);
   color: var(--color-text-muted);
-  font-size: 1rem; font-weight: 500;
-  cursor: pointer; transition: color 0.15s, background 0.15s;
+  font-size: 0.68rem; font-weight: 500;
+  cursor: pointer; transition: color 0.15s;
+  white-space: nowrap;
 }
-.tab-btn.active {
-  background: var(--accent);
-  color: #fff;
-  font-weight: 700;
-}
-.tab-btn:hover:not(.active) { background: var(--color-border); color: var(--color-text); }
+.tab-btn.active { color: var(--accent); font-weight: 700; }
+.tab-btn:hover:not(.active) { color: var(--color-text); }
 .tab-btn-locked { opacity: 0.35; cursor: not-allowed !important; }
-.tab-btn-locked:hover { background: none !important; }
+.tab-btn-locked:hover { color: var(--color-text-muted) !important; }
 
 .app-main {
   flex: 1;
@@ -1391,8 +1399,7 @@ label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-
 .feedback-error-msg { font-size: 0.83rem; color: #e05252; }
 
 /* ---- admin ---- */
-.admin-tab-btn { color: var(--accent) !important; }
-.admin-tab-btn.active { background: var(--accent) !important; color: #fff !important; }
+
 .admin-tab { display: flex; flex-direction: column; gap: 16px; }
 .admin-header { display: flex; align-items: center; gap: 8px; }
 .admin-header h2 { font-size: 1.1rem; font-weight: 700; flex: 1; }
@@ -1618,8 +1625,7 @@ a.help-btn { text-decoration: none; }
 .feedback-toast-open { background: var(--accent); color: #fff; border: none; border-radius: var(--radius-sm); padding: 6px 12px; font-size: 0.8rem; font-weight: 600; flex-shrink: 0; }
 .feedback-toast-close { background: none; border: none; color: var(--color-text-muted, inherit); font-size: 1.1rem; opacity: 0.7; padding: 0 2px; flex-shrink: 0; }
 .feedback-toast-close:hover { opacity: 1; }
-.tab-badge { background: #EF4444; color: #fff; font-size: 0.68rem; font-weight: 700; border-radius: 999px; padding: 1px 6px; line-height: 1.4; }
-.admin-tab-btn.active .tab-badge { background: #fff; color: var(--accent); }
+.tab-badge { position: absolute; top: 0; left: calc(50% + 8px); background: #EF4444; color: #fff; font-size: 0.68rem; font-weight: 700; border-radius: 999px; padding: 1px 6px; line-height: 1.4; }
 
 /* ===== Tutorial ===== */
 /* 背景オーバーレイ */
@@ -1880,7 +1886,6 @@ a.help-btn { text-decoration: none; }
   .app-top { padding-top: 0; }
   .app-header { padding: 12px 16px; }
   .app-main { padding: 16px 12px 4px; }
-  .tab-btn { padding: 8px 14px; font-size: 0.9rem; }
   .sort-filter-row { flex-direction: column; align-items: flex-start; }
   .timer-ring-wrap { width: 220px; height: 220px; }
   .timer-display { font-size: 3rem; }
@@ -1911,8 +1916,6 @@ a.help-btn { text-decoration: none; }
 
 /* タブ：アイコンのみ (≤ 600px) */
 @media (max-width: 600px) {
-  .tab-btn { padding: 8px 12px; gap: 0; font-size: 0; }
-  .tab-btn svg { display: block; }
   .app-header { padding: 10px 14px; }
   .app-title { font-size: 1.05rem; }
 }
@@ -1924,7 +1927,6 @@ a.help-btn { text-decoration: none; }
   .app-title { font-size: 1rem; }
 
   /* タブナビ */
-  .tab-btn { padding: 8px 10px; }
 
   /* メインコンテンツ */
   .app-main { padding: 10px 8px 4px; }
