@@ -163,7 +163,8 @@ export async function deleteBook(id: string): Promise<void> {
     lsSaveBooks(lsGetBooks().filter(b => b.id !== id))
     return
   }
-  await supabase.from('books').delete().eq('id', id).eq('user_id', user.id)
+  const { error } = await supabase.from('books').delete().eq('id', id).eq('user_id', user.id)
+  if (error) throw new Error(error.message)
 }
 
 // ---- sessions ----
@@ -192,7 +193,8 @@ export async function saveSession(session: Session): Promise<void> {
     lsSaveSessions([...sessions, session])
     return
   }
-  await supabase.from('sessions').upsert(sessionToRow(session, user.id))
+  const { error } = await supabase.from('sessions').upsert(sessionToRow(session, user.id))
+  if (error) throw new Error(error.message)
 }
 
 // ---- profiles ----
@@ -223,11 +225,13 @@ export async function getAllProfiles(): Promise<Profile[]> {
 }
 
 export async function updateUserRole(userId: string, role: UserRole): Promise<void> {
-  await supabase.from('profiles').update({ role }).eq('id', userId)
+  const { error } = await supabase.from('profiles').update({ role }).eq('id', userId)
+  if (error) throw new Error(error.message)
 }
 
 export async function updateUserBanned(userId: string, banned: boolean): Promise<void> {
-  await supabase.from('profiles').update({ banned }).eq('id', userId)
+  const { error } = await supabase.from('profiles').update({ banned }).eq('id', userId)
+  if (error) throw new Error(error.message)
 }
 
 // 管理画面用。ユーザー別に集計するため、だれのデータか（user_id）も残す
@@ -276,7 +280,7 @@ export async function logAdminAction(
 ): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return
-  await supabase.from('admin_actions').insert({
+  const { error } = await supabase.from('admin_actions').insert({
     admin_id: user.id,
     target_user_id: targetUserId,
     action_type: actionType,
@@ -284,6 +288,7 @@ export async function logAdminAction(
     new_value: newValue,
     reason,
   })
+  if (error) throw new Error(error.message)
 }
 
 export async function getAdminActions(): Promise<AdminAction[]> {
@@ -299,11 +304,11 @@ export async function getAdminActions(): Promise<AdminAction[]> {
 }
 
 export async function revertAdminAction(action: AdminAction): Promise<void> {
+  // 戻せなかったときは、「巻き戻した」という履歴を残さずに失敗を伝える
   if (action.actionType === 'role_change') {
-    await supabase.from('profiles').update({ role: action.previousValue }).eq('id', action.targetUserId)
+    await updateUserRole(action.targetUserId, action.previousValue as UserRole)
   } else {
-    const banned = action.previousValue === 'true'
-    await supabase.from('profiles').update({ banned }).eq('id', action.targetUserId)
+    await updateUserBanned(action.targetUserId, action.previousValue === 'true')
   }
   await logAdminAction(
     action.targetUserId,
@@ -394,7 +399,8 @@ export async function updateSuggestBook(book: SuggestBookDB): Promise<void> {
 }
 
 export async function deleteSuggestBook(id: string): Promise<void> {
-  await supabase.from('suggest_books').delete().eq('id', id)
+  const { error } = await supabase.from('suggest_books').delete().eq('id', id)
+  if (error) throw new Error(error.message)
 }
 
 // ---- feedback ----

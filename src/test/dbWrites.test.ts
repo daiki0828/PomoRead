@@ -1,0 +1,127 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+// 本物の supabase と同じく、await（then）されたときに初めて結果を返す偽物。
+// 呼ばれた順に [テーブル, 操作, 引数] を calls に残す
+type Result = { data?: unknown; error: { message: string } | null }
+const calls: [string, string, unknown[]][] = []
+let failOn: string | null = null // 'books.delete' のように、失敗させる操作
+let user: { id: string } | null = { id: 'u1' }
+
+function builder(table: string) {
+  let op = 'select'
+  const b: Record<string, unknown> = {}
+  for (const name of ['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'order']) {
+    b[name] = (...args: unknown[]) => {
+      if (['select', 'insert', 'upsert', 'update', 'delete'].includes(name)) op = name
+      calls.push([table, name, args])
+      return b
+    }
+  }
+  // 本物と同じく await されたときに結果を返すため、わざと then を持たせる
+  // oxlint-disable-next-line unicorn/no-thenable
+  b.then = (resolve: (r: Result) => unknown) =>
+    resolve(failOn === `${table}.${op}` ? { data: null, error: { message: 'Failed to fetch' } } : { data: [], error: null })
+  return b
+}
+
+vi.mock('../lib/supabase', () => ({
+  supabase: {
+    auth: {
+      getUser: () => Promise.resolve({ data: { user }, error: user ? null : { name: 'AuthSessionMissingError' } }),
+    },
+    from: (t: string) => builder(t),
+  },
+}))
+vi.mock('../lib/japanese', () => ({ readingFor: () => Promise.resolve(undefined) }))
+
+import { saveSession, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction } from '../lib/db'
+import type { AdminAction, Session } from '../types'
+
+const session: Session = { id: 's1', bookId: 'b1', bookTitle: '本', date: '2026-12-09', duration: 1500 }
+const action: AdminAction = {
+  id: 'a1', adminId: 'u1', targetUserId: 'u2', actionType: 'role_change',
+  previousValue: 'user', newValue: 'admin', reason: '確認', createdAt: '2026-12-09T00:00:00Z',
+}
+
+beforeEach(() => { calls.length = 0; failOn = null; user = { id: 'u1' } })
+
+// 通信に失敗したのに何も起きなかったことにすると、画面は「同期済み」「変更した」と出たまま、
+// 実際には保存されていない。失敗は呼び出し元に伝え、画面で「オフライン」やエラーを出せるようにする
+describe('サーバーへの書き込みに失敗したら、失敗を伝える', () => {
+  it('集中の記録の保存', async () => {
+    failOn = 'sessions.upsert'
+    await expect(saveSession(session)).rejects.toThrow('Failed to fetch')
+  })
+
+  it('本の削除', async () => {
+    failOn = 'books.delete'
+    await expect(deleteBook('b1')).rejects.toThrow('Failed to fetch')
+  })
+
+  it('ロールの変更', async () => {
+    failOn = 'profiles.update'
+    await expect(updateUserRole('u2', 'admin')).rejects.toThrow('Failed to fetch')
+  })
+
+  it('BAN の切り替え', async () => {
+    failOn = 'profiles.update'
+    await expect(updateUserBanned('u2', true)).rejects.toThrow('Failed to fetch')
+  })
+
+  it('操作履歴の記録', async () => {
+    failOn = 'admin_actions.insert'
+    await expect(logAdminAction('u2', 'ban', 'false', 'true', '確認')).rejects.toThrow('Failed to fetch')
+  })
+
+  it('サジェストの削除', async () => {
+    failOn = 'suggest_books.delete'
+    await expect(deleteSuggestBook('sb1')).rejects.toThrow('Failed to fetch')
+  })
+
+  it('巻き戻しに失敗したら、「巻き戻した」という履歴を残さない', async () => {
+    failOn = 'profiles.update'
+    await expect(revertAdminAction(action)).rejects.toThrow('Failed to fetch')
+    expect(calls.some(([t]) => t === 'admin_actions')).toBe(false)
+  })
+})
+
+describe('書き込みが成功したとき', () => {
+  it('集中の記録は、ログインしている人の記録として送る', async () => {
+    await saveSession(session)
+    const up = calls.find(([t, op]) => t === 'sessions' && op === 'upsert')
+    expect(up?.[2][0]).toEqual({ id: 's1', user_id: 'u1', book_id: 'b1', book_title: '本', date: '2026-12-09', duration: 1500 })
+  })
+
+  it('本の削除は、自分の本だけに絞る', async () => {
+    await deleteBook('b1')
+    const eqs = calls.filter(([t, op]) => t === 'books' && op === 'eq').map(c => c[2])
+    expect(eqs).toEqual([['id', 'b1'], ['user_id', 'u1']])
+  })
+
+  it('巻き戻すと、前の値に戻し、新旧を入れかえた履歴を残す', async () => {
+    await revertAdminAction(action)
+    expect(calls.find(([t, op]) => t === 'profiles' && op === 'update')?.[2][0]).toEqual({ role: 'user' })
+    expect(calls.find(([t, op]) => t === 'admin_actions' && op === 'insert')?.[2][0]).toEqual({
+      admin_id: 'u1', target_user_id: 'u2', action_type: 'role_change',
+      previous_value: 'admin', new_value: 'user', reason: '[巻き戻し] 確認',
+    })
+  })
+
+  it('BAN の巻き戻しは、前の値（文字の true/false）を真偽値に直して戻す', async () => {
+    await revertAdminAction({ ...action, actionType: 'ban', previousValue: 'false', newValue: 'true' })
+    expect(calls.find(([t, op]) => t === 'profiles' && op === 'update')?.[2][0]).toEqual({ banned: false })
+  })
+})
+
+describe('ログインしていないとき', () => {
+  it('集中の記録と本の削除は、端末に保存する', async () => {
+    user = null
+    localStorage.setItem('pr_books', JSON.stringify([{ id: 'b1' }, { id: 'b2' }]))
+    localStorage.removeItem('pr_sessions')
+    await saveSession(session)
+    await deleteBook('b1')
+    expect(JSON.parse(localStorage.getItem('pr_sessions') ?? '[]')).toEqual([session])
+    expect(JSON.parse(localStorage.getItem('pr_books') ?? '[]').map((b: { id: string }) => b.id)).toEqual(['b2'])
+    expect(calls.some(([t]) => t === 'books' || t === 'sessions')).toBe(false)
+  })
+})
