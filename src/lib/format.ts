@@ -21,3 +21,12 @@ export function formatAuthor(name: string): string {
 export function toLocalDate(d: Date = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+
+/**
+ * "YYYY-MM-DD" を、端末のタイムゾーンのその日の 0 時として読む。
+ * new Date("YYYY-MM-DD") は UTC の 0 時として読まれ、アメリカなど UTC より遅れた時間帯では前の日になるため使わない
+ */
+export function parseLocalDate(dateStr: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}

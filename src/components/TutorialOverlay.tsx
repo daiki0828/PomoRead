@@ -36,7 +36,7 @@ const STEPS: Step[] = [
       '歯車アイコンから集中時間（1〜90分）と休憩時間（1〜30分）を自由に変更できます。',
       'タイマー動作中は本棚・統計タブへの移動がロックされます。セッション完了ごとに統計と本棚の実績へ自動反映されます。',
     ],
-    selector: '.tab-nav > .tab-btn:nth-child(1)',
+    selector: '[data-tab="timer"]',
     tab: 'timer',
   },
   {
@@ -48,7 +48,7 @@ const STEPS: Step[] = [
       'ステータスフィルターや並び替えと組み合わせて使用できます。',
       '現在のページ数を更新することで、読書進捗を記録できます。',
     ],
-    selector: '.tab-nav > .tab-btn:nth-child(2)',
+    selector: '[data-tab="bookshelf"]',
     tab: 'bookshelf',
   },
   {
@@ -59,7 +59,7 @@ const STEPS: Step[] = [
       '本ごとの読書時間や総セッション数も一覧で表示されます。',
       '連続読書日数（ストリーク）でモチベーションを維持しましょう。',
     ],
-    selector: '.tab-nav > .tab-btn:nth-child(3)',
+    selector: '[data-tab="stats"]',
     tab: 'stats',
   },
   {
@@ -70,7 +70,7 @@ const STEPS: Step[] = [
       'アカウントを作成してログインすると、データがクラウドに保存されます。',
       'ログイン中はスマホ・PC など複数デバイス間でデータが自動同期されます。',
     ],
-    selector: '.tab-nav-right .tab-btn:last-child',
+    selector: '[data-tab="settings"]',
     tab: 'settings',
   },
 ]
