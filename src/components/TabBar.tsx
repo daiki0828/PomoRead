@@ -43,7 +43,7 @@ export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackU
     if (firstRef.current) { firstRef.current = false; return }
     // oxlint-disable-next-line react/set-state-in-effect
     setMoving(true)
-    const id = setTimeout(() => setMoving(false), 450)
+    const id = setTimeout(() => setMoving(false), 400)
     return () => clearTimeout(id)
   }, [tab])
 
@@ -52,7 +52,7 @@ export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackU
       <span
         className={`tab-indicator${moving ? ' moving' : ''}`}
         aria-hidden="true"
-        style={lens ? { transform: `translateX(${lens.left}px)`, width: `${lens.width}px` } : { opacity: 0 }}
+        style={lens ? { translate: `${lens.left}px`, width: `${lens.width}px` } : { opacity: 0 }}
       />
       <button className={cls('timer')} onClick={() => onChange('timer')}>
         <IconClock size={24} stroke={sw('timer')} />

@@ -62,7 +62,10 @@ describe('選んでいるタブの印', () => {
     const { rerender } = render(<TabBar tab="timer" onChange={onChange} timerRunning={false} isAdmin={false} feedbackUnread={0} />)
     place()
     rerender(<TabBar tab="stats" onChange={onChange} timerRunning={false} isAdmin={false} feedbackUnread={0} />)
-    expect(lens().style.transform).toBe('translateX(166px)')
+    // 位置は translate で動かす。transform で動かすと、動いている間にふくらませる scale が位置まで引き伸ばし、
+    // 右のタブほど行き先を通り過ぎて見える
+    expect(lens().style.translate).toBe('166px')
+    expect(lens().style.transform).toBe('')
     expect(lens().style.width).toBe('76px')
   })
 
