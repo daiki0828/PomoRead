@@ -23,10 +23,11 @@ describe('画面の下のタブの帯', () => {
     expect(nav).toMatch(/margin(-bottom)?:[^;]*env\(safe-area-inset-bottom\)/)
   })
 
-  it('選んでいるタブは、地の色をカプセルの形で付ける', () => {
-    const active = rule('.tab-btn.active')
-    expect(active).toMatch(/background:/)
-    expect(rule('.tab-btn')).toMatch(/border-radius:\s*999px/)
+  it('選んでいるタブの印は、カプセルの形のレンズで、滑って動く', () => {
+    const lens = rule('.tab-indicator')
+    expect(lens).toMatch(/border-radius:\s*999px/)
+    expect(lens).toMatch(/transition:[^;]*transform/)
+    expect(rule('.tab-indicator.moving')).toMatch(/scale/)
   })
 
   // 本の選択や入力の候補の一覧が、帯の下に潜らないようにする

@@ -3,11 +3,11 @@ import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import TutorialOverlay from '../components/TutorialOverlay'
 
 const renderTutorial = (onTabChange = vi.fn(), isAdmin = false) => {
-  // スポットライトを当てるタブのボタン（画面の下のタブ。設定はいつも最後）
+  // スポットライトを当てるタブのボタン（画面の下のタブ。先頭に選んでいる印のレンズがあり、設定はいつも最後）
   const nav = document.createElement('div')
   nav.id = 'test-nav'
   nav.innerHTML = `
-    <nav class="tab-nav"><button class="tab-btn">タイマー</button><button class="tab-btn">本棚</button><button class="tab-btn">統計</button>${isAdmin ? '<button class="tab-btn">管理</button>' : ''}<button class="tab-btn">設定</button></nav>`
+    <nav class="tab-nav"><span class="tab-indicator" aria-hidden="true"></span><button class="tab-btn">タイマー</button><button class="tab-btn">本棚</button><button class="tab-btn">統計</button>${isAdmin ? '<button class="tab-btn">管理</button>' : ''}<button class="tab-btn">設定</button></nav>`
   document.body.prepend(nav)
   render(<TutorialOverlay onDone={vi.fn()} onTabChange={onTabChange} />)
   return onTabChange
@@ -138,7 +138,7 @@ describe('設定のステップ（下のタブ）', () => {
 
   it('照らす場所が画面の下にあるとき、カードは光の枠の上に出る', () => {
     renderTutorial()
-    const last = document.querySelector('.tab-nav > .tab-btn:last-child') as HTMLElement
+    const last = document.querySelector('.tab-nav > .tab-btn:last-of-type') as HTMLElement
     last.getBoundingClientRect = () => rect(window.innerHeight - 60, 300)
     toSettings()
     const card = document.querySelector('.tutorial-tooltip') as HTMLElement

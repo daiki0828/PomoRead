@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState, useEffect } from 'react'
 import { IconClock, IconBooks, IconChartBar, IconSettings, IconShield } from '@tabler/icons-react'
 
 export type Tab = 'timer' | 'bookshelf' | 'stats' | 'settings' | 'admin'
@@ -19,8 +20,40 @@ export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackU
   // 選んでいるタブは、アイコンの線を太くして目立たせる
   const sw = (t: Tab) => (tab === t ? 2.3 : 1.7)
 
+  // 選んでいるタブの印（ガラスのレンズ）。1 つだけ置いて、選んだタブの位置へ滑らせる
+  const navRef = useRef<HTMLElement>(null)
+  const [lens, setLens] = useState<{ left: number; width: number } | null>(null)
+  const [moving, setMoving] = useState(false)
+  const firstRef = useRef(true)
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const btn = navRef.current?.querySelector<HTMLElement>('.tab-btn.active')
+      if (btn) setLens({ left: btn.offsetLeft, width: btn.offsetWidth })
+    }
+    // 画面上のボタンの位置（DOM）を読んで合わせるため、effect の中で更新する
+    // oxlint-disable-next-line react/set-state-in-effect
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [tab, isAdmin])
+
+  // 切り替えている間だけ、レンズを少しふくらませる（最初に開いたときは動かさない）
+  useEffect(() => {
+    if (firstRef.current) { firstRef.current = false; return }
+    // oxlint-disable-next-line react/set-state-in-effect
+    setMoving(true)
+    const id = setTimeout(() => setMoving(false), 450)
+    return () => clearTimeout(id)
+  }, [tab])
+
   return (
-    <nav className="tab-nav">
+    <nav className="tab-nav" ref={navRef}>
+      <span
+        className={`tab-indicator${moving ? ' moving' : ''}`}
+        aria-hidden="true"
+        style={lens ? { transform: `translateX(${lens.left}px)`, width: `${lens.width}px` } : { opacity: 0 }}
+      />
       <button className={cls('timer')} onClick={() => onChange('timer')}>
         <IconClock size={24} stroke={sw('timer')} />
         <span className="tab-label">タイマー</span>

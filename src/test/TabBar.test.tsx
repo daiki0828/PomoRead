@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import TabBar from '../components/TabBar'
 
 function setup(props: Partial<Parameters<typeof TabBar>[0]> = {}) {
@@ -44,5 +44,42 @@ describe('画面の下のタブ', () => {
   it('選ばれているタブに active が付く', () => {
     setup({ tab: 'bookshelf' })
     expect(screen.getByRole('button', { name: '本棚' })).toHaveClass('active')
+  })
+})
+
+// 選んでいるタブの印（ガラスのレンズ）は 1 つだけで、タブを切り替えるとその位置へ滑って動く
+describe('選んでいるタブの印', () => {
+  const place = () => {
+    screen.getAllByRole('button').forEach((b, i) => {
+      Object.defineProperty(b, 'offsetLeft', { configurable: true, value: 6 + i * 80 })
+      Object.defineProperty(b, 'offsetWidth', { configurable: true, value: 76 })
+    })
+  }
+  const lens = () => document.querySelector('.tab-indicator') as HTMLElement
+
+  it('選んでいるタブの位置と幅に合わせて置く', () => {
+    const onChange = vi.fn()
+    const { rerender } = render(<TabBar tab="timer" onChange={onChange} timerRunning={false} isAdmin={false} feedbackUnread={0} />)
+    place()
+    rerender(<TabBar tab="stats" onChange={onChange} timerRunning={false} isAdmin={false} feedbackUnread={0} />)
+    expect(lens().style.transform).toBe('translateX(166px)')
+    expect(lens().style.width).toBe('76px')
+  })
+
+  it('切り替えている間だけ、レンズを少しふくらませる（moving）', () => {
+    vi.useFakeTimers()
+    const onChange = vi.fn()
+    const { rerender } = render(<TabBar tab="timer" onChange={onChange} timerRunning={false} isAdmin={false} feedbackUnread={0} />)
+    place()
+    rerender(<TabBar tab="bookshelf" onChange={onChange} timerRunning={false} isAdmin={false} feedbackUnread={0} />)
+    expect(lens()).toHaveClass('moving')
+    act(() => { vi.advanceTimersByTime(600) })
+    expect(lens()).not.toHaveClass('moving')
+    vi.useRealTimers()
+  })
+
+  it('画面の読み上げには出さない', () => {
+    setup()
+    expect(lens()).toHaveAttribute('aria-hidden', 'true')
   })
 })

@@ -115,6 +115,7 @@ body {
 }
 .tab-btn {
   position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -126,7 +127,39 @@ body {
   white-space: nowrap;
   -webkit-tap-highlight-color: transparent;
 }
-.tab-btn.active { background: var(--accent-dim); color: var(--accent); font-weight: 700; }
+.tab-btn.active { color: var(--accent); font-weight: 700; }
+/* 選んでいるタブの印。ガラスのレンズのように、選んだタブへ滑って動く */
+.tab-indicator {
+  position: absolute;
+  top: 6px; bottom: 6px; left: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent-dim) 88%, transparent);
+  border: 1px solid transparent;
+  transition:
+    transform 0.45s cubic-bezier(0.34, 1.32, 0.5, 1),
+    width 0.45s cubic-bezier(0.34, 1.32, 0.5, 1),
+    scale 0.3s ease,
+    background 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.2s;
+}
+/* 動いている間は、透明なガラスの玉のようにふくらみ、ふちに虹色の光が出る */
+.tab-indicator.moving {
+  scale: 1.14 1.2;
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.75);
+  -webkit-backdrop-filter: blur(1.5px) saturate(1.9) brightness(1.06);
+  backdrop-filter: blur(1.5px) saturate(1.9) brightness(1.06);
+  box-shadow:
+    inset 3px 0 6px rgba(255, 120, 200, 0.35),
+    inset -3px 0 6px rgba(90, 200, 255, 0.35),
+    inset 0 2px 3px rgba(255, 255, 255, 0.9),
+    inset 0 -3px 6px rgba(20, 18, 60, 0.12),
+    0 6px 18px rgba(20, 18, 60, 0.18);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-indicator { transition: none; }
+  .tab-indicator.moving { scale: 1; }
+}
 .tab-btn:hover:not(.active) { color: var(--color-text); }
 .tab-btn-locked { opacity: 0.35; cursor: not-allowed !important; }
 .tab-btn-locked:hover { color: var(--color-text-muted) !important; }
