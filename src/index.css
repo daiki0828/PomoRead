@@ -92,30 +92,41 @@ body {
 .app-title { font-size: 1.2rem; font-weight: 700; color: var(--accent); }
 
 .tab-nav {
-  /* 画面の下に固定するタブの帯。中身が短いときも .app-main が伸びるので、いちばん下に来る */
+  /* 画面の下に浮かぶ、角の丸いカプセルの形のタブの帯。中身が短いときも .app-main が伸びるので、いちばん下に来る */
   position: sticky;
-  bottom: 0;
+  /* iPhone の下のバーの上に浮かせる（いちばん下までスクロールしたときも同じ位置になるよう、下の余白もそろえる） */
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  margin: 0 auto calc(10px + env(safe-area-inset-bottom));
+  width: calc(100% - 24px);
+  max-width: 560px;
   /* 下に開く一覧（本の選択・入力の候補、z-index 100）より下、モーダル（200 以上）より下 */
   z-index: 50;
   display: flex;
-  justify-content: center;
-  background: var(--color-surface);
-  border-top: 1px solid var(--color-border);
-  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  justify-content: space-between;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  /* 後ろを流れる中身が、すりガラスのように透けて見える */
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: 0 8px 28px rgba(20, 18, 60, 0.14), 0 1px 3px rgba(20, 18, 60, 0.08);
 }
 .tab-btn {
   position: relative;
   flex: 1;
-  max-width: 112px;
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 6px 2px;
-  background: none; border: none; border-radius: var(--radius-sm);
+  min-width: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 8px 2px 7px;
+  background: none; border: none; border-radius: 999px;
   color: var(--color-text-muted);
-  font-size: 0.68rem; font-weight: 500;
-  cursor: pointer; transition: color 0.15s;
+  font-size: 0.7rem; font-weight: 600;
+  cursor: pointer; transition: color 0.15s, background 0.2s;
   white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
 }
-.tab-btn.active { color: var(--accent); font-weight: 700; }
+.tab-btn.active { background: var(--accent-dim); color: var(--accent); font-weight: 700; }
 .tab-btn:hover:not(.active) { color: var(--color-text); }
 .tab-btn-locked { opacity: 0.35; cursor: not-allowed !important; }
 .tab-btn-locked:hover { color: var(--color-text-muted) !important; }

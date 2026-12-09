@@ -10,10 +10,23 @@ const zIndex = (selector: string) => Number(rule(selector).match(/z-index:\s*(\d
 
 describe('画面の下のタブの帯', () => {
   // #root がスクロールの箱なので、帯の外（下）に描いたものは切れて、そのうえ余分にスクロールできてしまう
-  it('iPhone の下の余白は、帯の外に描かず、帯の内側の余白で埋める', () => {
+  it('iPhone の下の余白は、帯の外に描いて埋めない（スクロールの箱で切れて、余分にスクロールできてしまう）', () => {
     expect(css).not.toMatch(/\.tab-nav::after/)
-    expect(rule('.tab-nav')).toMatch(/padding(-bottom)?:[^;]*env\(safe-area-inset-bottom\)/)
     expect(rule('body')).not.toMatch(/padding-bottom:\s*env\(safe-area-inset-bottom\)/)
+  })
+
+  // 見本（角の丸いカプセルの形で、画面の下に浮かぶ帯）に合わせる
+  it('帯は角の丸いカプセルの形で、iPhone の下のバーの上に浮かせる', () => {
+    const nav = rule('.tab-nav')
+    expect(nav).toMatch(/border-radius:\s*999px/)
+    expect(nav).toMatch(/bottom:\s*calc\([^;]*env\(safe-area-inset-bottom\)/)
+    expect(nav).toMatch(/margin(-bottom)?:[^;]*env\(safe-area-inset-bottom\)/)
+  })
+
+  it('選んでいるタブは、地の色をカプセルの形で付ける', () => {
+    const active = rule('.tab-btn.active')
+    expect(active).toMatch(/background:/)
+    expect(rule('.tab-btn')).toMatch(/border-radius:\s*999px/)
   })
 
   // 本の選択や入力の候補の一覧が、帯の下に潜らないようにする
