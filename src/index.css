@@ -98,7 +98,7 @@ body {
   bottom: calc(10px + env(safe-area-inset-bottom));
   margin: 0 auto calc(10px + env(safe-area-inset-bottom));
   width: calc(100% - 24px);
-  max-width: 560px;
+  max-width: 720px;
   /* 下に開く一覧（本の選択・入力の候補、z-index 100）より下、モーダル（200 以上）より下 */
   z-index: 50;
   display: flex;
