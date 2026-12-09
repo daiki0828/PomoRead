@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { IconSun, IconMoon, IconDeviceDesktop, IconUser, IconLogout, IconLogin, IconMessage, IconX, IconSend, IconShieldLock, IconTrash, IconKey, IconCircleCheck } from '@tabler/icons-react'
+import { IconSun, IconMoon, IconDeviceDesktop, IconUser, IconLogout, IconLogin, IconMessage, IconX, IconSend, IconShieldLock, IconTrash, IconKey, IconCircleCheck, IconSparkles } from '@tabler/icons-react'
 import type { User } from '@supabase/supabase-js'
 import type { Theme } from '../App'
 import { useAuth } from '../auth/AuthContext'
@@ -15,6 +15,10 @@ interface Props {
   user: User | null
   onOpenAuth: () => void
   onSignOut: () => Promise<void>
+  /** チュートリアルをもう一度開く */
+  onShowTutorial: () => void
+  /** タイマーが動いている間は、チュートリアル（タブを切り替える）を開けない */
+  timerRunning: boolean
 }
 
 const THEMES: { value: Theme; label: string; icon: React.ReactNode; desc: string }[] = [
@@ -23,7 +27,7 @@ const THEMES: { value: Theme; label: string; icon: React.ReactNode; desc: string
   { value: 'system', label: 'システム', icon: <IconDeviceDesktop size={20} />, desc: 'デバイスの設定に従う' },
 ]
 
-export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth }: Props) {
+export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth, onShowTutorial, timerRunning }: Props) {
   const { signOut, deleteAccount, passwordRecoveryMode, clearPasswordRecoveryMode } = useAuth()
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -214,6 +218,17 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth }: 
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="settings-section">
+        <h2 className="settings-section-title">使い方</h2>
+        <p className="account-desc">
+          {timerRunning ? 'タイマーを止めると見られます' : '最初に出た使い方の案内を、もう一度見られます'}
+        </p>
+        <button className="btn-ghost feedback-btn" onClick={onShowTutorial} disabled={timerRunning}>
+          <IconSparkles size={16} />
+          チュートリアルをもう一度見る
+        </button>
       </section>
 
       <section className="settings-section">

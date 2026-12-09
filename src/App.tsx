@@ -282,6 +282,8 @@ function AppInner() {
             user={user}
             onOpenAuth={() => setShowAuthModal(true)}
             onSignOut={async () => { /* handled in SettingsTab via useAuth */ }}
+            onShowTutorial={() => setShowTutorial(true)}
+            timerRunning={timerRunning}
           />
         )}
         {tab === 'admin' && role === 'admin' && <AdminTab key={adminView.key} initialSection={adminView.section} />}

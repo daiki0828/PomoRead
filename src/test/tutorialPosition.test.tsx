@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, act, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import TutorialOverlay from '../components/TutorialOverlay'
 
 const renderTutorial = (onTabChange = vi.fn()) => {
@@ -43,12 +43,79 @@ describe('チュートリアルの動き', () => {
     expect(spot.style.left).toBe('')
   })
 
-  it('タブの切り替えは、スポットライトが動き終わってから行う（描き直しで動きが止まらないように）', () => {
+  it('タブの切り替えは、スポットライトが動き始めるのと同時に行う（次へを押したらすぐ）', () => {
     vi.useFakeTimers()
     const onTabChange = renderTutorial()
     fireEvent.click(screen.getByText('次へ →'))
-    expect(onTabChange).not.toHaveBeenCalled()
-    act(() => { vi.advanceTimersByTime(400) })
     expect(onTabChange).toHaveBeenCalledWith('timer')
+  })
+
+  it('前へで戻ったときも、すぐに前のタブに切り替える', () => {
+    vi.useFakeTimers()
+    const onTabChange = renderTutorial()
+    fireEvent.click(screen.getByText('次へ →'))
+    fireEvent.click(screen.getByText('次へ →'))
+    expect(onTabChange).toHaveBeenLastCalledWith('bookshelf')
+    fireEvent.click(screen.getByText('← 前へ'))
+    expect(onTabChange).toHaveBeenLastCalledWith('timer')
+  })
+})
+
+// 最初の「PomoRead へようこそ！」から次へ進むときの動き
+// （真ん中のカードが、大きさを変えながら斜めに滑っていき、画面全体も一段暗くなっていた）
+describe('最初のカードから次へ進むとき', () => {
+  it('真ん中のカードを滑らせず、新しい位置でカードを出し直す', () => {
+    renderTutorial()
+    const before = document.querySelector('.tutorial-tooltip')
+    fireEvent.click(screen.getByText('次へ →'))
+    const after = document.querySelector('.tutorial-tooltip')
+    expect(after).not.toBeNull()
+    expect(after).not.toBe(before)
+  })
+
+  it('スポットライトがあるときは、背景の暗い幕を重ねない（二重に暗くならない）', () => {
+    renderTutorial()
+    const overlay = document.querySelector('.tutorial-overlay') as HTMLElement
+    expect(overlay.classList.contains('has-spot')).toBe(false)
+    fireEvent.click(screen.getByText('次へ →'))
+    expect(document.querySelector('.tutorial-overlay')!.classList.contains('has-spot')).toBe(true)
+  })
+})
+
+// パソコンの画面では、タブを切り替えると上のタブのボタンの幅が変わって、ボタンの位置が少し動く。
+// 動く前に測った位置のままだと、スポットライトがボタンからずれる
+describe('タブを切り替えたあとのスポットライトの位置', () => {
+  it('タブを切り替えたあとのボタンの位置を測る', () => {
+    vi.useFakeTimers()
+    let left = 100
+    const onTabChange = vi.fn(() => { left = 120 })
+    renderTutorial(onTabChange)
+    // 2 つ目のステップ（タイマーのタブ）が照らす、最初のタブのボタン
+    const btn = document.querySelector('.tab-nav .tab-btn') as HTMLElement
+    btn.getBoundingClientRect = () => ({ top: 10, left, width: 80, height: 40, right: left + 80, bottom: 50, x: left, y: 10, toJSON: () => ({}) })
+    fireEvent.click(screen.getByText('次へ →'))
+    // タブを切り替えたあとの位置（ずれたあとの位置）に、最初から向かう
+    const spot = () => (document.querySelector('.tutorial-spotlight') as HTMLElement).style.transform
+    expect(onTabChange).toHaveBeenCalled()
+    expect(spot()).toBe('translate(112px, 2px)')
+  })
+})
+
+// 設定の画面から「チュートリアルをもう一度見る」で開いたときも、最初のカードはタイマーの画面の上に出す
+describe('最初のカード「PomoRead へようこそ！」', () => {
+  it('開いたらすぐ、タイマーのタブに切り替える', () => {
+    const onTabChange = renderTutorial()
+    expect(screen.getByText('PomoRead へようこそ！')).toBeInTheDocument()
+    expect(onTabChange).toHaveBeenCalledWith('timer')
+  })
+
+  it('前へで最初のカードに戻ったときも、タイマーのタブにする', () => {
+    const onTabChange = renderTutorial()
+    fireEvent.click(screen.getByText('次へ →'))
+    fireEvent.click(screen.getByText('次へ →'))
+    fireEvent.click(screen.getByText('← 前へ'))
+    fireEvent.click(screen.getByText('← 前へ'))
+    expect(screen.getByText('PomoRead へようこそ！')).toBeInTheDocument()
+    expect(onTabChange).toHaveBeenLastCalledWith('timer')
   })
 })

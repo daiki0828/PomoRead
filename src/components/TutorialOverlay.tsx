@@ -3,9 +3,6 @@ import { createPortal } from 'react-dom'
 import { IconSparkles, IconClock, IconBooks, IconChartBar, IconSettings } from '@tabler/icons-react'
 
 const TUTORIAL_KEY = 'pr_tutorial_done'
-/** スポットライトとカードが動く時間（index.css の .tutorial-spotlight・.tutorial-tooltip と合わせる） */
-const MOVE_MS = 300
-
 interface Rect { top: number; left: number; width: number; height: number }
 
 type TabName = 'timer' | 'bookshelf' | 'stats' | 'settings'
@@ -27,6 +24,8 @@ const STEPS: Step[] = [
       '本棚・タイマー・統計の3つの機能で、読書習慣をサポートします。',
       '主な機能を順番にご紹介します。',
     ],
+    // 設定の画面から開き直したときも、タイマーの画面の上で始める
+    tab: 'timer',
   },
   {
     icon: <IconClock size={18} />,
@@ -104,25 +103,41 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
     onDone()
   }, [onDone])
 
-  // スポットライトを先に動かし、動き終わってからタブを切り替える。
-  // タブを切り替えると後ろの画面（統計のグラフなど）を描き直すので、その間は動きが止まってガタつくため
-  useEffect(() => {
-    if (!current.tab) return
-    const tab = current.tab
-    const timer = setTimeout(() => onTabChange(tab), MOVE_MS)
-    return () => clearTimeout(timer)
-  }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // スポットライトの位置。上のタブのボタンはタブを切り替えても動かないので、描く前にすぐ測る
-  useLayoutEffect(() => {
+  // スポットライトを当てる要素の位置を測る
+  const measure = useCallback(() => {
     const el = current.selector ? document.querySelector(current.selector) : null
-    // 画面上の要素の位置（DOM）を読んで合わせるため、effect の中で更新する
-    // oxlint-disable-next-line react/set-state-in-effect
     if (!el) { setSpotRect(null); return }
     const r = el.getBoundingClientRect()
     const pad = 8
     setSpotRect({ top: r.top - pad, left: r.left - pad, width: r.width + pad * 2, height: r.height + pad * 2 })
-  }, [step, current.selector])
+  }, [current.selector])
+
+  // ステップを移る。タブの切り替えも同じタイミングで行い、スポットライトが動き始めるのとそろえる
+  // （ステップとタブは同じ描き直しでまとめて変わるので、切り替えたあとのボタンの位置へ最初から向かう）
+  const goTo = (next: number) => {
+    const tab = STEPS[next].tab
+    if (tab) onTabChange(tab)
+    setStep(next)
+  }
+
+  // 開いたときに、最初のステップのタブ（タイマー）にする
+  useLayoutEffect(() => {
+    const tab = STEPS[0].tab
+    if (tab) onTabChange(tab)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // スポットライトの位置。描く前に測って、すぐに動き始める
+  useLayoutEffect(() => {
+    // 画面上の要素の位置（DOM）を読んで合わせるため、effect の中で更新する
+    // oxlint-disable-next-line react/set-state-in-effect
+    measure()
+  }, [step, measure])
+
+  // 画面の大きさが変わったときも測り直す
+  useEffect(() => {
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [measure])
 
   // ツールチップ位置: スポットライトの下、なければ画面中央
   const tooltipStyle = (() => {
@@ -148,7 +163,8 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
   return createPortal(
     <>
       {/* 背景オーバーレイ（クリックでスキップ） */}
-      <div className="tutorial-overlay" onClick={finish} />
+      {/* スポットライトがあるときは、スポットライトの影が暗くするので、幕は透明にする（二重に暗くならないように） */}
+      <div className={`tutorial-overlay${spotRect ? ' has-spot' : ''}`} onClick={finish} />
 
       {/* スポットライト */}
       {spotRect && (
@@ -160,7 +176,14 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
       )}
 
       {/* ツールチップ */}
-      <div className="tutorial-tooltip" style={tooltipStyle} onClick={e => e.stopPropagation()}>
+      {/* 真ん中のカードとスポットライトのそばのカードは、置き方が違うので滑らせると斜めに大きく動く。
+          置き方が変わるときは key を変えてカードを出し直す（ふわっと出る） */}
+      <div
+        key={spotRect ? 'spot' : 'center'}
+        className="tutorial-tooltip"
+        style={tooltipStyle}
+        onClick={e => e.stopPropagation()}
+      >
         {/* ステップドット */}
         <div className="tutorial-dots">
           {STEPS.map((_, i) => (
@@ -181,9 +204,9 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
           <button className="tutorial-skip-btn" onClick={finish}>スキップ</button>
           <div className="tutorial-nav">
             {step > 0 && (
-              <button className="tutorial-prev-btn" onClick={() => setStep(s => s - 1)}>← 前へ</button>
+              <button className="tutorial-prev-btn" onClick={() => goTo(step - 1)}>← 前へ</button>
             )}
-            <button className="tutorial-next-btn" onClick={() => isLast ? finish() : setStep(s => s + 1)}>
+            <button className="tutorial-next-btn" onClick={() => isLast ? finish() : goTo(step + 1)}>
               {isLast ? '完了' : '次へ →'}
             </button>
           </div>
