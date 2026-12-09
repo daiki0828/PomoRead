@@ -133,12 +133,12 @@ body {
 }
 /* 狭い画面では、アイコンだけにする */
 @media (max-width: 600px) {
-  .top-nav-btn { padding: 8px 12px; gap: 0; font-size: 0; }
-  .top-nav-btn svg { display: block; }
+  /* 指で押しやすいように、ボタンを帯の幅いっぱいに同じ幅で並べ、高さを 44px 以上にする（設定・管理も同じ並びに入れる） */
+  .top-nav { padding: 6px; gap: 2px; }
+  .top-nav-right { display: contents; }
+  .top-nav-btn { flex: 1; justify-content: center; min-height: 44px; padding: 8px 4px; gap: 0; font-size: 0; }
+  .top-nav-btn svg { display: block; width: 22px; height: 22px; }
   .top-nav-badge { font-size: 0.68rem; margin-left: 4px; }
-}
-@media (max-width: 480px) {
-  .top-nav-btn { padding: 8px 10px; }
 }
 
 .tab-nav {
