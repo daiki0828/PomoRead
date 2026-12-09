@@ -17,9 +17,9 @@ workflows:
     environment:
       # latest だと試験版（v27.0.0-alpha など）が入ることがあるので、CI（ci.yml）と同じ 24 に固定する
       node: 24
-      # Xcode 27（iOS 27 の SDK）で作ると、UIScene を使っていない今のアプリは開いた瞬間に閉じる。
-      # Capacitor 9（UIScene で起動する形）に上げるまでは、Xcode 26 に固定する
-      xcode: 26.6
+      # Xcode は指定しない（最新が使われる）。Apple は毎年春ごろから最新の SDK で作ったものしか受け付けないため。
+      # Capacitor 8 までは UIScene を使っておらず、Xcode 27 で作ると開いた瞬間に閉じていた（PR #177 で 26.6 に固定していた）。
+      # Capacitor 9 で UIScene で起動する形になったので、固定を外した
       groups:
         - ios
       vars:
