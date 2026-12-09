@@ -106,23 +106,40 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
 
   // スポットライトを先に動かし、動き終わってからタブを切り替える。
   // タブを切り替えると後ろの画面（統計のグラフなど）を描き直すので、その間は動きが止まってガタつくため
-  useEffect(() => {
-    if (!current.tab) return
-    const tab = current.tab
-    const timer = setTimeout(() => onTabChange(tab), MOVE_MS)
-    return () => clearTimeout(timer)
-  }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // スポットライトの位置。上のタブのボタンはタブを切り替えても動かないので、描く前にすぐ測る
-  useLayoutEffect(() => {
+  // スポットライトを当てる要素の位置を測る
+  const measure = useCallback(() => {
     const el = current.selector ? document.querySelector(current.selector) : null
-    // 画面上の要素の位置（DOM）を読んで合わせるため、effect の中で更新する
-    // oxlint-disable-next-line react/set-state-in-effect
     if (!el) { setSpotRect(null); return }
     const r = el.getBoundingClientRect()
     const pad = 8
     setSpotRect({ top: r.top - pad, left: r.left - pad, width: r.width + pad * 2, height: r.height + pad * 2 })
-  }, [step, current.selector])
+  }, [current.selector])
+
+  useEffect(() => {
+    if (!current.tab) return
+    const tab = current.tab
+    let frame = 0
+    const timer = setTimeout(() => {
+      onTabChange(tab)
+      // パソコンの画面では、選んだタブのボタンの幅が変わって、ほかのボタンも少し動く。
+      // 切り替えた画面が描かれたあとに測り直して、スポットライトをボタンに合わせる
+      frame = requestAnimationFrame(measure)
+    }, MOVE_MS)
+    return () => { clearTimeout(timer); cancelAnimationFrame(frame) }
+  }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // スポットライトの位置。描く前にすぐ測って、すぐに動き始める（タブを切り替えたあとにもう一度測る）
+  useLayoutEffect(() => {
+    // 画面上の要素の位置（DOM）を読んで合わせるため、effect の中で更新する
+    // oxlint-disable-next-line react/set-state-in-effect
+    measure()
+  }, [step, measure])
+
+  // 画面の大きさが変わったときも測り直す
+  useEffect(() => {
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [measure])
 
   // ツールチップ位置: スポットライトの下、なければ画面中央
   const tooltipStyle = (() => {
