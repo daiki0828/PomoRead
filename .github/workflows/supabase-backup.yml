@@ -43,7 +43,7 @@ jobs:
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v3
         with:
-          version: 3.4.0
+          version: 3.5.0
 
       - name: Dump database
         env:
@@ -117,7 +117,7 @@ jobs:
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v3
         with:
-          version: 3.4.0
+          version: 3.5.0
 
       - name: Start empty database
         run: |
