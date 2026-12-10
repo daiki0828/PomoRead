@@ -204,6 +204,23 @@ export async function saveSession(session: Session): Promise<void> {
   }
 }
 
+// ---- user_settings（端末をまたいでそろえる設定） ----
+
+/** お祝いの画面のオン・オフ。まだ行がなければ null */
+export async function getCelebrateSetting(userId: string): Promise<boolean | null> {
+  const { data, error } = await supabase.from('user_settings').select('celebrate').eq('user_id', userId)
+  if (error) throw new Error(error.message)
+  const row = (data as { celebrate: boolean }[] | null)?.[0]
+  return row ? row.celebrate : null
+}
+
+export async function saveCelebrateSetting(userId: string, on: boolean): Promise<void> {
+  const { error } = await supabase
+    .from('user_settings')
+    .upsert({ user_id: userId, celebrate: on, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+  if (error) throw new Error(error.message)
+}
+
 // ---- profiles ----
 
 function profileFromRow(row: ProfileRow): Profile {

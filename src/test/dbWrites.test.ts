@@ -35,7 +35,7 @@ vi.mock('../lib/supabase', () => ({
 }))
 vi.mock('../lib/japanese', () => ({ readingFor: () => Promise.resolve(undefined) }))
 
-import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction } from '../lib/db'
+import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getCelebrateSetting, saveCelebrateSetting } from '../lib/db'
 import type { AdminAction, Session } from '../types'
 
 const session: Session = { id: 's1', bookId: 'b1', bookTitle: '本', date: '2026-12-09', duration: 1500 }
@@ -141,5 +141,34 @@ describe('ログインしていないとき', () => {
     expect(JSON.parse(localStorage.getItem('pr_sessions') ?? '[]')).toEqual([session])
     expect(JSON.parse(localStorage.getItem('pr_books') ?? '[]').map((b: { id: string }) => b.id)).toEqual(['b2'])
     expect(calls.some(([t]) => t === 'books' || t === 'sessions')).toBe(false)
+  })
+})
+
+describe('お祝いのオン・オフの設定（user_settings）', () => {
+  it('まだ行がなければ null を返す', async () => {
+    rows = { user_settings: [] }
+    await expect(getCelebrateSetting('u1')).resolves.toBeNull()
+  })
+
+  it('行があれば、その値を返す', async () => {
+    rows = { user_settings: [{ celebrate: false }] }
+    await expect(getCelebrateSetting('u1')).resolves.toBe(false)
+  })
+
+  it('読み込みに失敗したら、失敗を伝える', async () => {
+    failOn = 'user_settings.select'
+    await expect(getCelebrateSetting('u1')).rejects.toThrow('Failed to fetch')
+  })
+
+  it('保存は、自分の行を書き換える（なければ作る）', async () => {
+    await saveCelebrateSetting('u1', false)
+    const up = calls.find(([t, op]) => t === 'user_settings' && op === 'upsert')
+    expect(up?.[2][0]).toMatchObject({ user_id: 'u1', celebrate: false })
+    expect(up?.[2][1]).toMatchObject({ onConflict: 'user_id' })
+  })
+
+  it('保存に失敗したら、失敗を伝える', async () => {
+    failOn = 'user_settings.upsert'
+    await expect(saveCelebrateSetting('u1', true)).rejects.toThrow('Failed to fetch')
   })
 })

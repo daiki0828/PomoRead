@@ -8,7 +8,8 @@ import { submitFeedback } from '../lib/db'
 import { supabase } from '../lib/supabase'
 import { BusyLabel } from './Busy'
 import { withTimeout, TimeoutError, errorText, TIMEOUT_MS } from '../lib/withTimeout'
-import { isCelebrateEnabled, setCelebrateEnabled } from '../lib/celebrations'
+import { isCelebrateEnabled } from '../lib/celebrations'
+import { changeCelebrate } from '../lib/celebrateSync'
 
 interface Props {
   theme: Theme
@@ -235,7 +236,7 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth, on
             aria-labelledby="celebrate-label"
             aria-describedby="celebrate-desc"
             checked={celebrate}
-            onChange={e => { setCelebrate(e.target.checked); setCelebrateEnabled(e.target.checked) }}
+            onChange={e => { setCelebrate(e.target.checked); void changeCelebrate(e.target.checked, user?.id ?? null) }}
           />
         </label>
       </section>
