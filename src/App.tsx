@@ -26,6 +26,8 @@ import { getBooks, saveBook, saveAllBooks, deleteBook, getSessions, saveSession,
 import { setAdminBooksCache, SUGGEST_BOOKS, getUserSuggestions } from './suggestBooks'
 import { buildReadingIndex } from './lib/japanese'
 import { useStatusBarStyle } from './hooks/useStatusBarStyle'
+import { useCelebrations } from './hooks/useCelebrations'
+import CelebrationModal from './components/CelebrationModal'
 
 export type Theme = 'light' | 'dark' | 'system'
 export type SyncState = 'idle' | 'syncing' | 'synced' | 'offline'
@@ -35,6 +37,7 @@ function AppInner() {
   const [selectedTab, setTab] = useState<Tab>('timer')
   const [books, setBooks] = useState<Book[]>([])
   const [sessions, setSessions] = useState<Session[]>([])
+  const { current: celebration, bookChanged, sessionAdded, dismiss: dismissCelebration } = useCelebrations()
   const [theme, setTheme] = useState<Theme>(() =>
     (localStorage.getItem('pr_theme') as Theme) ?? 'system'
   )
@@ -183,9 +186,10 @@ function AppInner() {
   }, [withSync])
 
   const handleUpdateBook = useCallback((updated: Book) => {
+    bookChanged(books.find(b => b.id === updated.id), updated, sessions)
     setBooks(prev => prev.map(b => b.id === updated.id ? updated : b))
     withSync(() => saveBook(updated))
-  }, [withSync])
+  }, [withSync, books, sessions, bookChanged])
 
   const handleDeleteBook = useCallback((id: string) => {
     setBooks(prev => prev.filter(b => b.id !== id))
@@ -193,6 +197,7 @@ function AppInner() {
   }, [withSync])
 
   const handleSessionComplete = useCallback((bookId: string, session: Session) => {
+    sessionAdded(sessions, session)
     setBooks(prev => prev.map(b => b.id === bookId ? { ...b, sessions: b.sessions + 1 } : b))
     setSessions(prev => [...prev, session])
     withSync(async () => {
@@ -200,15 +205,17 @@ function AppInner() {
       const updatedBook = books.find(b => b.id === bookId)
       if (updatedBook) await saveBook({ ...updatedBook, sessions: updatedBook.sessions + 1 })
     })
-  }, [withSync, books])
+  }, [withSync, books, sessions, sessionAdded])
 
   const handleStatusChange = useCallback((bookId: string, status: Book['status']) => {
+    const before = books.find(b => b.id === bookId)
+    if (before) bookChanged(before, { ...before, status }, sessions)
     setBooks(prev => {
       const updated = prev.map(b => b.id === bookId ? { ...b, status } : b)
       withSync(() => saveAllBooks(updated))
       return updated
     })
-  }, [withSync])
+  }, [withSync, books, sessions, bookChanged])
 
   if (splashVisible) {
     return <SplashScreen exiting={!authLoading && dataLoaded && splashDone} />
@@ -262,6 +269,7 @@ function AppInner() {
       {barKind === 'bottom' && <TabBar {...tabProps} />}
 
       {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
+      {celebration && !showTutorial && <CelebrationModal key={JSON.stringify(celebration)} celebration={celebration} onClose={dismissCelebration} />}
       {showTutorial && <TutorialOverlay nativeTabBar={nativeBarActive} onDone={() => setShowTutorial(false)} onTabChange={setTab} />}
       {feedbackAlert && (
         <div className="feedback-toast" role="status">

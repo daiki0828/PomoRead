@@ -189,3 +189,15 @@ describe('チュートリアルをもう一度見る', () => {
     expect(screen.getByText(/タイマーを止めると見られます/)).toBeInTheDocument()
   })
 })
+
+describe('お祝いの画面の設定', () => {
+  beforeEach(() => { localStorage.clear() })
+  it('「お祝いの画面を表示する」は、はじめオン。オフにすると pr_celebrate が off', () => {
+    render(<SettingsTab {...defaultProps} />)
+    const sw = screen.getByRole('switch', { name: 'お祝いの画面を表示する' })
+    expect(sw).toBeChecked()
+    fireEvent.click(sw)
+    expect(sw).not.toBeChecked()
+    expect(localStorage.getItem('pr_celebrate')).toBe('off')
+  })
+})
