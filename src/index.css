@@ -2288,7 +2288,7 @@ a.help-btn { text-decoration: none; }
 .note-view ul, .note-view ol { padding-left: 1.3em; }
 .note-view ul.note-checks { list-style: none; padding-left: 0; }
 .note-view .note-checks label { display: flex; gap: 8px; align-items: flex-start; }
-.note-view .note-checks input { margin-top: 0.35em; accent-color: var(--accent); }
+.note-view .note-checks input { width: auto; padding: 0; flex: none; margin: 0.35em 0 0; accent-color: var(--accent); }
 .note-view .note-checks li.checked span { color: var(--color-text-muted); text-decoration: line-through; }
 .note-view blockquote { margin-left: 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--accent-light); color: var(--color-text-muted); }
 .note-view hr { border: none; border-top: 1px solid var(--color-border); margin: 0.8em 0; }
@@ -2360,7 +2360,8 @@ a.help-btn { text-decoration: none; }
 .book-detail-label { font-weight: 600; font-size: 0.9rem; }
 .notebook-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; }
 .notebook-head h3 { margin: 0; font-size: 1rem; }
-.notebook-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--color-text-muted); }
+.notebook-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--color-text-muted); white-space: nowrap; cursor: pointer; }
+.notebook-filter input { width: auto; padding: 0; margin: 0; accent-color: var(--accent); }
 .notebook-list { display: flex; flex-direction: column; gap: 10px; }
 .notebook-entry {
   background: var(--color-surface); border: 1px solid var(--color-border);
