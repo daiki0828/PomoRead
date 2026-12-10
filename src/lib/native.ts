@@ -1,6 +1,6 @@
-// iPhone アプリの iOS の部品（振動・確認・共有・ステータスバー）を呼ぶ窓口。
+// iPhone アプリの iOS の部品（振動・確認・共有・ステータスバー・画面を消さない）を呼ぶ窓口。
 // iPhone アプリでないときは何もしない（または Web の動きに戻す）。部品の呼び出しが失敗しても、アプリの動きは止めない
-import { Capacitor } from '@capacitor/core'
+import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
 import { Dialog } from '@capacitor/dialog'
 import { Share } from '@capacitor/share'
@@ -84,4 +84,57 @@ export function setStatusBarStyle(theme: 'light' | 'dark' | 'system'): void {
   if (!isApp()) return
   const style = theme === 'light' ? Style.Light : theme === 'dark' ? Style.Dark : Style.Default
   StatusBar.setStyle({ style }).catch(() => {})
+}
+
+// ---- 画面を消さない ----
+// iPhone アプリは自前の部品（ios/App/App/KeepAwakePlugin.swift）、Web はブラウザの Screen Wake Lock を使う
+interface KeepAwakePlugin { set(o: { on: boolean }): Promise<void> }
+const KeepAwake = registerPlugin<KeepAwakePlugin>('KeepAwake')
+
+let wantAwake = false
+type WakeLockHandle = { release(): Promise<void>; addEventListener?(type: 'release', cb: () => void): void }
+let wakeLock: WakeLockHandle | null = null
+// 取っている途中のロック。重ねて頼まないよう、1 つだけにする
+let pendingLock: Promise<void> | null = null
+
+function requestWakeLock(): Promise<void> {
+  const wl = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<WakeLockHandle> } }).wakeLock
+  if (!wl || wakeLock) return Promise.resolve()
+  pendingLock ??= (async () => {
+    try {
+      const lock = await wl.request('screen')
+      // 取っている間にオフにされていたら、すぐ外す
+      if (!wantAwake) { await lock.release().catch(() => {}); return }
+      wakeLock = lock
+      // 電池が少ないときなど、ブラウザが自分で外したときは、次のオンで取り直せるようにする
+      lock.addEventListener?.('release', () => { if (wakeLock === lock) wakeLock = null })
+    } catch { /* 取れなくても、画面が消えるだけ */ }
+    finally { pendingLock = null }
+  })()
+  // 途中でオフ→オンされても、取り終わったときの wantAwake で、残すか外すかを決める
+  return pendingLock
+}
+
+// タブが裏に回るとブラウザが自動で外すので、戻ったときにオンのままなら取り直す
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') { wakeLock = null; return }
+    if (wantAwake && !isApp()) void requestWakeLock()
+  })
+}
+
+/** 画面を自動で暗くしない（on）／ふだんどおりに戻す（off）。失敗しても止めない */
+export async function setKeepAwake(on: boolean): Promise<void> {
+  wantAwake = on
+  if (isApp()) {
+    try { await KeepAwake.set({ on }) } catch { /* 古い版のアプリでは部品がない */ }
+    return
+  }
+  if (on) {
+    await requestWakeLock()
+  } else if (wakeLock) {
+    const lock = wakeLock
+    wakeLock = null
+    await lock.release().catch(() => {})
+  }
 }

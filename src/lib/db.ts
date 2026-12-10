@@ -207,17 +207,32 @@ export async function saveSession(session: Session): Promise<void> {
 // ---- user_settings（端末をまたいでそろえる設定） ----
 
 /** お祝いの画面のオン・オフ。まだ行がなければ null */
-export async function getCelebrateSetting(userId: string): Promise<boolean | null> {
-  const { data, error } = await supabase.from('user_settings').select('celebrate').eq('user_id', userId)
-  if (error) throw new Error(error.message)
-  const row = (data as { celebrate: boolean }[] | null)?.[0]
-  return row ? row.celebrate : null
+export interface RemoteSettings {
+  celebrate: boolean
+  focusMin: number | null
+  breakMin: number | null
 }
 
-export async function saveCelebrateSetting(userId: string, on: boolean): Promise<void> {
-  const { error } = await supabase
-    .from('user_settings')
-    .upsert({ user_id: userId, celebrate: on, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+export type SettingsPatch = { celebrate?: boolean; focusMin?: number; breakMin?: number }
+
+interface UserSettingsRow { celebrate: boolean; focus_min: number | null; break_min: number | null }
+
+/** 端末をまたいでそろえる設定。行がなければ null */
+export async function getUserSettings(userId: string): Promise<RemoteSettings | null> {
+  const { data, error } = await supabase.from('user_settings').select('celebrate, focus_min, break_min').eq('user_id', userId)
+  if (error) throw new Error(error.message)
+  const row = (data as UserSettingsRow[] | null)?.[0]
+  if (!row) return null
+  return { celebrate: row.celebrate, focusMin: row.focus_min ?? null, breakMin: row.break_min ?? null }
+}
+
+/** 渡した項目だけを書き換える（行がなければ作る）。渡していない列は送らない */
+export async function saveUserSettings(userId: string, patch: SettingsPatch): Promise<void> {
+  const row: Record<string, unknown> = { user_id: userId, updated_at: new Date().toISOString() }
+  if (patch.celebrate !== undefined) row.celebrate = patch.celebrate
+  if (patch.focusMin !== undefined) row.focus_min = patch.focusMin
+  if (patch.breakMin !== undefined) row.break_min = patch.breakMin
+  const { error } = await supabase.from('user_settings').upsert(row, { onConflict: 'user_id' })
   if (error) throw new Error(error.message)
 }
 

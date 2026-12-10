@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import TimerTab from '../components/TimerTab'
 import type { Book } from '../types'
+import { setTimerDurations } from '../lib/timerSettings'
 
 const notify = vi.hoisted(() => ({
   requestTimerNotificationPermission: vi.fn(() => Promise.resolve()),
@@ -11,7 +12,8 @@ const notify = vi.hoisted(() => ({
 }))
 vi.mock('../lib/timerNotify', () => notify)
 const haptic = vi.hoisted(() => vi.fn())
-vi.mock('../lib/native', () => ({ haptic: (k: string) => haptic(k) }))
+const setKeepAwake = vi.hoisted(() => vi.fn((_on: boolean) => Promise.resolve()))
+vi.mock('../lib/native', () => ({ haptic: (k: string) => haptic(k), setKeepAwake: (on: boolean) => setKeepAwake(on) }))
 
 const book = {
   id: 'b1', title: 'テスト本', author: '著者', totalPages: 100, currentPage: 0,
@@ -263,5 +265,78 @@ describe('TimerTab の振動（Issue #204）', () => {
     haptic.mockReset()
     fireEvent.click(screen.getByRole('button', { name: /一時停止/ }))
     expect(haptic).toHaveBeenCalledWith('light')
+  })
+})
+
+// 集中・休憩の長さは端末に覚え、開き直しても使う。ほかの端末から届いた長さは、止まっているときだけすぐ使う
+const sync = vi.hoisted(() => ({ changeTimerDurations: vi.fn(() => Promise.resolve()) }))
+vi.mock('../lib/settingsSync', () => sync)
+
+describe('覚えた長さを使う', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sync.changeTimerDurations.mockClear()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(new Date(2026, 10, 26, 10, 0, 0))
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('覚えている長さで、タイマーを用意する', () => {
+    setTimerDurations({ focusMin: 40, breakMin: 10 })
+    render(<TimerTab books={[book]} sessions={[]} onSessionComplete={vi.fn()} onStatusChange={vi.fn()} />)
+    expect(screen.getByText('40:00')).toBeInTheDocument()
+  })
+
+  it('時間の設定で「適用」を押すと、長さを覚える', () => {
+    render(<TimerTab books={[book]} sessions={[]} onSessionComplete={vi.fn()} onStatusChange={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '時間の設定' }))
+    fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '30' } })
+    fireEvent.click(screen.getByRole('button', { name: '適用' }))
+    expect(sync.changeTimerDurations).toHaveBeenCalledWith({ focusMin: 30, breakMin: 5 })
+    expect(screen.getByText('30:00')).toBeInTheDocument()
+  })
+
+  it('止まっているときに届いた長さは、すぐ使う', () => {
+    render(<TimerTab books={[book]} sessions={[]} onSessionComplete={vi.fn()} onStatusChange={vi.fn()} />)
+    act(() => { setTimerDurations({ focusMin: 50, breakMin: 5 }) })
+    expect(screen.getByText('50:00')).toBeInTheDocument()
+  })
+
+  it('一時停止中に届いた長さは、停止を押したときに使う', () => {
+    startWithBook()
+    act(() => { vi.advanceTimersByTime(60 * 1000) })
+    fireEvent.click(screen.getByRole('button', { name: /一時停止/ }))
+    act(() => { setTimerDurations({ focusMin: 50, breakMin: 5 }) })
+    expect(screen.getByText('24:00')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '停止' }))
+    expect(screen.getByText('50:00')).toBeInTheDocument()
+  })
+
+  // ほかの端末で選んだ長さを、古い入力のまま「適用」で上書きしないため（レビューの指摘）
+  it('一時停止中に届いた長さは、時間の設定を開いたときの入力にも出す', () => {
+    startWithBook()
+    fireEvent.click(screen.getByRole('button', { name: /一時停止/ }))
+    act(() => { setTimerDurations({ focusMin: 50, breakMin: 10 }) })
+    fireEvent.click(screen.getByRole('button', { name: '時間の設定' }))
+    const [focus, brk] = screen.getAllByRole('spinbutton') as HTMLInputElement[]
+    expect(focus.value).toBe('50')
+    expect(brk.value).toBe('10')
+  })
+})
+
+describe('タイマーが動いている間は画面を消さない', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setKeepAwake.mockClear()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(new Date(2026, 10, 26, 10, 0, 0))
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('スタートで画面を消さないようにし、一時停止で戻す', () => {
+    startWithBook()
+    expect(setKeepAwake).toHaveBeenLastCalledWith(true)
+    fireEvent.click(screen.getByRole('button', { name: /一時停止/ }))
+    expect(setKeepAwake).toHaveBeenLastCalledWith(false)
   })
 })

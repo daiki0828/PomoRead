@@ -4,7 +4,7 @@ const isNative = () => (window as any).Capacitor?.isNativePlatform?.() === true
 const isAndroid = () => (window as any).Capacitor?.getPlatform?.() === 'android'
 import { supabase } from '../lib/supabase'
 import { migrateLocalDataToSupabase, getMyProfile, deleteAccount } from '../lib/db'
-import { syncCelebrateOnLogin } from '../lib/celebrateSync'
+import { forgetSettingsUser, syncSettingsOnLogin } from '../lib/settingsSync'
 import { unregisterAdminPush } from '../lib/adminPush'
 import type { UserRole } from '../types'
 import { APP_URL_SCHEME } from '../lib/constants'
@@ -109,8 +109,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setUser(newUser)
             // 前回送れずに端末に残った記録があれば、起動時にも再挑戦する
             void migrateLocalDataToSupabase(newUser.id).catch(() => {})
-            // お祝いのオン・オフを、ほかの端末とそろえる（失敗しても端末の値のまま）
-            void syncCelebrateOnLogin(newUser.id)
+            // お祝いのオン・オフとタイマーの長さを、ほかの端末とそろえる（失敗しても端末の値のまま）
+            void syncSettingsOnLogin(newUser.id)
           }
         }
         return
@@ -125,11 +125,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             new Promise(resolve => setTimeout(resolve, 5000)),
           ])
           setUser(newUser)
-          void syncCelebrateOnLogin(newUser.id)
+          void syncSettingsOnLogin(newUser.id)
         }
       } else {
         setUser(null)
         setRole(null)
+        forgetSettingsUser()
       }
     }
 

@@ -18,6 +18,9 @@ import type { Book, Session } from '../types'
 import HelpModal from './HelpModal'
 import { toLocalDate } from '../lib/format'
 import { haptic } from '../lib/native'
+import { clampBreak, clampFocus, loadTimerDurations, onTimerDurationsChange, type TimerDurations } from '../lib/timerSettings'
+import { changeTimerDurations } from '../lib/settingsSync'
+import { useKeepAwake } from '../hooks/useKeepAwake'
 import { requestTimerNotificationPermission, scheduleTimerNotification, cancelTimerNotification, showTimerNotificationIfHidden } from '../lib/timerNotify'
 
 // 円のゲージの円周（半径 88）
@@ -73,13 +76,17 @@ interface Props {
 
 export default function TimerTab({ books, sessions, onSessionComplete, onStatusChange, onRunningChange }: Props) {
   const [showHelp, setShowHelp] = useState(false)
-  const [focusMin, setFocusMin] = useState(25)
-  const [breakMin, setBreakMin] = useState(5)
-  const [inputFocusMin, setInputFocusMin] = useState(25)
-  const [inputBreakMin, setInputBreakMin] = useState(5)
+  // 開いたときは、この端末に覚えている長さ（なければ 25 分・5 分）
+  const [initialDurations] = useState(loadTimerDurations)
+  const [focusMin, setFocusMin] = useState(initialDurations.focusMin)
+  const [breakMin, setBreakMin] = useState(initialDurations.breakMin)
+  const [inputFocusMin, setInputFocusMin] = useState(initialDurations.focusMin)
+  const [inputBreakMin, setInputBreakMin] = useState(initialDurations.breakMin)
   const [phase, setPhase] = useState<Phase>('focus')
   const [secondsLeft, setSecondsLeft] = useState(focusMin * 60)
   const [running, setRunning] = useState(false)
+  // タイマーが動いている間（集中も休憩も）は、画面を自動で暗くしない
+  useKeepAwake(running)
   const [selectedBookId, setSelectedBookId] = useState<string>('')
   // 本を選ばずにスタートを押したときだけ案内を出す（何もしていないうちに出すとエラーに見えるため）
   const [showBookHint, setShowBookHint] = useState(false)
@@ -100,6 +107,8 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   const phaseRef = useRef<Phase>(phase)
   // 一時停止中の残り時間（ミリ秒）。秒に丸めると、止めるたびに1秒未満ずつずれるため、ミリ秒のまま持つ
   const pausedMsRef = useRef<number | null>(null)
+  // 動いている・一時停止中にほかの端末から届いた長さ。いまのタイマーは変えず、停止したときに使う
+  const pendingDurationsRef = useRef<TimerDurations | null>(null)
   // 円のゲージ。秒ごとではなく描画のたびに動かすため、React の描画を通さず直接書き換える
   const ringRef = useRef<SVGCircleElement>(null)
 
@@ -292,18 +301,42 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
     phaseRef.current = 'focus'
     setRunning(false)
     setPhase('focus')
-    setSecondsLeft(focusMin * 60)
+    const pending = pendingDurationsRef.current
+    pendingDurationsRef.current = null
+    if (pending) {
+      setFocusMin(pending.focusMin)
+      setBreakMin(pending.breakMin)
+    }
+    setSecondsLeft((pending?.focusMin ?? focusMin) * 60)
   }
 
+  // ほかの端末（ログイン時のサーバー）から長さが届いたとき。止まっていればすぐ使い、
+  // 動いている・一時停止中なら、いまのタイマーの長さは変えずに、停止したときに使う
+  useEffect(() => onTimerDurationsChange(d => {
+    if (endAtRef.current !== null || pausedMsRef.current !== null) {
+      pendingDurationsRef.current = d
+      return
+    }
+    pendingDurationsRef.current = null
+    setFocusMin(d.focusMin)
+    setBreakMin(d.breakMin)
+    phaseRef.current = 'focus'
+    setPhase('focus')
+    setSecondsLeft(d.focusMin * 60)
+  }), [])
+
   const openSettings = () => {
-    setInputFocusMin(focusMin)
-    setInputBreakMin(breakMin)
+    // ほかの端末から届いて、停止を待っている長さがあれば、そちらを入力に出す
+    const next = pendingDurationsRef.current ?? { focusMin, breakMin }
+    setInputFocusMin(next.focusMin)
+    setInputBreakMin(next.breakMin)
     setShowSettings(true)
   }
 
   const applySettings = () => {
-    const newFocus = Math.max(1, Math.min(90, inputFocusMin))
-    const newBreak = Math.max(1, Math.min(30, inputBreakMin))
+    const newFocus = clampFocus(inputFocusMin)
+    const newBreak = clampBreak(inputBreakMin)
+    pendingDurationsRef.current = null
     setFocusMin(newFocus)
     setBreakMin(newBreak)
     setShowSettings(false)
@@ -314,6 +347,8 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
     setRunning(false)
     setPhase('focus')
     setSecondsLeft(newFocus * 60)
+    // タイマーを止めたあとに覚える（ほかの端末とそろえる）
+    void changeTimerDurations({ focusMin: newFocus, breakMin: newBreak })
   }
 
   const minutes = Math.floor(secondsLeft / 60).toString().padStart(2, '0')
@@ -358,10 +393,10 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
               一時停止
             </button>
           )}
-          <button className="btn-ghost" onClick={handleStop}>
+          <button className="btn-ghost" onClick={handleStop} aria-label="停止">
             <IconPlayerStop size={20} />
           </button>
-          <button className="btn-ghost" onClick={() => showSettings ? setShowSettings(false) : openSettings()}>
+          <button className="btn-ghost" onClick={() => showSettings ? setShowSettings(false) : openSettings()} aria-label="時間の設定">
             <IconSettings size={20} />
           </button>
         </div>
