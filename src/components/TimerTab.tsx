@@ -16,6 +16,8 @@ import {
 } from '@tabler/icons-react'
 import type { Book, Session } from '../types'
 import HelpModal from './HelpModal'
+import AfterFocusCard from './AfterFocusCard'
+import { applyProgress } from '../lib/progress'
 import { toLocalDate } from '../lib/format'
 import { haptic } from '../lib/native'
 import { clampBreak, clampFocus, loadTimerDurations, onTimerDurationsChange, type TimerDurations } from '../lib/timerSettings'
@@ -72,9 +74,18 @@ interface Props {
   onSessionComplete: (bookId: string, session: Session) => void
   onStatusChange: (bookId: string, status: Book['status']) => void
   onRunningChange?: (running: boolean) => void
+  /** 集中のあとのカードで「記録」したとき。その回の id・何ページまで・メモ（Issue #223） */
+  onRecordProgress?: (sessionId: string, endPage: number, body: string) => void
 }
 
-export default function TimerTab({ books, sessions, onSessionComplete, onStatusChange, onRunningChange }: Props) {
+// 集中のあとのカードに出す回
+interface CardTarget {
+  sessionId: string
+  bookId: string
+  minutes: number
+}
+
+export default function TimerTab({ books, sessions, onSessionComplete, onStatusChange, onRunningChange, onRecordProgress }: Props) {
   const [showHelp, setShowHelp] = useState(false)
   // 開いたときは、この端末に覚えている長さ（なければ 25 分・5 分）
   const [initialDurations] = useState(loadTimerDurations)
@@ -109,6 +120,14 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   const pausedMsRef = useRef<number | null>(null)
   // 動いている・一時停止中にほかの端末から届いた長さ。いまのタイマーは変えず、停止したときに使う
   const pendingDurationsRef = useRef<TimerDurations | null>(null)
+  // 集中のあとのカード（Issue #223）。出ていなければ null
+  const [card, setCard] = useState<CardTarget | null>(null)
+  // 今回の動き（スタートから停止まで）で作った集中の回。停止したとき、記録していない最後の回にカードを出すため
+  const runSessionsRef = useRef<CardTarget[]>([])
+  // カードで記録した回の id
+  const recordedIdsRef = useRef<Set<string>>(new Set())
+  // カードで総ページ数まで記録して読了になった本。休憩の終わりでタイマーを止めるため
+  const finishedBookIdRef = useRef<string | null>(null)
   // 円のゲージ。秒ごとではなく描画のたびに動かすため、React の描画を通さず直接書き換える
   const ringRef = useRef<SVGCircleElement>(null)
 
@@ -141,6 +160,25 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
     onRunningChange?.(running)
   }, [running, onRunningChange])
 
+  // タイマーを止めて、はじめの集中に戻す（停止ボタンと、読み終えた本の休憩が終わったとき）
+  const stopRun = useCallback(() => {
+    endAtRef.current = null
+    pausedMsRef.current = null
+    runSessionsRef.current = []
+    finishedBookIdRef.current = null
+    void cancelTimerNotification()
+    phaseRef.current = 'focus'
+    setRunning(false)
+    setPhase('focus')
+    const pending = pendingDurationsRef.current
+    pendingDurationsRef.current = null
+    if (pending) {
+      setFocusMin(pending.focusMin)
+      setBreakMin(pending.breakMin)
+    }
+    setSecondsLeft((pending?.focusMin ?? focusMin) * 60)
+  }, [focusMin])
+
   // フェーズを切り替え、次のフェーズの終了時刻を endAtRef に入れる。endedAt は終わったフェーズの終了時刻
   const finishPhase = useCallback((endedAt: number) => {
     // ちょうど終わったときだけ振動させる。裏から戻って、終わっていたフェーズをあとから片付けるときは振動させない
@@ -154,8 +192,13 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
           bookTitle: book?.title ?? '',
           date: toLocalDate(new Date(endedAt)),
           duration: focusMin,
+          endedAt: new Date(endedAt).toISOString(),
         }
         onSessionComplete(selectedBookId, newSession)
+        // 休憩の間に、読んだページとメモを聞く
+        const target = { sessionId: newSession.id, bookId: selectedBookId, minutes: focusMin }
+        runSessionsRef.current = [...runSessionsRef.current, target]
+        setCard(target)
       }
       phaseRef.current = 'break'
       setPhase('break')
@@ -165,6 +208,16 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
       // 次のフェーズ（休憩）の終わりを通知で予約する（アプリのみ）
       void scheduleTimerNotification('break', endAtRef.current)
     } else {
+      // ちょうど休憩が終わったときはカードを閉じる（答えなかった回は、停止のときか本の画面から記録できる）。
+      // 裏から戻って休憩まで片付けるときは、まだ見ていないカードなので残す
+      if (Date.now() - endedAt < 2000) setCard(null)
+      // カードで読み終えた本なら、次の集中は始めずに止める（読み終えた本には記録を続けない）
+      const book = books.find(b => b.id === selectedBookId)
+      if (selectedBookId && (finishedBookIdRef.current === selectedBookId || book?.status === 'done')) {
+        stopRun()
+        setSelectedBookId('')
+        return
+      }
       // 次の集中は、休憩が終わった時刻ではなく今から数える。
       // アプリが裏にいる間に休憩が終わっていたら、戻った時刻から集中を始める（読んでいない時間を集中に数えない）
       const focusEndAt = Math.max(endedAt, Date.now()) + focusMin * 60 * 1000
@@ -176,7 +229,7 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
       // 集中の終わりと、そのあとの休憩の終わりを予約する（アプリのみ）
       void scheduleTimerNotification('focus', focusEndAt, focusEndAt + breakMin * 60 * 1000)
     }
-  }, [selectedBookId, books, focusMin, breakMin, onSessionComplete])
+  }, [selectedBookId, books, focusMin, breakMin, onSessionComplete, stopRun])
 
   // 画面を離れてタイマーが消えるときは、予約した通知も取り消す
   useEffect(() => () => { void cancelTimerNotification() }, [])
@@ -295,19 +348,23 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   }
 
   const handleStop = () => {
-    endAtRef.current = null
-    pausedMsRef.current = null
-    void cancelTimerNotification()
-    phaseRef.current = 'focus'
-    setRunning(false)
-    setPhase('focus')
-    const pending = pendingDurationsRef.current
-    pendingDurationsRef.current = null
-    if (pending) {
-      setFocusMin(pending.focusMin)
-      setBreakMin(pending.breakMin)
+    // 記録していない最後の回があれば、カードを 1 枚だけ出す（集中の途中で止めた回は記録しないので出さない）
+    const unrecorded = runSessionsRef.current.filter(t =>
+      !recordedIdsRef.current.has(t.sessionId) && sessions.find(s => s.id === t.sessionId)?.endPage === undefined)
+    setCard(unrecorded.length > 0 ? unrecorded[unrecorded.length - 1] : null)
+    stopRun()
+  }
+
+  const saveCard = (target: CardTarget, endPage: number, body: string) => {
+    recordedIdsRef.current.add(target.sessionId)
+    const book = books.find(b => b.id === target.bookId)
+    if (book && applyProgress(book, endPage).status === 'done') {
+      finishedBookIdRef.current = target.bookId
+      // 止まっているときに読み終えたら、すぐに本の選択を外す
+      if (endAtRef.current === null && pausedMsRef.current === null && selectedBookId === target.bookId) setSelectedBookId('')
     }
-    setSecondsLeft((pending?.focusMin ?? focusMin) * 60)
+    onRecordProgress?.(target.sessionId, endPage, body)
+    setCard(null)
   }
 
   // ほかの端末（ログイン時のサーバー）から長さが届いたとき。止まっていればすぐ使い、
@@ -353,6 +410,8 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
 
   const minutes = Math.floor(secondsLeft / 60).toString().padStart(2, '0')
   const seconds = (secondsLeft % 60).toString().padStart(2, '0')
+
+  const cardBook = card ? books.find(b => b.id === card.bookId) : undefined
 
   return (
     <div className="timer-tab">
@@ -492,6 +551,17 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
           </p>
         )}
       </div>
+
+      {card && cardBook && (
+        <AfterFocusCard
+          key={card.sessionId}
+          book={cardBook}
+          sessionMinutes={card.minutes}
+          initialPage={cardBook.currentPage}
+          onSave={(endPage, body) => saveCard(card, endPage, body)}
+          onLater={() => setCard(null)}
+        />
+      )}
 
       <div className="stats-row">
         <div className="stat-card">

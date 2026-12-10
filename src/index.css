@@ -2318,3 +2318,21 @@ a.help-btn { text-decoration: none; }
   background: var(--color-surface); color: var(--color-text); font: inherit; font-size: 0.95rem; line-height: 1.6;
 }
 .note-input:focus { outline: 2px solid var(--accent-light); outline-offset: -1px; }
+
+/* 集中のあとにページとメモを聞くカード（Issue #223） */
+.after-focus-card {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.after-focus-title { margin: 0; font-weight: 700; }
+.after-focus-book { margin-left: 6px; font-weight: 400; color: var(--color-text-muted); }
+.after-focus-page { display: flex; align-items: center; gap: 8px; }
+.after-focus-page input { width: 90px; }
+.after-focus-total { color: var(--color-text-muted); }
+.after-focus-actions { display: flex; justify-content: flex-end; gap: 8px; }
