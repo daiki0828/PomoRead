@@ -35,7 +35,7 @@ vi.mock('../lib/supabase', () => ({
 }))
 vi.mock('../lib/japanese', () => ({ readingFor: () => Promise.resolve(undefined) }))
 
-import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getCelebrateSetting, saveCelebrateSetting } from '../lib/db'
+import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getUserSettings, saveUserSettings } from '../lib/db'
 import type { AdminAction, Session } from '../types'
 
 const session: Session = { id: 's1', bookId: 'b1', bookTitle: '本', date: '2026-12-09', duration: 1500 }
@@ -144,31 +144,40 @@ describe('ログインしていないとき', () => {
   })
 })
 
-describe('お祝いのオン・オフの設定（user_settings）', () => {
-  it('まだ行がなければ null を返す', async () => {
+describe('端末をまたいでそろえる設定（user_settings）', () => {
+  it('行がなければ null を返す', async () => {
     rows = { user_settings: [] }
-    await expect(getCelebrateSetting('u1')).resolves.toBeNull()
+    await expect(getUserSettings('u1')).resolves.toBeNull()
   })
 
-  it('行があれば、その値を返す', async () => {
-    rows = { user_settings: [{ celebrate: false }] }
-    await expect(getCelebrateSetting('u1')).resolves.toBe(false)
+  it('行があれば、お祝いと長さを返す（長さが空なら null）', async () => {
+    rows = { user_settings: [{ celebrate: false, focus_min: 40, break_min: null }] }
+    await expect(getUserSettings('u1')).resolves.toEqual({ celebrate: false, focusMin: 40, breakMin: null })
   })
 
   it('読み込みに失敗したら、失敗を伝える', async () => {
     failOn = 'user_settings.select'
-    await expect(getCelebrateSetting('u1')).rejects.toThrow('Failed to fetch')
+    await expect(getUserSettings('u1')).rejects.toThrow('Failed to fetch')
   })
 
-  it('保存は、自分の行を書き換える（なければ作る）', async () => {
-    await saveCelebrateSetting('u1', false)
+  it('長さだけを保存するときは、お祝いの列を送らない', async () => {
+    await saveUserSettings('u1', { focusMin: 30, breakMin: 10 })
+    const up = calls.find(([t, op]) => t === 'user_settings' && op === 'upsert')
+    expect(up?.[2][0]).toMatchObject({ user_id: 'u1', focus_min: 30, break_min: 10 })
+    expect(up?.[2][0]).not.toHaveProperty('celebrate')
+    expect(up?.[2][1]).toMatchObject({ onConflict: 'user_id' })
+  })
+
+  it('お祝いだけを保存するときは、長さの列を送らない', async () => {
+    await saveUserSettings('u1', { celebrate: false })
     const up = calls.find(([t, op]) => t === 'user_settings' && op === 'upsert')
     expect(up?.[2][0]).toMatchObject({ user_id: 'u1', celebrate: false })
-    expect(up?.[2][1]).toMatchObject({ onConflict: 'user_id' })
+    expect(up?.[2][0]).not.toHaveProperty('focus_min')
+    expect(up?.[2][0]).not.toHaveProperty('break_min')
   })
 
   it('保存に失敗したら、失敗を伝える', async () => {
     failOn = 'user_settings.upsert'
-    await expect(saveCelebrateSetting('u1', true)).rejects.toThrow('Failed to fetch')
+    await expect(saveUserSettings('u1', { celebrate: true })).rejects.toThrow('Failed to fetch')
   })
 })

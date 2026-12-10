@@ -1,4 +1,4 @@
-import { getCelebrateSetting, saveCelebrateSetting } from './db'
+import { getUserSettings, saveUserSettings } from './db'
 import { isCelebrateEnabled, setCelebrateEnabled } from './celebrations'
 
 // サーバーに送れなかった切り替えがあることの印。中身はだれの切り替えか（利用者の ID）。
@@ -25,7 +25,7 @@ function push(userId: string): Promise<void> {
   queue = queue.then(async () => {
     try {
       // 順番が来たときの端末の値（いちばん新しい選択）を送る
-      await saveCelebrateSetting(userId, isCelebrateEnabled())
+      await saveUserSettings(userId, { celebrate: isCelebrateEnabled() })
       if (dirtyOwner() === userId) setDirtyOwner(null)
     } catch {
       setDirtyOwner(userId)
@@ -46,7 +46,7 @@ export async function syncCelebrateOnLogin(userId: string): Promise<void> {
   if (owner) setDirtyOwner(null)
   const changesBefore = localChanges
   try {
-    const remote = await getCelebrateSetting(userId)
+    const remote = (await getUserSettings(userId))?.celebrate ?? null
     // 読んでいる間に切り替えられていたら、その選択を残す（送るのは changeCelebrate が行う）
     if (localChanges !== changesBefore) return
     if (remote === null) return push(userId)

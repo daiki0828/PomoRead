@@ -9,16 +9,17 @@ const saved: [string, boolean][] = []
 let readGate: Promise<void> | null = null
 let saveGates: Promise<void>[] = []
 vi.mock('../lib/db', () => ({
-  getCelebrateSetting: vi.fn(async (userId: string) => {
+  getUserSettings: vi.fn(async (userId: string) => {
     const v = servers[userId] ?? null
     if (readGate) await readGate
     if (failRead) throw new Error('Failed to fetch')
-    return v
+    return v === null ? null : { celebrate: v, focusMin: null, breakMin: null }
   }),
-  saveCelebrateSetting: vi.fn(async (userId: string, on: boolean) => {
+  saveUserSettings: vi.fn(async (userId: string, patch: { celebrate?: boolean }) => {
     const gate = saveGates.shift()
     if (gate) await gate
     if (failSave) throw new Error('Failed to fetch')
+    const on = patch.celebrate as boolean
     saved.push([userId, on])
     servers[userId] = on
   }),

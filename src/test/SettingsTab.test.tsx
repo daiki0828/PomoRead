@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   deleteAccount: vi.fn(),
   updateUser: vi.fn(() => Promise.resolve({ error: null as { message: string } | null })),
   submitFeedback: vi.fn(() => Promise.resolve()),
-  saveCelebrateSetting: vi.fn((_userId: string, _on: boolean) => Promise.resolve()),
+  saveUserSettings: vi.fn((_userId: string, _patch: { celebrate?: boolean }) => Promise.resolve()),
 }))
 
 vi.mock('../auth/AuthContext', () => ({
@@ -31,8 +31,8 @@ vi.mock('../lib/supabase', () => ({
 
 vi.mock('../lib/db', () => ({
   submitFeedback: mocks.submitFeedback,
-  saveCelebrateSetting: mocks.saveCelebrateSetting,
-  getCelebrateSetting: vi.fn(),
+  saveUserSettings: mocks.saveUserSettings,
+  getUserSettings: vi.fn(),
 }))
 
 const defaultProps = {
@@ -194,7 +194,7 @@ describe('チュートリアルをもう一度見る', () => {
 })
 
 describe('お祝いの画面の設定', () => {
-  beforeEach(() => { localStorage.clear(); mocks.saveCelebrateSetting.mockClear() })
+  beforeEach(() => { localStorage.clear(); mocks.saveUserSettings.mockClear() })
   it('「お祝いの画面を表示する」は、はじめオン。オフにすると pr_celebrate が off', () => {
     render(<SettingsTab {...defaultProps} />)
     const sw = screen.getByRole('switch', { name: 'お祝いの画面を表示する' })
@@ -207,12 +207,12 @@ describe('お祝いの画面の設定', () => {
   it('ログインしていれば、切り替えをサーバーにも送る', async () => {
     render(<SettingsTab {...defaultProps} user={{ id: 'u1', email: 'a@example.com' } as never} />)
     fireEvent.click(screen.getByRole('switch', { name: 'お祝いの画面を表示する' }))
-    await waitFor(() => expect(mocks.saveCelebrateSetting).toHaveBeenCalledWith('u1', false))
+    await waitFor(() => expect(mocks.saveUserSettings).toHaveBeenCalledWith('u1', { celebrate: false }))
   })
 
   it('ログインしていなければ、サーバーには送らない', () => {
     render(<SettingsTab {...defaultProps} />)
     fireEvent.click(screen.getByRole('switch', { name: 'お祝いの画面を表示する' }))
-    expect(mocks.saveCelebrateSetting).not.toHaveBeenCalled()
+    expect(mocks.saveUserSettings).not.toHaveBeenCalled()
   })
 })
