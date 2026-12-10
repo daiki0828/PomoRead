@@ -23,6 +23,8 @@ vi.mock('@capacitor/core', () => ({
   registerPlugin: () => plugin,
 }))
 vi.mock('../lib/appFlags', () => ({ fetchNativeTabBarFlag: () => fetchFlag() }))
+const haptic = vi.hoisted(() => vi.fn())
+vi.mock('../lib/native', () => ({ haptic: (k: string) => haptic(k) }))
 
 import { useNativeTabBar } from '../hooks/useNativeTabBar'
 
@@ -87,6 +89,17 @@ describe('useNativeTabBar', () => {
     await waitFor(() => expect(listeners.tabSelected).toBeDefined())
     act(() => listeners.tabSelected({ tab: 'bookshelf' }))
     expect(onSelect).toHaveBeenCalledWith('bookshelf')
+  })
+
+  it('本物のタブバーで別のタブを選ぶと haptic("selection")。今のタブ・押せないタブでは呼ばない（Issue #204）', async () => {
+    haptic.mockReset()
+    const { result } = renderHook(() => useNativeTabBar({ ...base, timerRunning: true }, vi.fn()))
+    await waitFor(() => expect(result.current.active).toBe(true))
+    await waitFor(() => expect(listeners.tabSelected).toBeDefined())
+    act(() => { listeners.tabSelected({ tab: 'timer' }); listeners.tabSelected({ tab: 'bookshelf' }) })
+    expect(haptic).not.toHaveBeenCalled()
+    act(() => listeners.tabSelected({ tab: 'settings' }))
+    expect(haptic).toHaveBeenCalledWith('selection')
   })
 
   it('タイマー中に本棚・統計の tabSelected が来ても onSelect を呼ばない', async () => {

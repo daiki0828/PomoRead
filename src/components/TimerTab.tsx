@@ -17,6 +17,7 @@ import {
 import type { Book, Session } from '../types'
 import HelpModal from './HelpModal'
 import { toLocalDate } from '../lib/format'
+import { haptic } from '../lib/native'
 import { requestTimerNotificationPermission, scheduleTimerNotification, cancelTimerNotification, showTimerNotificationIfHidden } from '../lib/timerNotify'
 
 // 円のゲージの円周（半径 88）
@@ -133,6 +134,8 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
 
   // フェーズを切り替え、次のフェーズの終了時刻を endAtRef に入れる。endedAt は終わったフェーズの終了時刻
   const finishPhase = useCallback((endedAt: number) => {
+    // ちょうど終わったときだけ振動させる。裏から戻って、終わっていたフェーズをあとから片付けるときは振動させない
+    if (Date.now() - endedAt < 2000) haptic('success')
     if (phaseRef.current === 'focus') {
       if (selectedBookId) {
         const book = books.find(b => b.id === selectedBookId)
@@ -254,6 +257,7 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
       const book = books.find(b => b.id === selectedBookId)
       if (book?.status === 'want') onStatusChange(selectedBookId, 'reading')
     }
+    haptic('light')
     const endAt = Date.now() + (pausedMsRef.current ?? secondsLeft * 1000)
     pausedMsRef.current = null
     endAtRef.current = endAt
@@ -270,6 +274,7 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   }
 
   const handlePause = () => {
+    haptic('light')
     if (endAtRef.current !== null) {
       const ms = Math.max(0, endAtRef.current - Date.now())
       pausedMsRef.current = ms
