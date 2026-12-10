@@ -56,11 +56,17 @@ describe('本物のタブバーのときのチュートリアル', () => {
     next(); expect(await screen.findByText('下の設定のタブ')).toBeTruthy()
   })
 
-  it('矢印（.tutorial-arrow）の left が、そのタブの真ん中', async () => {
+  // 矢印は、カードの下のふちから伸びる吹き出しのしっぽ（.tutorial-arrow の中の polygon）
+  it('吹き出しのしっぽの先が、そのタブの真ん中を指す', async () => {
     render(<TutorialOverlay nativeTabBar onDone={vi.fn()} onTabChange={vi.fn()} />)
     next(); next()
-    await waitFor(() => expect((document.querySelector('.tutorial-arrow') as HTMLElement | null)?.style.left).toBe('120px'))
+    await waitFor(() => {
+      const points = document.querySelector('.tutorial-arrow polygon')?.getAttribute('points') ?? ''
+      // 3 つ目の点がしっぽの先（下）
+      expect(points.split(' ')[2]).toBe('120,26')
+    })
   })
+
 
   it('最初のステップ（ようこそ）では矢印を出さない', async () => {
     render(<TutorialOverlay nativeTabBar onDone={vi.fn()} onTabChange={vi.fn()} />)

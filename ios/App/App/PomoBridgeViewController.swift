@@ -28,6 +28,15 @@ class PomoBridgeViewController: CAPBridgeViewController, UITabBarDelegate {
         "settings": ("設定", "gearshape"),
     ]
 
+    /// アプリの紫（Web の --accent と --accent-light）。ダークでは明るいほうにして、暗い帯の上でも読めるようにする
+    private static let accent = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(hex: 0x7C75D4) : UIColor(hex: 0x534AB7)
+    }
+    /// アプリの背景の色（Web の --color-bg）。ガラスの帯にうっすら重ねて、アプリの色になじませる
+    private static let appBackground = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(hex: 0x13131F) : UIColor(hex: 0xF7F7FB)
+    }
+
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(NativeTabBarPlugin())
@@ -37,6 +46,7 @@ class PomoBridgeViewController: CAPBridgeViewController, UITabBarDelegate {
         super.viewDidLoad()
         tabBar.delegate = self
         tabBar.isHidden = true
+        applyAppearance()
         tabBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(tabBar)
         tapBlocker.backgroundColor = .clear
@@ -50,6 +60,23 @@ class PomoBridgeViewController: CAPBridgeViewController, UITabBarDelegate {
             tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             tabBar.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+    }
+
+    /// タブの色: 選んでいるタブはアプリの紫、押せないタブ（タイマー中の本棚・統計）は灰色、帯にはアプリの背景の色をうっすら重ねる
+    private func applyAppearance() {
+        tabBar.tintColor = Self.accent
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+        appearance.backgroundColor = Self.appBackground.withAlphaComponent(0.35)
+        let disabledColor = UIColor.tertiaryLabel
+        for item in [appearance.stackedLayoutAppearance, appearance.inlineLayoutAppearance, appearance.compactInlineLayoutAppearance] {
+            item.selected.iconColor = Self.accent
+            item.selected.titleTextAttributes = [.foregroundColor: Self.accent]
+            item.disabled.iconColor = disabledColor
+            item.disabled.titleTextAttributes = [.foregroundColor: disabledColor]
+        }
+        tabBar.standardAppearance = appearance
+        tabBar.scrollEdgeAppearance = appearance
     }
 
     // MARK: - Web 側からの指示（どれも main スレッドで呼ぶ）
@@ -149,5 +176,17 @@ class PomoBridgeViewController: CAPBridgeViewController, UITabBarDelegate {
     func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
         guard item.tag >= 0, item.tag < order.count else { return }
         onSelect?(order[item.tag])
+    }
+}
+
+private extension UIColor {
+    /// 0xRRGGBB の形の色
+    convenience init(hex: UInt32) {
+        self.init(
+            red: CGFloat((hex >> 16) & 0xFF) / 255,
+            green: CGFloat((hex >> 8) & 0xFF) / 255,
+            blue: CGFloat(hex & 0xFF) / 255,
+            alpha: 1
+        )
     }
 }
