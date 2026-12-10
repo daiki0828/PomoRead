@@ -3,10 +3,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 const env = vi.hoisted(() => ({ native: false }))
 const m = vi.hoisted(() => ({
   notification: vi.fn(), impact: vi.fn(), selectionStart: vi.fn(), selectionChanged: vi.fn(), selectionEnd: vi.fn(),
-  confirm: vi.fn(), share: vi.fn(), writeFile: vi.fn(), setStyle: vi.fn(),
+  confirm: vi.fn(), share: vi.fn(), writeFile: vi.fn(), setStyle: vi.fn(), keepAwakeSet: vi.fn(() => Promise.resolve()),
 }))
 
-vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => env.native } }))
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => env.native }, registerPlugin: () => ({ set: m.keepAwakeSet }) }))
 vi.mock('@capacitor/haptics', () => ({
   Haptics: { notification: m.notification, impact: m.impact, selectionStart: m.selectionStart, selectionChanged: m.selectionChanged, selectionEnd: m.selectionEnd },
   NotificationType: { Success: 'SUCCESS' },
@@ -17,7 +17,7 @@ vi.mock('@capacitor/share', () => ({ Share: { share: m.share } }))
 vi.mock('@capacitor/filesystem', () => ({ Filesystem: { writeFile: m.writeFile }, Directory: { Cache: 'CACHE' } }))
 vi.mock('@capacitor/status-bar', () => ({ StatusBar: { setStyle: m.setStyle }, Style: { Light: 'LIGHT', Dark: 'DARK', Default: 'DEFAULT' } }))
 
-import { haptic, nativeConfirm, shareImage } from '../lib/native'
+import { haptic, nativeConfirm, setKeepAwake, shareImage } from '../lib/native'
 
 const blob = () => new Blob(['png'], { type: 'image/png' })
 
@@ -99,5 +99,22 @@ describe('shareImage', () => {
     expect(await shareImage({ blob: blob(), text: 't', fileName: 'a.png' })).toBe('saved')
     expect(click).toHaveBeenCalled()
     click.mockRestore()
+  })
+})
+
+describe('画面を消さない（iPhone アプリ）', () => {
+  beforeEach(() => { env.native = true; m.keepAwakeSet.mockClear() })
+  afterEach(() => { env.native = false })
+
+  it('自前の部品に、オン・オフをそのまま渡す', async () => {
+    await setKeepAwake(true)
+    expect(m.keepAwakeSet).toHaveBeenLastCalledWith({ on: true })
+    await setKeepAwake(false)
+    expect(m.keepAwakeSet).toHaveBeenLastCalledWith({ on: false })
+  })
+
+  it('部品のない古い版のアプリでも止まらない', async () => {
+    m.keepAwakeSet.mockRejectedValueOnce(new Error('not implemented'))
+    await expect(setKeepAwake(true)).resolves.toBeUndefined()
   })
 })
