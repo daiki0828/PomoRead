@@ -25,6 +25,7 @@ import type { Book, Session } from './types'
 import { getBooks, saveBook, saveAllBooks, deleteBook, getSessions, saveSession, getSuggestBooks, usedLocalFallback, resetLocalFallback } from './lib/db'
 import { setAdminBooksCache, SUGGEST_BOOKS, getUserSuggestions } from './suggestBooks'
 import { buildReadingIndex } from './lib/japanese'
+import { useStatusBarStyle } from './hooks/useStatusBarStyle'
 
 export type Theme = 'light' | 'dark' | 'system'
 export type SyncState = 'idle' | 'syncing' | 'synced' | 'offline'
@@ -54,6 +55,7 @@ function AppInner() {
   const { unread: feedbackUnread, alert: feedbackAlert, dismissAlert } = useFeedbackAlerts(isAdmin)
 
   // iPhone アプリの本物のタブバー（Issue #202）。使えないとき・止めてあるときは active が false で、Web の帯を出す
+  useStatusBarStyle(theme)
   const { active: nativeBarActive } = useNativeTabBar({ tab, timerRunning, isAdmin, feedbackUnread, theme }, setTab)
   useOverlayHidesNativeBar(nativeBarActive)
 
