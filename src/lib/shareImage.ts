@@ -5,29 +5,6 @@ const W = 1080
 const H = 1350
 const FONT = '-apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif'
 
-/** 紫のグラデーションと飾りの円を描いた canvas を用意する */
-function background(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
-  const canvas = document.createElement('canvas')
-  canvas.width = W
-  canvas.height = H
-  const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('画像を作れませんでした')
-
-  const bg = ctx.createLinearGradient(0, 0, W, H)
-  bg.addColorStop(0, '#6B62D9')
-  bg.addColorStop(1, '#3B3390')
-  ctx.fillStyle = bg
-  ctx.fillRect(0, 0, W, H)
-
-  // うすい円の飾り
-  ctx.fillStyle = 'rgba(255,255,255,0.06)'
-  ctx.beginPath(); ctx.arc(W - 120, 160, 260, 0, Math.PI * 2); ctx.fill()
-  ctx.beginPath(); ctx.arc(80, H - 140, 200, 0, Math.PI * 2); ctx.fill()
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'alphabetic'
-  return { canvas, ctx }
-}
-
 function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(b => (b ? resolve(b) : reject(new Error('画像を作れませんでした'))), 'image/png')
@@ -157,6 +134,39 @@ function brand(ctx: CanvasRenderingContext2D, x: number, baseline: number) {
 
 /** 集中した時間の紫のカード */
 function hero(ctx: CanvasRenderingContext2D, s: ShareSummary, x: number, y: number, w: number, h: number, baseBig: number) {
+  purpleCard(ctx, x, y, w, h)
+  text(ctx, '集中した時間', x + IN, y + 66, 28, 600, 'rgba(255,255,255,0.85)')
+  const countText = `${s.sessionCount}回の集中`
+  ctx.font = `700 32px ${FONT}`
+  const room = w - IN * 2 - ctx.measureText(countText).width - 32
+  // 時間が長くて右の回数に重なりそうなら、数字を小さくする
+  let big = baseBig
+  while (big > 36 && measureMixed(ctx, formatMinutes(s.totalMin), big, big * 0.42) > room) big -= 8
+  const base = y + h - 40
+  drawMixed(ctx, formatMinutes(s.totalMin), x + IN - 4, base, big, big * 0.42, '#FFFFFF')
+  text(ctx, countText, x + w - IN, base, 32, 700, 'rgba(255,255,255,0.9)', 'right')
+}
+
+/** 数字と名前の白いカードを横に 2 つ並べる */
+function boxes(ctx: CanvasRenderingContext2D, items: [string, string][], x: number, y: number, w: number, h: number, gap: number) {
+  const boxW = (w - gap) / 2
+  items.forEach(([value, label], i) => {
+    const bx = x + (boxW + gap) * i
+    card(ctx, bx, y, boxW, h)
+    text(ctx, label, bx + IN, y + 54, 26, 600, C.muted)
+    // 数字のない値（「すべて達成」など）は、ふつうの太字で描く
+    if (/\d/.test(value)) drawMixed(ctx, value, bx + IN - 2, y + 122, 64, 30, C.text)
+    else text(ctx, value, bx + IN, y + 118, 48, 800, C.text)
+  })
+}
+
+/** 読み終えた本・連続日数の 2 つのカード */
+function statBoxes(ctx: CanvasRenderingContext2D, s: ShareSummary, x: number, y: number, w: number, h: number, gap: number) {
+  boxes(ctx, [[`${s.finishedBooks}冊`, '読み終えた本'], [`${s.streak}日`, '連続で読書']], x, y, w, h, gap)
+}
+
+/** 紫のグラデーションのカード（飾りの円つき） */
+function purpleCard(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
   const grad = ctx.createLinearGradient(x, y, x + w, y + h)
   grad.addColorStop(0, C.accentLight)
   grad.addColorStop(1, C.accent)
@@ -172,28 +182,30 @@ function hero(ctx: CanvasRenderingContext2D, s: ShareSummary, x: number, y: numb
   ctx.fillStyle = 'rgba(255,255,255,0.07)'
   ctx.beginPath(); ctx.arc(x + w - 40, y + 30, Math.max(150, h * 0.7), 0, Math.PI * 2); ctx.fill()
   ctx.restore()
-  text(ctx, '集中した時間', x + IN, y + 66, 28, 600, 'rgba(255,255,255,0.85)')
-  const countText = `${s.sessionCount}回の集中`
-  ctx.font = `700 32px ${FONT}`
-  const room = w - IN * 2 - ctx.measureText(countText).width - 32
-  // 時間が長くて右の回数に重なりそうなら、数字を小さくする
-  let big = baseBig
-  while (big > 36 && measureMixed(ctx, formatMinutes(s.totalMin), big, big * 0.42) > room) big -= 8
-  const base = y + h - 40
-  drawMixed(ctx, formatMinutes(s.totalMin), x + IN - 4, base, big, big * 0.42, '#FFFFFF')
-  text(ctx, countText, x + w - IN, base, 32, 700, 'rgba(255,255,255,0.9)', 'right')
 }
 
-/** 読み終えた本・連続日数の 2 つのカード */
-function statBoxes(ctx: CanvasRenderingContext2D, s: ShareSummary, x: number, y: number, w: number, h: number, gap: number) {
-  const boxW = (w - gap) / 2
-  const boxes: [string, string][] = [[`${s.finishedBooks}冊`, '読み終えた本'], [`${s.streak}日`, '連続で読書']]
-  boxes.forEach(([value, label], i) => {
-    const bx = x + (boxW + gap) * i
-    card(ctx, bx, y, boxW, h)
-    text(ctx, label, bx + IN, y + 54, 26, 600, C.muted)
-    drawMixed(ctx, value, bx + IN - 2, y + 122, 64, 30, C.text)
-  })
+const NO_LINE_START = '）)」』】、。，．・ー！？!?'
+
+/** 文字を幅 maxW で折り返す。maxLines を超える分は最後の行を「…」で切る */
+function wrapLines(ctx: CanvasRenderingContext2D, t: string, maxW: number, maxLines: number): string[] {
+  const chars = Array.from(t)
+  const lines: string[] = []
+  let cur = ''
+  for (let i = 0; i < chars.length; i++) {
+    // 閉じかっこや句読点は、行の頭に来ないように前の行に残す
+    if (cur && ctx.measureText(cur + chars[i]).width > maxW && !NO_LINE_START.includes(chars[i])) {
+      if (lines.length === maxLines - 1) {
+        const measure = (u: string) => ctx.measureText(u).width
+        lines.push(ellipsize(chars.slice(i - Array.from(cur).length).join(''), maxW, measure))
+        return lines
+      }
+      lines.push(cur)
+      cur = ''
+    }
+    cur += chars[i]
+  }
+  if (cur) lines.push(cur)
+  return lines
 }
 
 const BOOK_LINE_H = 58
@@ -322,36 +334,49 @@ async function drawPortrait(s: ShareSummary): Promise<Blob> {
   return await toPng(canvas)
 }
 
-/** お祝いの画像（1080 × 1350 の PNG）を描く */
+const MILESTONE_NEXT: Record<number, number | null> = { 7: 30, 30: 100, 100: 365, 365: null }
+
+/** お祝いの画像（1080 × 1350 の PNG）を描く。ふり返りの画像と同じ、アプリの色とカードの形 */
 export async function drawCelebrationImage(c: Celebration): Promise<Blob> {
-  const { canvas, ctx } = background()
-  const cx = W / 2
-  ctx.fillStyle = '#FFFFFF'
-  ctx.font = `700 56px ${FONT}`
-  ctx.fillText('PomoRead', cx, 150)
+  const { canvas, ctx } = newCanvas(W, H)
+  brand(ctx, PAD, 107)
+  pill(ctx, c.kind === 'book' ? '読了' : '連続記録', W - PAD, 105, 26, C.accent, C.accentDim)
+
+  const gap = 24
+  const boxH = 150
+  const heroH = 640
+  // 題・紫のカード・2 つのカードを、上下のまんなかにそろえる
+  const blockH = 108 + heroH + gap + boxH
+  let y = 160 + Math.floor((H - 120 - 160 - blockH) / 2)
 
   if (c.kind === 'book') {
-    ctx.fillStyle = 'rgba(255,255,255,0.85)'
-    ctx.font = `600 52px ${FONT}`
-    ctx.fillText('読了しました', cx, 400)
-    ctx.fillStyle = '#FFFFFF'
-    ctx.font = `800 72px ${FONT}`
-    const measure = (t: string) => ctx.measureText(t).width
-    ctx.fillText(`『${ellipsize(c.title, W - 160 - measure('『』'), measure)}』`, cx, 560)
-    ctx.fillStyle = 'rgba(255,255,255,0.85)'
-    ctx.font = `500 44px ${FONT}`
-    ctx.fillText(`集中した時間 ${formatMinutes(c.totalMin)}`, cx, 760)
-    ctx.fillText(`${c.sessionCount}回のセッション`, cx, 830)
+    text(ctx, '本を読み終えました', PAD, y + 68, 64, 800, C.text)
+    y += 108
+    purpleCard(ctx, PAD, y, CARD_W, heroH)
+    text(ctx, '読み終えた本', PAD + IN, y + 66, 28, 600, 'rgba(255,255,255,0.85)')
+    ctx.font = `800 76px ${FONT}`
+    const lines = wrapLines(ctx, `『${c.title}』`, CARD_W - IN * 2, 3)
+    // 本の名前を、カードの上下のまんなかに置く
+    const lineH = 104
+    const startY = y + 96 + (heroH - 96 - lines.length * lineH) / 2 + 76
+    lines.forEach((line, i) => text(ctx, line, PAD + IN - 6, startY + i * lineH, 76, 800, '#FFFFFF'))
+    y += heroH + gap
+    boxes(ctx, [[formatMinutes(c.totalMin), '集中した時間'], [`${c.sessionCount}回`, '集中の回数']], PAD, y, CARD_W, boxH, gap)
   } else {
-    ctx.fillStyle = '#FFFFFF'
-    ctx.font = `800 260px ${FONT}`
-    ctx.fillText(`${c.days}`, cx, 680)
-    ctx.font = `700 72px ${FONT}`
-    ctx.fillText('日連続で読書', cx, 820)
+    text(ctx, '連続読書の記録', PAD, y + 68, 64, 800, C.text)
+    y += 108
+    purpleCard(ctx, PAD, y, CARD_W, heroH)
+    text(ctx, '連続で読書', PAD + IN, y + 66, 28, 600, 'rgba(255,255,255,0.85)')
+    const value = `${c.days}日`
+    const w = measureMixed(ctx, value, 300, 110)
+    drawMixed(ctx, value, PAD + (CARD_W - w) / 2, y + heroH / 2 + 130, 300, 110, '#FFFFFF')
+    text(ctx, 'おめでとうございます', PAD + CARD_W / 2, y + heroH - 56, 36, 700, 'rgba(255,255,255,0.9)', 'center')
+    y += heroH + gap
+    const [, m, d] = c.startDate.split('-').map(Number)
+    const next = MILESTONE_NEXT[c.days]
+    boxes(ctx, [[`${m}月${d}日`, '読み始めた日'], [next ? `${next}日` : 'すべて達成', '次の目標']], PAD, y, CARD_W, boxH, gap)
   }
 
-  ctx.fillStyle = 'rgba(255,255,255,0.7)'
-  ctx.font = `600 34px ${FONT}`
-  ctx.fillText('pomoread.com', cx, H - 70)
+  text(ctx, '#PomoRead  ·  pomoread.com', W / 2, H - 60, 26, 500, C.muted, 'center')
   return await toPng(canvas)
 }
