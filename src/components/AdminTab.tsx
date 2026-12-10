@@ -168,7 +168,7 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
   // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => { load() }, [load])
 
-  const confirm = (action: PendingAction) => { void confirmAction(action, setPending) }
+  const confirm = (pendingAction: PendingAction) => { void confirmAction(pendingAction, setPending, fn => action.run('native-confirm', fn)) }
   const handleCancel = () => setPending(null)
   const handleConfirm = async (reason: string) => {
     if (!pending) return
@@ -808,6 +808,8 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
         </div>
       )}
 
+      {/* iOS の確認画面で「はい」を押したあとの失敗（Web の確認画面なら、確認画面の中に出る） */}
+      {action.errorFor('native-confirm') && <p className="admin-action-error error-shake" role="alert">{action.errorFor('native-confirm')}</p>}
       {pending && (
         <ConfirmDialog
           message={pending.message}
