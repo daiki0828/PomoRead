@@ -207,7 +207,7 @@ describe('お祝いの画面の設定', () => {
   it('ログインしていれば、切り替えをサーバーにも送る', async () => {
     render(<SettingsTab {...defaultProps} user={{ id: 'u1', email: 'a@example.com' } as never} />)
     fireEvent.click(screen.getByRole('switch', { name: 'お祝いの画面を表示する' }))
-    await waitFor(() => expect(mocks.saveUserSettings).toHaveBeenCalledWith('u1', { celebrate: false }))
+    await waitFor(() => expect(mocks.saveUserSettings).toHaveBeenCalledWith('u1', expect.objectContaining({ celebrate: false })))
   })
 
   it('ログインしていなければ、サーバーには送らない', () => {

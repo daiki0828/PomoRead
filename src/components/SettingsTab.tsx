@@ -9,7 +9,7 @@ import { supabase } from '../lib/supabase'
 import { BusyLabel } from './Busy'
 import { withTimeout, TimeoutError, errorText, TIMEOUT_MS } from '../lib/withTimeout'
 import { isCelebrateEnabled } from '../lib/celebrations'
-import { changeCelebrate } from '../lib/celebrateSync'
+import { changeCelebrate } from '../lib/settingsSync'
 
 interface Props {
   theme: Theme

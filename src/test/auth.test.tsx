@@ -3,7 +3,7 @@ import { renderHook, act } from '@testing-library/react'
 import React from 'react'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { getMyProfile } from '../lib/db'
-import { syncCelebrateOnLogin } from '../lib/celebrateSync'
+import { syncSettingsOnLogin, forgetSettingsUser } from '../lib/settingsSync'
 
 const mocks = vi.hoisted(() => ({
   isNativePlatform: vi.fn(() => false),
@@ -39,7 +39,7 @@ vi.mock('@capgo/capacitor-social-login', () => ({
   },
 }))
 
-vi.mock('../lib/celebrateSync', () => ({ syncCelebrateOnLogin: vi.fn().mockResolvedValue(undefined) }))
+vi.mock('../lib/settingsSync', () => ({ syncSettingsOnLogin: vi.fn().mockResolvedValue(undefined), forgetSettingsUser: vi.fn() }))
 
 vi.mock('../lib/db', () => ({
   migrateLocalDataToSupabase: vi.fn().mockResolvedValue(undefined),
@@ -644,7 +644,7 @@ describe('ログインしたとき、お祝いのオン・オフをそろえる'
       await fireAuthState?.('INITIAL_SESSION', { user: { id: 'u1' } })
       await flushAuthEvents()
     })
-    expect(syncCelebrateOnLogin).toHaveBeenCalledWith('u1')
+    expect(syncSettingsOnLogin).toHaveBeenCalledWith('u1')
   })
 
   it('あとからログインしたときも、そろえる', async () => {
@@ -654,7 +654,7 @@ describe('ログインしたとき、お祝いのオン・オフをそろえる'
       await fireAuthState?.('SIGNED_IN', { user: { id: 'u2' } })
       await flushAuthEvents()
     })
-    expect(syncCelebrateOnLogin).toHaveBeenCalledWith('u2')
+    expect(syncSettingsOnLogin).toHaveBeenCalledWith('u2')
   })
 
   it('利用が止められたアカウントでは、そろえない', async () => {
@@ -664,6 +664,17 @@ describe('ログインしたとき、お祝いのオン・オフをそろえる'
       await fireAuthState?.('INITIAL_SESSION', { user: { id: 'u3' } })
       await flushAuthEvents()
     })
-    expect(syncCelebrateOnLogin).not.toHaveBeenCalled()
+    expect(syncSettingsOnLogin).not.toHaveBeenCalled()
+  })
+
+  // ログアウトしたあとに長さを変えても、前の人のサーバーに送らない
+  it('ログアウトしたら、そろえる相手を忘れる', async () => {
+    renderHook(() => useAuth(), { wrapper })
+    await act(async () => {
+      await fireAuthState?.('INITIAL_SESSION', { user: { id: 'u1' } })
+      await fireAuthState?.('SIGNED_OUT', null)
+      await flushAuthEvents()
+    })
+    expect(forgetSettingsUser).toHaveBeenCalled()
   })
 })
