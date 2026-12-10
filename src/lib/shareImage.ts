@@ -104,9 +104,9 @@ function pill(ctx: CanvasRenderingContext2D, t: string, right: number, baseline:
   return w
 }
 
-function drawBars(ctx: CanvasRenderingContext2D, s: ShareSummary, top: number, h: number) {
-  const x0 = PAD + IN
-  const w = CARD_W - IN * 2
+function drawBars(ctx: CanvasRenderingContext2D, s: ShareSummary, left: number, top: number, cardW: number, h: number) {
+  const x0 = left + IN
+  const w = cardW - IN * 2
   const max = Math.max(1, ...s.bars.map(b => b.min))
   text(ctx, s.period === 'year' ? '月ごとの読書時間' : '日ごとの読書時間', x0, top + 62, 28, 600, C.text)
   text(ctx, `いちばん長い${s.period === 'year' ? '月' : '日'} ${formatMinutes(max)}`, x0 + w, top + 62, 24, 500, C.muted, 'right')
@@ -133,58 +133,33 @@ function drawBars(ctx: CanvasRenderingContext2D, s: ShareSummary, top: number, h
   })
 }
 
-/** ふり返りの画像（1080 × 1350 の PNG）を、アプリの画面に合わせた形で描く */
-export async function drawSummaryImage(s: ShareSummary): Promise<Blob> {
+export type ImageShape = 'portrait' | 'landscape'
+
+function newCanvas(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas')
-  canvas.width = W
-  canvas.height = H
+  canvas.width = w
+  canvas.height = h
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('画像を作れませんでした')
   ctx.textBaseline = 'alphabetic'
   ctx.fillStyle = C.bg
-  ctx.fillRect(0, 0, W, H)
+  ctx.fillRect(0, 0, w, h)
+  return { canvas, ctx }
+}
 
-  // 上: アプリのマークと名前、右に期間
+/** 左上のアプリのマークと名前。baseline は名前の文字の下の線 */
+function brand(ctx: CanvasRenderingContext2D, x: number, baseline: number) {
   ctx.fillStyle = C.accent
-  ctx.beginPath(); ctx.roundRect(PAD, 70, 48, 48, 14); ctx.fill()
+  ctx.beginPath(); ctx.roundRect(x, baseline - 37, 48, 48, 14); ctx.fill()
   ctx.strokeStyle = '#FFFFFF'
   ctx.lineWidth = 4.5
-  ctx.beginPath(); ctx.arc(PAD + 24, 94, 10, 0, Math.PI * 2); ctx.stroke()
-  text(ctx, 'PomoRead', PAD + 64, 107, 36, 800, C.accent)
-  pill(ctx, s.rangeText, W - PAD, 105, 26, C.accent, C.accentDim)
+  ctx.beginPath(); ctx.arc(x + 24, baseline - 13, 10, 0, Math.PI * 2); ctx.stroke()
+  text(ctx, 'PomoRead', x + 64, baseline, 36, 800, C.accent)
+}
 
-  // 先に高さを決める。中身が少ない（今日など）ときは、時間のカードを大きくし、残りは上下にならす
-  const gap = 24
-  const barsH = s.bars.length > 0 ? 300 : 0
-  const boxH = 150
-  const lineH = 58
-  const firstLine = 112
-  const total = s.books.length + s.moreBooks
-  const booksH = (shownLines: number) => firstLine + lineH * (shownLines - 1) + 44
-  const top = 160
-  const bottom = H - 120
-  const titleH = 108 // 「〇〇の読書」の行
-  const fixed = titleH + (barsH ? barsH + gap : 0) + boxH + gap
-  const minHero = 216
-  // 本の行は、入る分だけ（入らない分は「ほか N 冊」）
-  const spaceForBooks = bottom - top - fixed - minHero - gap
-  const maxLines = Math.floor((spaceForBooks - firstLine - 44) / lineH) + 1
-  let shown = Math.min(s.books.length, Math.max(0, maxLines))
-  if (shown < total && shown === maxLines) shown = Math.max(1, maxLines - 1)
-  const rest = total - shown
-  const bookLines = shown > 0 ? shown + (rest > 0 ? 1 : 0) : 0
-  const booksBlock = bookLines > 0 ? booksH(bookLines) + gap : 0
-  const spare = Math.max(0, bottom - top - fixed - minHero - booksBlock)
-  const heroH = minHero + Math.min(spare, 140)
-  const offset = Math.floor((spare - Math.min(spare, 140)) / 2)
-
-  let y = top + offset
-  text(ctx, `${s.label}の読書`, PAD, y + 68, 64, 800, C.text)
-  y += titleH
-
-  // 集中した時間（いちばん目立たせる）
-  const heroY = y
-  const grad = ctx.createLinearGradient(PAD, heroY, PAD + CARD_W, heroY + heroH)
+/** 集中した時間の紫のカード */
+function hero(ctx: CanvasRenderingContext2D, s: ShareSummary, x: number, y: number, w: number, h: number, baseBig: number) {
+  const grad = ctx.createLinearGradient(x, y, x + w, y + h)
   grad.addColorStop(0, C.accentLight)
   grad.addColorStop(1, C.accent)
   ctx.save()
@@ -192,65 +167,160 @@ export async function drawSummaryImage(s: ShareSummary): Promise<Blob> {
   ctx.shadowBlur = 40
   ctx.shadowOffsetY = 12
   ctx.fillStyle = grad
-  ctx.beginPath(); ctx.roundRect(PAD, heroY, CARD_W, heroH, 36); ctx.fill()
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 36); ctx.fill()
   ctx.restore()
   ctx.save()
-  ctx.beginPath(); ctx.roundRect(PAD, heroY, CARD_W, heroH, 36); ctx.clip()
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 36); ctx.clip()
   ctx.fillStyle = 'rgba(255,255,255,0.07)'
-  ctx.beginPath(); ctx.arc(PAD + CARD_W - 40, heroY + 30, 150 + (heroH - minHero) / 2, 0, Math.PI * 2); ctx.fill()
+  ctx.beginPath(); ctx.arc(x + w - 40, y + 30, Math.max(150, h * 0.7), 0, Math.PI * 2); ctx.fill()
   ctx.restore()
-  text(ctx, '集中した時間', PAD + IN, heroY + 66, 28, 600, 'rgba(255,255,255,0.85)')
+  text(ctx, '集中した時間', x + IN, y + 66, 28, 600, 'rgba(255,255,255,0.85)')
   const countText = `${s.sessionCount}回の集中`
   ctx.font = `700 32px ${FONT}`
-  const room = CARD_W - IN * 2 - ctx.measureText(countText).width - 32
+  const room = w - IN * 2 - ctx.measureText(countText).width - 32
   // 時間が長くて右の回数に重なりそうなら、数字を小さくする
-  let big = 120 + Math.round((heroH - minHero) / 140 * 40)
+  let big = baseBig
   while (big > 64 && measureMixed(ctx, formatMinutes(s.totalMin), big, big * 0.42) > room) big -= 8
-  const heroBase = heroY + heroH - 40
-  drawMixed(ctx, formatMinutes(s.totalMin), PAD + IN - 4, heroBase, big, big * 0.42, '#FFFFFF')
-  text(ctx, countText, PAD + CARD_W - IN, heroBase, 32, 700, 'rgba(255,255,255,0.9)', 'right')
-  y = heroY + heroH + 28
+  const base = y + h - 40
+  drawMixed(ctx, formatMinutes(s.totalMin), x + IN - 4, base, big, big * 0.42, '#FFFFFF')
+  text(ctx, countText, x + w - IN, base, 32, 700, 'rgba(255,255,255,0.9)', 'right')
+}
+
+/** 読み終えた本・連続日数の 2 つのカード */
+function statBoxes(ctx: CanvasRenderingContext2D, s: ShareSummary, x: number, y: number, w: number, h: number, gap: number) {
+  const boxW = (w - gap) / 2
+  const boxes: [string, string][] = [[`${s.finishedBooks}冊`, '読み終えた本'], [`${s.streak}日`, '連続で読書']]
+  boxes.forEach(([value, label], i) => {
+    const bx = x + (boxW + gap) * i
+    card(ctx, bx, y, boxW, h)
+    text(ctx, label, bx + IN, y + 54, 26, 600, C.muted)
+    drawMixed(ctx, value, bx + IN - 2, y + 122, 64, 30, C.text)
+  })
+}
+
+const BOOK_LINE_H = 58
+const BOOK_FIRST = 112
+const booksCardH = (lines: number) => BOOK_FIRST + BOOK_LINE_H * (lines - 1) + 44
+
+/** 高さ space に入る本の行の数を決める。入らない分は「ほか N 冊」の 1 行にまとめる */
+function fitBooks(s: ShareSummary, space: number): { shown: number; rest: number; lines: number } {
+  const total = s.books.length + s.moreBooks
+  const maxLines = Math.floor((space - BOOK_FIRST - 44) / BOOK_LINE_H) + 1
+  let shown = Math.min(s.books.length, Math.max(0, maxLines))
+  if (shown < total && shown === maxLines) shown = Math.max(1, maxLines - 1)
+  if (maxLines < 1) shown = 0
+  const rest = total - shown
+  return { shown, rest, lines: shown > 0 ? shown + (rest > 0 ? 1 : 0) : 0 }
+}
+
+/** 読んだ本のカード */
+function booksCard(ctx: CanvasRenderingContext2D, s: ShareSummary, x: number, y: number, w: number, fit: { shown: number; rest: number; lines: number }, h = booksCardH(fit.lines)) {
+  card(ctx, x, y, w, h)
+  text(ctx, '読んだ本', x + IN, y + 58, 28, 600, C.text)
+  s.books.slice(0, fit.shown).forEach((title, i) => {
+    const base = y + BOOK_FIRST + i * BOOK_LINE_H
+    // 番号の丸
+    ctx.fillStyle = C.accentDim
+    ctx.beginPath(); ctx.arc(x + IN + 18, base - 11, 18, 0, Math.PI * 2); ctx.fill()
+    text(ctx, `${i + 1}`, x + IN + 18, base - 2, 22, 800, C.accent, 'center')
+    let right = x + w - IN
+    if (s.booksFinished[i]) right -= pill(ctx, '読了', right, base - 2, 22, '#FFFFFF', C.accent) + 16
+    ctx.font = `600 32px ${FONT}`
+    const measure = (t: string) => ctx.measureText(t).width
+    const left = x + IN + 52
+    // かっこは残して、タイトルだけを短くする
+    text(ctx, `『${ellipsize(title, right - left - measure('『』'), measure)}』`, left - 10, base, 32, 600, C.text)
+  })
+  if (fit.rest > 0) text(ctx, `ほか ${fit.rest} 冊`, x + IN + 52, y + BOOK_FIRST + fit.shown * BOOK_LINE_H, 28, 500, C.muted)
+}
+
+/** ふり返りの画像を描く。縦長は 1080 × 1350（Instagram など）、横長は 1600 × 900（X など） */
+export async function drawSummaryImage(s: ShareSummary, shape: ImageShape = 'portrait'): Promise<Blob> {
+  return shape === 'landscape' ? drawLandscape(s) : drawPortrait(s)
+}
+
+/** 横長（1600 × 900）。左に題と時間、右に棒グラフと本 */
+async function drawLandscape(s: ShareSummary): Promise<Blob> {
+  const LW = 1600
+  const LH = 900
+  const pad = 64
+  const gap = 24
+  const { canvas, ctx } = newCanvas(LW, LH)
+  const leftW = 640
+  const rightX = pad + leftW + 32
+  const rightW = LW - pad - rightX
+
+  brand(ctx, pad, 107)
+  pill(ctx, s.rangeText, LW - pad, 105, 26, C.accent, C.accentDim)
+  text(ctx, `${s.label}の読書`, pad, 222, 60, 800, C.text)
+
+  const top = 262
+  const bottom = LH - 104
+  const boxH = 150
+  const hasBars = s.bars.length > 0
+  // 右の列は、左の題の行にそろえて上から始める
+  let y = 150
+  if (hasBars) {
+    // 左: 時間と数。右: 棒グラフと本
+    const heroH = bottom - top - boxH - gap
+    hero(ctx, s, pad, top, leftW, heroH, 128)
+    statBoxes(ctx, s, pad, top + heroH + gap, leftW, boxH, gap)
+    const barsH = 300
+    card(ctx, rightX, y, rightW, barsH)
+    drawBars(ctx, s, rightX, y, rightW, barsH)
+    y += barsH + gap
+  } else {
+    // 棒グラフのない今日は、左を時間だけにして、数を右の上に移す
+    hero(ctx, s, pad, top, leftW, bottom - top, 150)
+    statBoxes(ctx, s, rightX, y, rightW, boxH, gap)
+    y += boxH + gap
+  }
+  const space = bottom - y
+  const fit = fitBooks(s, space)
+  if (fit.lines > 0) booksCard(ctx, s, rightX, y, rightW, fit, space)
+
+  text(ctx, '#PomoRead  ·  pomoread.com', LW - pad, LH - 50, 26, 500, C.muted, 'right')
+  return await toPng(canvas)
+}
+
+/** 縦長（1080 × 1350）。上から題・時間・棒グラフ・数・本 */
+async function drawPortrait(s: ShareSummary): Promise<Blob> {
+  const { canvas, ctx } = newCanvas(W, H)
+  brand(ctx, PAD, 107)
+  pill(ctx, s.rangeText, W - PAD, 105, 26, C.accent, C.accentDim)
+
+  // 先に高さを決める。中身が少ない（今日など）ときは、時間のカードを大きくし、残りは上下にならす
+  const gap = 24
+  const barsH = s.bars.length > 0 ? 300 : 0
+  const boxH = 150
+  const top = 160
+  const bottom = H - 120
+  const titleH = 108 // 「〇〇の読書」の行
+  const fixed = titleH + (barsH ? barsH + gap : 0) + boxH + gap
+  const minHero = 216
+  const fit = fitBooks(s, bottom - top - fixed - minHero - gap)
+  const booksBlock = fit.lines > 0 ? booksCardH(fit.lines) + gap : 0
+  const spare = Math.max(0, bottom - top - fixed - minHero - booksBlock)
+  const grow = Math.min(spare, 140)
+  const heroH = minHero + grow
+  const offset = Math.floor((spare - grow) / 2)
+
+  let y = top + offset
+  text(ctx, `${s.label}の読書`, PAD, y + 68, 64, 800, C.text)
+  y += titleH
+  hero(ctx, s, PAD, y, CARD_W, heroH, 120 + Math.round(grow / 140 * 40))
+  y += heroH + 28
 
   if (barsH) {
     card(ctx, PAD, y, CARD_W, barsH)
-    drawBars(ctx, s, y, barsH)
+    drawBars(ctx, s, PAD, y, CARD_W, barsH)
     y += barsH + gap
   }
-
-  // 読み終えた本・連続日数
-  const boxW = (CARD_W - gap) / 2
-  const boxes: [string, string][] = [[`${s.finishedBooks}冊`, '読み終えた本'], [`${s.streak}日`, '連続で読書']]
-  boxes.forEach(([value, label], i) => {
-    const x = PAD + (boxW + gap) * i
-    card(ctx, x, y, boxW, boxH)
-    text(ctx, label, x + IN, y + 54, 26, 600, C.muted)
-    drawMixed(ctx, value, x + IN - 2, y + 122, 64, 30, C.text)
-  })
+  statBoxes(ctx, s, PAD, y, CARD_W, boxH, gap)
   y += boxH + gap
-
-  // 読んだ本
-  if (bookLines > 0) {
-    card(ctx, PAD, y, CARD_W, booksH(bookLines))
-    text(ctx, '読んだ本', PAD + IN, y + 58, 28, 600, C.text)
-    s.books.slice(0, shown).forEach((title, i) => {
-      const base = y + firstLine + i * lineH
-      // 番号の丸
-      ctx.fillStyle = C.accentDim
-      ctx.beginPath(); ctx.arc(PAD + IN + 18, base - 11, 18, 0, Math.PI * 2); ctx.fill()
-      text(ctx, `${i + 1}`, PAD + IN + 18, base - 2, 22, 800, C.accent, 'center')
-      let right = PAD + CARD_W - IN
-      if (s.booksFinished[i]) right -= pill(ctx, '読了', right, base - 2, 22, '#FFFFFF', C.accent) + 16
-      ctx.font = `600 32px ${FONT}`
-      const measure = (t: string) => ctx.measureText(t).width
-      const left = PAD + IN + 52
-      // かっこは残して、タイトルだけを短くする
-      text(ctx, `『${ellipsize(title, right - left - measure('『』'), measure)}』`, left - 10, base, 32, 600, C.text)
-    })
-    if (rest > 0) text(ctx, `ほか ${rest} 冊`, PAD + IN + 52, y + firstLine + shown * lineH, 28, 500, C.muted)
-  }
+  if (fit.lines > 0) booksCard(ctx, s, PAD, y, CARD_W, fit)
 
   text(ctx, '#PomoRead  ·  pomoread.com', W / 2, H - 60, 26, 500, C.muted, 'center')
-
   return await toPng(canvas)
 }
 

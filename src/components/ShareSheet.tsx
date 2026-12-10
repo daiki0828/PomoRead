@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { IconX, IconShare } from '@tabler/icons-react'
 import type { Book, Session } from '../types'
 import { summarize, formatMinutes, shareText, PERIOD_LABEL, type SharePeriod } from '../lib/shareStats'
-import { drawSummaryImage } from '../lib/shareImage'
+import { drawSummaryImage, type ImageShape } from '../lib/shareImage'
 import { shareImage } from '../lib/native'
 import { toLocalDate } from '../lib/format'
 
@@ -17,31 +17,32 @@ interface Props {
 
 export default function ShareSheet({ books, sessions, onClose }: Props) {
   const [period, setPeriod] = useState<SharePeriod>('today')
+  const [shape, setShape] = useState<ImageShape>('portrait')
   const [now] = useState(() => new Date())
   const summary = useMemo(() => summarize(sessions, period, now, books), [sessions, period, now, books])
-  // 期間ごとに作った画像。いまの期間のものだけを使う（切り替えた直後に前の画像を出さないため）
-  const [drawn, setDrawn] = useState<{ period: SharePeriod; blob: Blob; url: string } | null>(null)
+  // 期間と形ごとに作った画像。いまの期間と形のものだけを使う（切り替えた直後に前の画像を出さないため）
+  const [drawn, setDrawn] = useState<{ period: SharePeriod; shape: ImageShape; blob: Blob; url: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const empty = summary.sessionCount === 0
-  const image = !empty && drawn?.period === period ? drawn : null
+  const image = !empty && drawn?.period === period && drawn.shape === shape ? drawn : null
 
   useEffect(() => {
     if (empty) return
     let cancelled = false
     let url: string | null = null
-    drawSummaryImage(summary)
+    drawSummaryImage(summary, shape)
       .then(blob => {
         if (cancelled) return
         url = URL.createObjectURL(blob)
-        setDrawn({ period: summary.period, blob, url })
+        setDrawn({ period: summary.period, shape, blob, url })
       })
       .catch(() => { if (!cancelled) setError('画像を作れませんでした') })
     return () => {
       cancelled = true
       if (url) URL.revokeObjectURL(url)
     }
-  }, [summary, empty])
+  }, [summary, shape, empty])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -54,7 +55,7 @@ export default function ShareSheet({ books, sessions, onClose }: Props) {
     setError(null)
     setBusy(true)
     try {
-      await shareImage({ blob: image.blob, text: shareText(summary), fileName: `pomoread-${toLocalDate(now)}.png` })
+      await shareImage({ blob: image.blob, text: shareText(summary), fileName: `pomoread-${toLocalDate(now)}${shape === 'landscape' ? '-wide' : ''}.png` })
     } catch {
       setError('共有できませんでした。もう一度お試しください')
     } finally {
@@ -76,11 +77,18 @@ export default function ShareSheet({ books, sessions, onClose }: Props) {
             </button>
           ))}
         </div>
+        <div className="share-period share-shape" role="group" aria-label="画像の形">
+          {(['portrait', 'landscape'] as const).map(v => (
+            <button key={v} className={v === shape ? 'active' : ''} aria-pressed={v === shape} onClick={() => { setShape(v); setError(null) }}>
+              {v === 'portrait' ? '縦長' : '横長（X 向け）'}
+            </button>
+          ))}
+        </div>
         <div className="share-numbers">
           <span className="share-total">{formatMinutes(summary.totalMin)}</span>
           <span className="share-sub">{summary.rangeText}・{summary.sessionCount}回</span>
         </div>
-        <div className="share-preview">
+        <div className={`share-preview${shape === 'landscape' ? ' wide' : ''}`}>
           {empty
             ? <p className="share-empty">この期間の記録はまだありません</p>
             : image && <img src={image.url} alt="共有する画像の見本" />}

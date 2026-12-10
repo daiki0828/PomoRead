@@ -8,8 +8,11 @@ vi.mock('../lib/native', async (orig) => ({
   shareImage: (o: { blob: Blob; text: string; fileName: string }) => shareImage(o),
 }))
 const fakeBlob = new Blob(['png'], { type: 'image/png' })
-const drawSummaryImage = vi.fn(async (_s: { finishedBooks: number; period: string }) => fakeBlob)
-vi.mock('../lib/shareImage', () => ({ drawSummaryImage: (x: { finishedBooks: number; period: string }) => drawSummaryImage(x) }))
+type Shape = 'portrait' | 'landscape'
+const drawSummaryImage = vi.fn(async (_s: { finishedBooks: number; period: string }, _shape?: Shape) => fakeBlob)
+vi.mock('../lib/shareImage', () => ({
+  drawSummaryImage: (x: { finishedBooks: number; period: string }, shape?: Shape) => drawSummaryImage(x, shape),
+}))
 
 import StatsTab from '../components/StatsTab'
 
@@ -107,5 +110,24 @@ describe('ふり返りの共有: 今月・今年', () => {
     fireEvent.click(screen.getByRole('button', { name: '共有' }))
     await waitFor(() => expect(drawSummaryImage).toHaveBeenCalled())
     expect(drawSummaryImage.mock.calls[drawSummaryImage.mock.calls.length - 1][0].finishedBooks).toBe(1)
+  })
+})
+
+describe('ふり返りの共有: 画像の形', () => {
+  it('はじめは縦長。「横長（X 向け）」を選ぶと横長の画像を作り、その画像を共有する', async () => {
+    drawSummaryImage.mockClear()
+    render(<StatsTab books={[]} sessions={[s('2026-12-09', 25)]} />)
+    fireEvent.click(screen.getByRole('button', { name: '共有' }))
+    await waitFor(() => expect(drawSummaryImage).toHaveBeenCalled())
+    expect(drawSummaryImage.mock.calls[drawSummaryImage.mock.calls.length - 1][1]).toBe('portrait')
+    expect(screen.getByRole('button', { name: '縦長' })).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(screen.getByRole('button', { name: '横長（X 向け）' }))
+    await waitFor(() => expect(drawSummaryImage.mock.calls[drawSummaryImage.mock.calls.length - 1][1]).toBe('landscape'))
+    const btn = screen.getByRole('button', { name: '共有する' })
+    await waitFor(() => expect(btn).toBeEnabled())
+    fireEvent.click(btn)
+    await waitFor(() => expect(shareImage).toHaveBeenCalledTimes(1))
+    expect(shareImage.mock.calls[0][0].fileName).toMatch(/-wide\.png$/)
   })
 })
