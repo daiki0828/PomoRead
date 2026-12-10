@@ -30,6 +30,7 @@ import { onReadingsUpdated } from '../lib/japanese'
 import { normalize } from '../suggestBooks'
 import HelpModal from './HelpModal'
 import ConfirmDialog from './ConfirmDialog'
+import { autoStatus } from '../lib/progress'
 
 const BOOKSHELF_HELP = [
   {
@@ -300,12 +301,6 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
     titleSuggest.clear()
     authorSuggest.clear()
     inputRef.current?.focus()
-  }
-
-  const autoStatus = (page: number, total: number): Book['status'] => {
-    if (page >= total) return 'done'
-    if (page > 0) return 'reading'
-    return 'want'
   }
 
   const handlePageSlider = (book: Book, value: number) => {
