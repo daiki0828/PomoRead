@@ -73,3 +73,17 @@ describe('ふり返りの共有', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('共有できませんでした')
   })
 })
+
+describe('ふり返りの共有: エラーの表示', () => {
+  it('共有に失敗したあと期間を切り替えると、エラーの表示は消える', async () => {
+    shareImage.mockRejectedValueOnce(new Error('boom'))
+    render(<StatsTab books={[]} sessions={[s('2026-12-09', 25)]} />)
+    fireEvent.click(screen.getByRole('button', { name: '共有' }))
+    const btn = await screen.findByRole('button', { name: '共有する' })
+    await waitFor(() => expect(btn).toBeEnabled())
+    fireEvent.click(btn)
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '一週間' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})

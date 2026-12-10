@@ -14,6 +14,16 @@ interface Props {
 export default function CelebrationModal({ celebration: c, onClose }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 画像は開いたときに描いておく。Web の共有は「押した直後」でないと拒まれるので、押してから描くと間に合わないことがある
+  const [image, setImage] = useState<Blob | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    drawCelebrationImage(c)
+      .then(blob => { if (!cancelled) setImage(blob) })
+      .catch(() => { if (!cancelled) setError('画像を作れませんでした') })
+    return () => { cancelled = true }
+  }, [c])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -22,11 +32,11 @@ export default function CelebrationModal({ celebration: c, onClose }: Props) {
   }, [onClose])
 
   const handleShare = async () => {
+    if (!image) return
     setError(null)
     setBusy(true)
     try {
-      const blob = await drawCelebrationImage(c)
-      await shareImage({ blob, text: celebrationText(c), fileName: 'pomoread-celebration.png' })
+      await shareImage({ blob: image, text: celebrationText(c), fileName: 'pomoread-celebration.png' })
     } catch {
       setError('共有できませんでした。もう一度お試しください')
     } finally {
@@ -51,7 +61,7 @@ export default function CelebrationModal({ celebration: c, onClose }: Props) {
         {error && <p className="share-error" role="alert">{error}</p>}
         <div className="confirm-actions">
           <button className="confirm-cancel-btn" onClick={onClose}>閉じる</button>
-          <button className="btn-primary celebration-share" disabled={busy} onClick={() => { void handleShare() }}>
+          <button className="btn-primary celebration-share" disabled={busy || !image} onClick={() => { void handleShare() }}>
             <IconShare size={16} />共有する
           </button>
         </div>

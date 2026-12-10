@@ -68,7 +68,7 @@ export default function ShareSheet({ sessions, onClose }: Props) {
         </div>
         <div className="share-period" role="group" aria-label="期間">
           {(['today', 'week'] as const).map(p => (
-            <button key={p} className={p === period ? 'active' : ''} aria-pressed={p === period} onClick={() => setPeriod(p)}>
+            <button key={p} className={p === period ? 'active' : ''} aria-pressed={p === period} onClick={() => { setPeriod(p); setError(null) }}>
               {p === 'today' ? '今日' : '一週間'}
             </button>
           ))}
