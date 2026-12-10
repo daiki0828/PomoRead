@@ -3,6 +3,9 @@ import { IconMessageCircle } from '@tabler/icons-react'
 import TabBar, { type Tab } from './components/TabBar'
 import TopTabNav from './components/TopTabNav'
 import { isNativeApp } from './lib/platform'
+import { tabBarKind, tabForRole } from './lib/tabLayout'
+import { useNativeTabBar } from './hooks/useNativeTabBar'
+import { useOverlayHidesNativeBar } from './hooks/useOverlayHidesNativeBar'
 import { SpeedInsights } from '@vercel/speed-insights/react'
 import { supabase } from './lib/supabase'
 import { APP_URL_SCHEME } from './lib/constants'
@@ -28,7 +31,7 @@ export type SyncState = 'idle' | 'syncing' | 'synced' | 'offline'
 
 function AppInner() {
   const { user, role, loading: authLoading, bannedError, clearBannedError, passwordRecoveryMode, startPasswordRecovery } = useAuth()
-  const [tab, setTab] = useState<Tab>('timer')
+  const [selectedTab, setTab] = useState<Tab>('timer')
   const [books, setBooks] = useState<Book[]>([])
   const [sessions, setSessions] = useState<Session[]>([])
   const [theme, setTheme] = useState<Theme>(() =>
@@ -46,7 +49,13 @@ function AppInner() {
   // 管理タブを開くときの最初の画面。通知から開いたときはフィードバックにする（key を変えて開き直す）
   const [adminView, setAdminView] = useState<{ section: AdminSection; key: number }>({ section: 'users', key: 0 })
   const isAdmin = role === 'admin'
+  // 管理を開いたまま管理者でなくなったら（ログアウトなど）、タイマーを出す
+  const tab = authLoading ? selectedTab : tabForRole(selectedTab, isAdmin)
   const { unread: feedbackUnread, alert: feedbackAlert, dismissAlert } = useFeedbackAlerts(isAdmin)
+
+  // iPhone アプリの本物のタブバー（Issue #202）。使えないとき・止めてあるときは active が false で、Web の帯を出す
+  const { active: nativeBarActive } = useNativeTabBar({ tab, timerRunning, isAdmin, feedbackUnread, theme }, setTab)
+  useOverlayHidesNativeBar(nativeBarActive)
 
   const openAdminFeedback = useCallback(() => {
     setAdminView(v => ({ section: 'feedback', key: v.key + 1 }))
@@ -205,6 +214,7 @@ function AppInner() {
 
   // タブの置き場所: iPhone・iPad のアプリでは画面の下、ブラウザでは画面の上（ヘッダーのすぐ下）
   const native = isNativeApp()
+  const barKind = tabBarKind(native, nativeBarActive)
   const tabProps = { tab, onChange: setTab, timerRunning, isAdmin: role === 'admin', feedbackUnread }
 
   return (
@@ -214,7 +224,7 @@ function AppInner() {
         <h1 className="app-title">PomoRead</h1>
         <SyncIndicator state={syncState} isLoggedIn={!!user} onRetry={() => setReloadKey(k => k + 1)} />
       </header>
-      {!native && <TopTabNav {...tabProps} />}
+      {barKind === 'top' && <TopTabNav {...tabProps} />}
       </div>
 
       <main className="app-main">
@@ -247,10 +257,10 @@ function AppInner() {
         {tab === 'admin' && role === 'admin' && <AdminTab key={adminView.key} initialSection={adminView.section} />}
       </main>
 
-      {native && <TabBar {...tabProps} />}
+      {barKind === 'bottom' && <TabBar {...tabProps} />}
 
       {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
-      {showTutorial && <TutorialOverlay onDone={() => setShowTutorial(false)} onTabChange={setTab} />}
+      {showTutorial && <TutorialOverlay nativeTabBar={nativeBarActive} onDone={() => setShowTutorial(false)} onTabChange={setTab} />}
       {feedbackAlert && (
         <div className="feedback-toast" role="status">
           <IconMessageCircle size={18} className="feedback-toast-icon" />
