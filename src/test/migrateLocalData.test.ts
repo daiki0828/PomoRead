@@ -9,7 +9,7 @@ vi.mock('../lib/supabase', () => ({
 
 import { supabase } from '../lib/supabase'
 import { migrateLocalDataToSupabase } from '../lib/db'
-import { getBooks, saveBooks, getSessions, saveSessions } from '../storage'
+import { getBooks, saveBooks, getSessions, saveSessions, getReadingNotes, saveReadingNotes } from '../storage'
 import type { Book, Session } from '../types'
 
 const book = (id: string): Book => ({
@@ -105,5 +105,31 @@ describe('migrateLocalDataToSupabase', () => {
   it('端末に何もなければ送らない', async () => {
     await migrateLocalDataToSupabase('user-1')
     expect(upsert).not.toHaveBeenCalled()
+  })
+})
+
+describe('migrateLocalDataToSupabase（読書メモ）', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+    upsert.mockResolvedValue({ error: null })
+  })
+
+  // 端末に残るメモは、送れなかった新しい書きかえだけなので、同じ id はサーバーの分を上書きする
+  it('端末のメモを送り、送れた分だけ端末から消す（同じ id は端末の新しい分で上書きする）', async () => {
+    saveReadingNotes([{ id: 'n1', bookId: 'b1', body: 'a', createdAt: 'c', updatedAt: 'u' }])
+    await migrateLocalDataToSupabase('u1')
+    expect(supabase.from).toHaveBeenCalledWith('reading_notes')
+    const call = upsert.mock.calls.find(c => Array.isArray(c[0]) && c[0][0]?.body === 'a')
+    expect(call?.[0][0]).toMatchObject({ id: 'n1', user_id: 'u1', book_id: 'b1', session_id: null, body: 'a' })
+    expect(call?.[1]).toEqual({ onConflict: 'id' })
+    expect(getReadingNotes()).toEqual([])
+  })
+
+  it('送れなかったら、端末に残す', async () => {
+    saveReadingNotes([{ id: 'n1', bookId: 'b1', body: 'a', createdAt: 'c', updatedAt: 'u' }])
+    upsert.mockResolvedValue({ error: { message: 'x' } })
+    await migrateLocalDataToSupabase('u1')
+    expect(getReadingNotes()).toHaveLength(1)
   })
 })

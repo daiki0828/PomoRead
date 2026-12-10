@@ -1,5 +1,5 @@
-import type { Book, Session, Profile, UserRole, AdminAction, AdminActionType, SuggestBookDB, SuggestStatus, Feedback, FeedbackStatus } from '../types'
-import { getBooks as lsGetBooks, saveBooks as lsSaveBooks, getSessions as lsGetSessions, saveSessions as lsSaveSessions } from '../storage'
+import type { Book, Session, ReadingNote, Profile, UserRole, AdminAction, AdminActionType, SuggestBookDB, SuggestStatus, Feedback, FeedbackStatus } from '../types'
+import { getBooks as lsGetBooks, saveBooks as lsSaveBooks, getSessions as lsGetSessions, saveSessions as lsSaveSessions, getReadingNotes as lsGetNotes, saveReadingNotes as lsSaveNotes } from '../storage'
 import { supabase } from './supabase'
 import { readingFor } from './japanese'
 
@@ -15,6 +15,12 @@ interface BookRow {
 interface SessionRow {
   id: string; user_id: string; book_id: string; book_title: string
   date: string; duration: number
+  end_page?: number | null; ended_at?: string | null
+}
+
+interface ReadingNoteRow {
+  id: string; book_id: string; session_id: string | null; page: number | null
+  body: string; created_at: string; updated_at: string
 }
 
 interface ProfileRow {
@@ -89,17 +95,47 @@ function sessionToRow(s: Session, userId: string) {
     book_title: s.bookTitle,
     date: s.date,
     duration: s.duration,
+    end_page: s.endPage ?? null,
+    ended_at: s.endedAt ?? null,
   }
 }
 
 function sessionFromRow(row: SessionRow): Session {
-  return {
+  const s: Session = {
     id: row.id,
     bookId: row.book_id,
     bookTitle: row.book_title,
     date: row.date,
     duration: row.duration,
   }
+  if (row.end_page != null) s.endPage = row.end_page
+  if (row.ended_at != null) s.endedAt = row.ended_at
+  return s
+}
+
+function noteToRow(n: ReadingNote, userId: string) {
+  return {
+    id: n.id,
+    user_id: userId,
+    book_id: n.bookId,
+    session_id: n.sessionId ?? null,
+    page: n.page ?? null,
+    body: n.body,
+    created_at: n.createdAt,
+    updated_at: n.updatedAt,
+  }
+}
+
+function noteFromRow(row: ReadingNoteRow): ReadingNote {
+  const n: ReadingNote = { id: row.id, bookId: row.book_id, body: row.body, createdAt: row.created_at, updatedAt: row.updated_at }
+  if (row.session_id != null) n.sessionId = row.session_id
+  if (row.page != null) n.page = row.page
+  return n
+}
+
+/** 同じ id があれば置きかえ、なければ足す（端末の保存用） */
+function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
+  return list.some(x => x.id === item.id) ? list.map(x => (x.id === item.id ? item : x)) : [...list, item]
 }
 
 // ---- books ----
@@ -161,10 +197,15 @@ export async function deleteBook(id: string): Promise<void> {
   if (!user) {
     if (isNetworkAuthError(userError)) fellBack = true
     lsSaveBooks(lsGetBooks().filter(b => b.id !== id))
+    lsSaveNotes(lsGetNotes().filter(n => n.bookId !== id))
     return
   }
   const { error } = await supabase.from('books').delete().eq('id', id).eq('user_id', user.id)
   if (error) throw new Error(error.message)
+  // 本を消したら、その本の読書メモも消す（集中の記録は残す）
+  const { error: noteError } = await supabase.from('reading_notes').delete().eq('book_id', id).eq('user_id', user.id)
+  if (noteError) throw new Error(noteError.message)
+  lsSaveNotes(lsGetNotes().filter(n => n.bookId !== id))
 }
 
 // ---- sessions ----
@@ -192,16 +233,61 @@ export async function saveSession(session: Session): Promise<void> {
   const { data: { user }, error: userError } = await supabase.auth.getUser()
   if (!user) {
     if (isNetworkAuthError(userError)) fellBack = true
-    const sessions = lsGetSessions()
-    lsSaveSessions([...sessions, session])
+    lsSaveSessions(upsertById(lsGetSessions(), session))
     return
   }
   const { error } = await supabase.from('sessions').upsert(sessionToRow(session, user.id))
   if (error) {
     // 送れなかった記録は端末に残し、次の起動・ログインのとき（migrateLocalDataToSupabase）に送り直す
     fellBack = true
-    lsSaveSessions([...lsGetSessions(), session])
+    lsSaveSessions(upsertById(lsGetSessions(), session))
   }
+}
+
+// ---- reading_notes（読書メモ） ----
+
+export async function getReadingNotes(): Promise<ReadingNote[]> {
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  if (!user) {
+    if (isNetworkAuthError(userError)) fellBack = true
+    return lsGetNotes()
+  }
+  const { data, error } = await supabase.from('reading_notes').select('*').eq('user_id', user.id)
+  if (error) { fellBack = true; return lsGetNotes() }
+  const notes = (data ?? []).map(r => noteFromRow(r as unknown as ReadingNoteRow))
+  // 送れずに端末に残っているメモも、送り直すまでの間は出す（端末のほうが新しいので、同じ id は端末の分を使う）
+  const local = lsGetNotes()
+  const localIds = new Set(local.map(n => n.id))
+  return [...notes.filter(n => !localIds.has(n.id)), ...local]
+}
+
+export async function saveReadingNote(note: ReadingNote): Promise<void> {
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  if (!user) {
+    if (isNetworkAuthError(userError)) fellBack = true
+    lsSaveNotes(upsertById(lsGetNotes(), note))
+    return
+  }
+  const { error } = await supabase.from('reading_notes').upsert(noteToRow(note, user.id))
+  if (error) {
+    // 送れなかったメモは端末に残し、次のログインのとき（migrateLocalDataToSupabase）に送り直す
+    fellBack = true
+    lsSaveNotes(upsertById(lsGetNotes(), note))
+    return
+  }
+  // 前に送れずに残っていた同じメモは、送れたので端末から消す
+  if (lsGetNotes().some(n => n.id === note.id)) lsSaveNotes(lsGetNotes().filter(n => n.id !== note.id))
+}
+
+export async function deleteReadingNote(id: string): Promise<void> {
+  lsSaveNotes(lsGetNotes().filter(n => n.id !== id))
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  if (!user) {
+    if (isNetworkAuthError(userError)) fellBack = true
+    return
+  }
+  const { error } = await supabase.from('reading_notes').delete().eq('id', id).eq('user_id', user.id)
+  if (error) throw new Error(error.message)
 }
 
 // ---- user_settings（端末をまたいでそろえる設定） ----
@@ -524,5 +610,16 @@ export async function migrateLocalDataToSupabase(userId: string): Promise<void> 
     if (error) return
     const sent = new Set(sessions.map(s => s.id))
     lsSaveSessions(lsGetSessions().filter(s => !sent.has(s.id)))
+  }
+
+  const notes = lsGetNotes()
+  if (notes.length > 0) {
+    const { error } = await supabase
+      .from('reading_notes')
+      // 端末に残るメモは、送れなかった新しい書きかえだけなので、同じ id はサーバーの分を上書きする
+      .upsert(notes.map(n => noteToRow(n, userId)), { onConflict: 'id' })
+    if (error) return
+    const sent = new Set(notes.map(n => n.id))
+    lsSaveNotes(lsGetNotes().filter(n => !sent.has(n.id)))
   }
 }
