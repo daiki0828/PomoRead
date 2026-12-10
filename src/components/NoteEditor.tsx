@@ -1,0 +1,108 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { IconBold, IconHeading, IconList, IconListCheck, IconHighlight, IconQuote, IconDots } from '@tabler/icons-react'
+import { applyFormat, type Format, type MarkColor } from '../lib/noteMarkdown'
+
+// 読書メモの入力欄と、書式の記号を入れるボタン（Issue #223）。
+// 書式は記号（Markdown）で入れ、表示のときに NoteView が整える
+
+const MARKS: { color: MarkColor; label: string }[] = [
+  { color: 'yellow', label: '黄' },
+  { color: 'red', label: '赤' },
+  { color: 'blue', label: '青' },
+  { color: 'green', label: '緑' },
+]
+
+function ToolButton({ name, expanded, onClick, children }: { name: string; expanded?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      className="note-tool"
+      aria-label={name}
+      title={name}
+      aria-expanded={expanded}
+      // 押しても入力欄の選択を外さない
+      onMouseDown={e => e.preventDefault()}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  )
+}
+
+interface Props {
+  value: string
+  onChange: (v: string) => void
+  placeholder?: string
+  autoFocus?: boolean
+  /** 読み上げ用の名前 */
+  label?: string
+}
+
+export default function NoteEditor({ value, onChange, placeholder, autoFocus, label = 'メモ' }: Props) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+  const [menu, setMenu] = useState<'none' | 'mark' | 'more'>('none')
+  const pendingSel = useRef<{ start: number; end: number } | null>(null)
+
+  // 書いた分だけ高くする（はじめは 3 行）
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+    if (pendingSel.current) {
+      el.setSelectionRange(pendingSel.current.start, pendingSel.current.end)
+      pendingSel.current = null
+    }
+  }, [value])
+
+  const apply = (fmt: Format) => {
+    const el = ref.current
+    const sel = el ? { start: el.selectionStart, end: el.selectionEnd } : { start: value.length, end: value.length }
+    const next = applyFormat(value, sel, fmt)
+    pendingSel.current = next.sel
+    // 入力欄の値はすぐに変え、親にも伝える（テストや、書式を続けて押したときに、選択がずれないように）
+    if (el) el.value = next.body
+    onChange(next.body)
+    setMenu('none')
+    el?.focus()
+  }
+
+  return (
+    <div className="note-editor">
+      <div className="note-toolbar" role="toolbar" aria-label="書式">
+        <ToolButton name="太字" onClick={() => apply('bold')}><IconBold size={18} /></ToolButton>
+        <ToolButton name="見出し" onClick={() => apply('heading')}><IconHeading size={18} /></ToolButton>
+        <ToolButton name="箇条書き" onClick={() => apply('bullet')}><IconList size={18} /></ToolButton>
+        <ToolButton name="チェックリスト" onClick={() => apply('check')}><IconListCheck size={18} /></ToolButton>
+        <ToolButton name="マーカー" expanded={menu === 'mark'} onClick={() => setMenu(m => (m === 'mark' ? 'none' : 'mark'))}><IconHighlight size={18} /></ToolButton>
+        <ToolButton name="引用" onClick={() => apply('quote')}><IconQuote size={18} /></ToolButton>
+        <ToolButton name="その他の書式" expanded={menu === 'more'} onClick={() => setMenu(m => (m === 'more' ? 'none' : 'more'))}><IconDots size={18} /></ToolButton>
+      </div>
+      {menu === 'mark' && (
+        <div className="note-menu">
+          {MARKS.map(m => (
+            <button key={m.color} type="button" className={`note-color mark-${m.color}`} onMouseDown={e => e.preventDefault()} onClick={() => apply({ mark: m.color })}>
+              {m.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {menu === 'more' && (
+        <div className="note-menu">
+          <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => apply('ordered')}>番号つきの箇条書き</button>
+          <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => apply('rule')}>区切り線</button>
+        </div>
+      )}
+      <textarea
+        ref={ref}
+        className="note-input"
+        aria-label={label}
+        value={value}
+        rows={3}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
+        onChange={e => onChange(e.target.value)}
+      />
+    </div>
+  )
+}

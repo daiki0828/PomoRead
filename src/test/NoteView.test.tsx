@@ -1,0 +1,118 @@
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
+import NoteView from '../components/NoteView'
+import NoteEditor from '../components/NoteEditor'
+import { pickNotePrompt, NOTE_PROMPTS } from '../lib/notePrompts'
+import { useState } from 'react'
+
+describe('NoteView: メモを整えて出す', () => {
+  it('見出しはページの見出しとぶつからない h3〜h5 で出す', () => {
+    render(<NoteView body={'# 大\n## 中\n### 小'} />)
+    expect(screen.getByRole('heading', { level: 3, name: '大' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 4, name: '中' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 5, name: '小' })).toBeInTheDocument()
+  })
+
+  it('太字は strong、マーカーは色の分かる mark で出す', () => {
+    const { container } = render(<NoteView body={'**大事** と =={"red"}疑問== と ==黄=='} />)
+    expect(container.querySelector('strong')?.textContent).toBe('大事')
+    const marks = container.querySelectorAll('mark')
+    expect(marks[0].textContent).toBe('疑問')
+    expect(marks[0].className).toContain('mark-red')
+    expect(marks[1].className).toContain('mark-yellow')
+  })
+
+  it('箇条書き・番号つき・引用・区切り線', () => {
+    const { container } = render(<NoteView body={'- a\n\n1. b\n\n> c\n\n---'} />)
+    expect(container.querySelector('ul li')?.textContent).toBe('a')
+    expect(container.querySelector('ol li')?.textContent).toBe('b')
+    expect(container.querySelector('blockquote')?.textContent).toBe('c')
+    expect(container.querySelector('hr')).not.toBeNull()
+  })
+
+  it('HTML のタグは文字のまま出して、部品にはしない', () => {
+    const { container } = render(<NoteView body={'<script>alert(1)</script><img src=x>'} />)
+    expect(container.querySelector('script')).toBeNull()
+    expect(container.querySelector('img')).toBeNull()
+    expect(screen.getByText('<script>alert(1)</script><img src=x>')).toBeInTheDocument()
+  })
+
+  it('段落の中の改行は改行として出す', () => {
+    const { container } = render(<NoteView body={'一\n二'} />)
+    expect(container.querySelector('br')).not.toBeNull()
+  })
+
+  it('チェックを押すと、印を入れかえた文章を渡す', () => {
+    const onToggle = vi.fn()
+    render(<NoteView body={'- [ ] 調べる\n- [x] 読んだ'} onToggleCheck={onToggle} />)
+    const boxes = screen.getAllByRole('checkbox')
+    expect(boxes[0]).not.toBeChecked()
+    expect(boxes[1]).toBeChecked()
+    fireEvent.click(boxes[0])
+    expect(onToggle).toHaveBeenCalledWith('- [x] 調べる\n- [x] 読んだ')
+  })
+
+  it('onToggleCheck がないときは、チェックを押せない', () => {
+    render(<NoteView body={'- [ ] a'} />)
+    expect(screen.getByRole('checkbox')).toBeDisabled()
+  })
+})
+
+function Editor({ initial = '' }: { initial?: string }) {
+  const [v, setV] = useState(initial)
+  return <NoteEditor value={v} onChange={setV} placeholder="問いかけ" />
+}
+
+describe('NoteEditor: 書式のボタン', () => {
+  it('6 つのボタンと「その他の書式」がある', () => {
+    render(<Editor />)
+    for (const name of ['太字', '見出し', '箇条書き', 'チェックリスト', 'マーカー', '引用', 'その他の書式']) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    }
+  })
+
+  it('「太字」で選んだ文字を ** で囲む', () => {
+    render(<Editor initial="ここが大事" />)
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    box.setSelectionRange(2, 4)
+    fireEvent.click(screen.getByRole('button', { name: '太字' }))
+    expect(box.value).toBe('ここ**が大**事')
+  })
+
+  it('「マーカー」で 4 色が出て、「赤」で =={"red"}…== が入る', () => {
+    render(<Editor initial="疑問" />)
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    box.setSelectionRange(0, 2)
+    fireEvent.click(screen.getByRole('button', { name: 'マーカー' }))
+    for (const name of ['黄', '赤', '青', '緑']) expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '赤' }))
+    expect(box.value).toBe('=={"red"}疑問==')
+    expect(screen.queryByRole('button', { name: '赤' })).toBeNull()
+  })
+
+  it('「その他の書式」に、番号つきの箇条書きと区切り線がある', () => {
+    render(<Editor initial="a" />)
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    box.setSelectionRange(0, 0)
+    fireEvent.click(screen.getByRole('button', { name: 'その他の書式' }))
+    fireEvent.click(screen.getByRole('button', { name: '番号つきの箇条書き' }))
+    expect(box.value).toBe('1. a')
+    fireEvent.click(screen.getByRole('button', { name: 'その他の書式' }))
+    expect(screen.getByRole('button', { name: '区切り線' })).toBeInTheDocument()
+  })
+
+  it('空のときは、問いかけがうすく出る', () => {
+    render(<Editor />)
+    expect(screen.getByRole('textbox')).toHaveAttribute('placeholder', '問いかけ')
+  })
+})
+
+describe('きっかけの問いかけ', () => {
+  it('5 つあり、数によって順に変わる', () => {
+    expect(NOTE_PROMPTS).toHaveLength(5)
+    expect(pickNotePrompt(0)).toBe('いちばん印象に残った一文は？')
+    expect(pickNotePrompt(1)).toBe(NOTE_PROMPTS[1])
+    expect(pickNotePrompt(5)).toBe(NOTE_PROMPTS[0])
+    expect(pickNotePrompt(-1)).toBe(NOTE_PROMPTS[4])
+  })
+})
