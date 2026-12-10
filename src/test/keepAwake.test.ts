@@ -52,6 +52,36 @@ describe('Web で画面を消さない（Wake Lock）', () => {
     expect(request).toHaveBeenCalledTimes(1)
   })
 
+  // 取っている途中に、オン→オフ→オン（React の StrictMode や、設定のすばやい切り替え）が重なると、
+  // ロックが 2 つ取れて、1 つが外れないまま残っていた（レビューの指摘）
+  it('取っている途中にオン・オフ・オンが重なっても、ロックを残さない', async () => {
+    const pending: Array<(l: { release: () => Promise<void> }) => void> = []
+    const releases = [vi.fn(() => Promise.resolve()), vi.fn(() => Promise.resolve())]
+    request.mockImplementation(() => new Promise(r => pending.push(r)))
+    const a = setKeepAwake(true)
+    const b = setKeepAwake(false)
+    const c = setKeepAwake(true)
+    pending.forEach((r, i) => r({ release: releases[i] ?? releases[1] }))
+    await Promise.all([a, b, c])
+    await setKeepAwake(false)
+    // 取れたロックは、最後にすべて外れている
+    const taken = pending.length
+    const released = releases.slice(0, taken).filter(f => f.mock.calls.length > 0).length
+    expect(released).toBe(taken)
+  })
+
+  it('ブラウザがロックを外したあとは、次のオンで取り直す', async () => {
+    let onRelease: (() => void) | undefined
+    request.mockImplementation(() => Promise.resolve({
+      release,
+      addEventListener: (_t: string, cb: () => void) => { onRelease = cb },
+    }))
+    await setKeepAwake(true)
+    onRelease?.()
+    await setKeepAwake(true)
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
   it('Wake Lock のないブラウザでも止まらない', async () => {
     Object.defineProperty(navigator, 'wakeLock', { value: undefined, configurable: true })
     await expect(setKeepAwake(true)).resolves.toBeUndefined()

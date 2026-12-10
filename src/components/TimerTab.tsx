@@ -326,8 +326,10 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   }), [])
 
   const openSettings = () => {
-    setInputFocusMin(focusMin)
-    setInputBreakMin(breakMin)
+    // ほかの端末から届いて、停止を待っている長さがあれば、そちらを入力に出す
+    const next = pendingDurationsRef.current ?? { focusMin, breakMin }
+    setInputFocusMin(next.focusMin)
+    setInputBreakMin(next.breakMin)
     setShowSettings(true)
   }
 

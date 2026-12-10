@@ -4,7 +4,10 @@
 --
 -- 元に戻す手順:
 --   ALTER TABLE public.user_settings DROP COLUMN IF EXISTS focus_min, DROP COLUMN IF EXISTS break_min;
---   （アプリは読めなかった列を端末の値のまま使うので、列を消しても止まらない）
+--   アプリは止まらないが、この列を読み書きする版のアプリでは、お祝いのオン・オフも含めて
+--   サーバーとのそろえが失敗するようになる。列を消すときは、アプリも前の版に戻す。
+--   あとで同じマイグレーションを入れ直すときは、先に
+--   `supabase migration repair --status reverted 20261212000000` で記録を戻す。
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS focus_min SMALLINT;
 ALTER TABLE public.user_settings ADD COLUMN IF NOT EXISTS break_min SMALLINT;
 

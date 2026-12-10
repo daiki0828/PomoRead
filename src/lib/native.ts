@@ -92,17 +92,27 @@ interface KeepAwakePlugin { set(o: { on: boolean }): Promise<void> }
 const KeepAwake = registerPlugin<KeepAwakePlugin>('KeepAwake')
 
 let wantAwake = false
-let wakeLock: { release(): Promise<void> } | null = null
+type WakeLockHandle = { release(): Promise<void>; addEventListener?(type: 'release', cb: () => void): void }
+let wakeLock: WakeLockHandle | null = null
+// 取っている途中のロック。重ねて頼まないよう、1 つだけにする
+let pendingLock: Promise<void> | null = null
 
-async function requestWakeLock(): Promise<void> {
-  const wl = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock
-  if (!wl || wakeLock) return
-  try {
-    const lock = await wl.request('screen')
-    // 取っている間にオフにされていたら、すぐ外す
-    if (wantAwake) wakeLock = lock
-    else await lock.release().catch(() => {})
-  } catch { /* 取れなくても、画面が消えるだけ */ }
+function requestWakeLock(): Promise<void> {
+  const wl = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<WakeLockHandle> } }).wakeLock
+  if (!wl || wakeLock) return Promise.resolve()
+  pendingLock ??= (async () => {
+    try {
+      const lock = await wl.request('screen')
+      // 取っている間にオフにされていたら、すぐ外す
+      if (!wantAwake) { await lock.release().catch(() => {}); return }
+      wakeLock = lock
+      // 電池が少ないときなど、ブラウザが自分で外したときは、次のオンで取り直せるようにする
+      lock.addEventListener?.('release', () => { if (wakeLock === lock) wakeLock = null })
+    } catch { /* 取れなくても、画面が消えるだけ */ }
+    finally { pendingLock = null }
+  })()
+  // 途中でオフ→オンされても、取り終わったときの wantAwake で、残すか外すかを決める
+  return pendingLock
 }
 
 // タブが裏に回るとブラウザが自動で外すので、戻ったときにオンのままなら取り直す

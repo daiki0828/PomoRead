@@ -311,6 +311,17 @@ describe('覚えた長さを使う', () => {
     fireEvent.click(screen.getByRole('button', { name: '停止' }))
     expect(screen.getByText('50:00')).toBeInTheDocument()
   })
+
+  // ほかの端末で選んだ長さを、古い入力のまま「適用」で上書きしないため（レビューの指摘）
+  it('一時停止中に届いた長さは、時間の設定を開いたときの入力にも出す', () => {
+    startWithBook()
+    fireEvent.click(screen.getByRole('button', { name: /一時停止/ }))
+    act(() => { setTimerDurations({ focusMin: 50, breakMin: 10 }) })
+    fireEvent.click(screen.getByRole('button', { name: '時間の設定' }))
+    const [focus, brk] = screen.getAllByRole('spinbutton') as HTMLInputElement[]
+    expect(focus.value).toBe('50')
+    expect(brk.value).toBe('10')
+  })
 })
 
 describe('タイマーが動いている間は画面を消さない', () => {
