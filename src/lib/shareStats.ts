@@ -73,24 +73,34 @@ export function summarize(sessions: Session[], period: SharePeriod, now: Date, b
   const to = toLocalDate(end)
   const inRange = sessions.filter(s => s.date >= from && s.date <= to)
 
-  const perBook = new Map<string, { title: string; min: number }>()
-  for (const s of inRange) {
-    const cur = perBook.get(s.bookId) ?? { title: s.bookTitle, min: 0 }
-    cur.min += s.duration
-    perBook.set(s.bookId, cur)
-  }
-  const ranked = [...perBook.values()].sort((a, b) => b.min - a.min)
-
-  // 読み終えた日は記録していないので、読了の本の「最後の記録の日」で数える
+  // 読み終えた日は記録していないので、読了の本の「最後の記録の日」を読み終えた日とみなす
   const lastDate = new Map<string, string>()
   for (const s of sessions) {
     const cur = lastDate.get(s.bookId)
     if (!cur || s.date > cur) lastDate.set(s.bookId, s.date)
   }
-  const finishedBooks = books.filter(b => {
+  const finishedIn = new Map<string, string>()
+  for (const b of books) {
     const last = lastDate.get(b.id)
-    return b.status === 'done' && last !== undefined && last >= from && last <= to
-  }).length
+    if (b.status === 'done' && last !== undefined && last >= from && last <= to) finishedIn.set(b.id, last)
+  }
+  const finishedBooks = finishedIn.size
+
+  const perBook = new Map<string, { id: string; title: string; min: number }>()
+  for (const s of inRange) {
+    const cur = perBook.get(s.bookId) ?? { id: s.bookId, title: s.bookTitle, min: 0 }
+    cur.min += s.duration
+    perBook.set(s.bookId, cur)
+  }
+  // 期間内に読み終えた本を、最近読み終えた順に先に出す。残りは集中した時間の多い順
+  const ranked = [...perBook.values()].sort((a, b) => {
+    const fa = finishedIn.get(a.id)
+    const fb = finishedIn.get(b.id)
+    if (fa && fb) return fa === fb ? b.min - a.min : fb.localeCompare(fa)
+    if (fa) return -1
+    if (fb) return 1
+    return b.min - a.min
+  })
 
   return {
     period,

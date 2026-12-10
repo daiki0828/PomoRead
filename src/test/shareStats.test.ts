@@ -88,6 +88,21 @@ describe('summarize', () => {
     expect(summarize(list, 'year', NOW).finishedBooks).toBe(0)
   })
 
+  it('books は、期間内に読み終えた本を最近読み終えた順に先に出し、残りを時間の多い順に続ける', () => {
+    const list = [
+      s('2026-12-03', 10, 'a', 'A'),
+      s('2026-12-04', 90, 'b', 'B'),
+      s('2026-12-05', 10, 'c', 'C'),
+      s('2026-12-06', 40, 'd', 'D'),
+      s('2026-12-07', 60, 'e', 'E'),
+    ]
+    const books = [book('a', 'done'), book('b', 'reading'), book('c', 'done'), book('d', 'reading'), book('e', 'want')]
+    const r = summarize(list, 'week', NOW, books)
+    expect(r.books).toEqual(['C', 'A', 'B'])
+    expect(r.moreBooks).toBe(2)
+    expect(shareText(r)).toMatch(/^一週間で 3時間30分 読書しました。『C』ほか4冊 /)
+  })
+
   it('streak は calcStreak と同じ値', () => {
     const list = [s('2026-12-07'), s('2026-12-08'), s('2026-12-09')]
     expect(summarize(list, 'week', NOW).streak).toBe(calcStreak(list, NOW).current)
