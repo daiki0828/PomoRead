@@ -3,6 +3,7 @@ import { renderHook, act } from '@testing-library/react'
 import React from 'react'
 import { AuthProvider, useAuth } from '../auth/AuthContext'
 import { getMyProfile } from '../lib/db'
+import { syncCelebrateOnLogin } from '../lib/celebrateSync'
 
 const mocks = vi.hoisted(() => ({
   isNativePlatform: vi.fn(() => false),
@@ -37,6 +38,8 @@ vi.mock('@capgo/capacitor-social-login', () => ({
     login: mocks.socialLoginLogin,
   },
 }))
+
+vi.mock('../lib/celebrateSync', () => ({ syncCelebrateOnLogin: vi.fn().mockResolvedValue(undefined) }))
 
 vi.mock('../lib/db', () => ({
   migrateLocalDataToSupabase: vi.fn().mockResolvedValue(undefined),
@@ -618,5 +621,49 @@ describe('signInWithGoogle (Android)', () => {
 
     expect(mocks.socialLoginLogin).not.toHaveBeenCalled()
     expect(error).toBe('Google ログインが設定されていません')
+  })
+})
+
+describe('ログインしたとき、お祝いのオン・オフをそろえる', () => {
+  let fireAuthState: ((event: string, session: unknown) => Promise<void>) | null = null
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.isNativePlatform.mockReturnValue(false)
+    mocks.socialLoginInitialize.mockResolvedValue(undefined)
+    mocks.onAuthStateChange.mockImplementation((...args: unknown[]) => {
+      fireAuthState = args[0] as (event: string, session: unknown) => Promise<void>
+      return { data: { subscription: { unsubscribe: vi.fn() } } }
+    })
+    vi.mocked(getMyProfile).mockResolvedValue(null)
+  })
+
+  it('起動したときにログインしていれば、そろえる', async () => {
+    renderHook(() => useAuth(), { wrapper })
+    await act(async () => {
+      await fireAuthState?.('INITIAL_SESSION', { user: { id: 'u1' } })
+      await flushAuthEvents()
+    })
+    expect(syncCelebrateOnLogin).toHaveBeenCalledWith('u1')
+  })
+
+  it('あとからログインしたときも、そろえる', async () => {
+    renderHook(() => useAuth(), { wrapper })
+    await act(async () => {
+      await fireAuthState?.('INITIAL_SESSION', null)
+      await fireAuthState?.('SIGNED_IN', { user: { id: 'u2' } })
+      await flushAuthEvents()
+    })
+    expect(syncCelebrateOnLogin).toHaveBeenCalledWith('u2')
+  })
+
+  it('利用が止められたアカウントでは、そろえない', async () => {
+    vi.mocked(getMyProfile).mockResolvedValue({ id: 'u3', email: '', role: 'user', banned: true, createdAt: '' })
+    renderHook(() => useAuth(), { wrapper })
+    await act(async () => {
+      await fireAuthState?.('INITIAL_SESSION', { user: { id: 'u3' } })
+      await flushAuthEvents()
+    })
+    expect(syncCelebrateOnLogin).not.toHaveBeenCalled()
   })
 })
