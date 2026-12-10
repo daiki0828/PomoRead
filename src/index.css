@@ -193,19 +193,18 @@ body {
     scale 0.3s ease,
     background 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, opacity 0.2s;
 }
-/* 動いている間は、透明なガラスのように透けて、ふちに虹色の光が出る。
+/* 動いている間は、アプリの色（紫）のまま少し透けて、ふちに虹色の光が出る。
+   白いガラスにすると、ダークでは灰色に見えて、下の文字も白っぽく隠れるため、紫を保つ。
    帯からはみ出さないよう、縦にはふくらませず、横に少しだけ広げる（帯の内側の余白は 6px） */
 .tab-indicator.moving {
   scale: 1.06 1;
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.75);
-  -webkit-backdrop-filter: blur(1.5px) saturate(1.9) brightness(1.06);
-  backdrop-filter: blur(1.5px) saturate(1.9) brightness(1.06);
+  background: color-mix(in srgb, var(--accent-dim) 70%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  -webkit-backdrop-filter: blur(1.5px) saturate(1.6);
+  backdrop-filter: blur(1.5px) saturate(1.6);
   box-shadow:
-    inset 3px 0 6px rgba(255, 120, 200, 0.35),
-    inset -3px 0 6px rgba(90, 200, 255, 0.35),
-    inset 0 2px 3px rgba(255, 255, 255, 0.9),
-    inset 0 -3px 6px rgba(20, 18, 60, 0.12);
+    inset 3px 0 6px rgba(255, 120, 200, 0.28),
+    inset -3px 0 6px rgba(90, 200, 255, 0.28);
 }
 @media (prefers-reduced-motion: reduce) {
   .tab-indicator { transition: none; }

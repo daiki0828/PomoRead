@@ -66,3 +66,16 @@ describe('画面の下のタブの帯', () => {
     }
   })
 })
+
+// 動いている間も、丸はアプリの色（紫）のまま。白いガラスにすると、ダークでは灰色に見えて、下の文字も白っぽく隠れる
+describe('動いている間の丸の色', () => {
+  it('背景とふちに、アプリの色（--accent）を使う', () => {
+    const moving = rule('.tab-indicator.moving')
+    expect(moving).toMatch(/background:[^;]*var\(--accent/)
+    expect(moving).toMatch(/border-color:[^;]*var\(--accent/)
+  })
+  it('白い背景・白いふち・白い光を使わない', () => {
+    const moving = rule('.tab-indicator.moving')
+    expect(moving).not.toMatch(/rgba\(255,\s*255,\s*255/)
+  })
+})
