@@ -189,6 +189,8 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
   - iPhone 側の動き（振動・確認画面・共有の画面・ステータスバーの色）は、テストでも PR のプレビューでも確かめられない。承認後の TestFlight で確かめる
   - `npx cap sync ios` は Node 24 以上が要る。手元の Node が古いときは `npx -y -p node@24 node node_modules/@capacitor/cli/bin/capacitor sync ios` で動かす
 - **お祝いの画面**（読了と、連続日数が 7・30・100・365 日になったとき）は、出したことを端末の `localStorage` の `pr_celebrated` に覚える。オン・オフは `pr_celebrate`（設定の画面の「お祝い」）。端末ごとなので、アプリを入れ直すと記録は消えるが、もう一度読了にするか、節目の日に最初の集中をしない限りは出ない
+- **タイマーの長さ**（集中・休憩）は、端末の `localStorage` の `pr_timer_durations` と、表 `user_settings` の `focus_min`・`break_min` に覚える。サーバーとのそろえ方は `src/lib/settingsSync.ts`（お祝いのオン・オフと一緒に、3 つまとめて送る）。列が空（null）なら、端末の値を送る
+- **タイマーが動いている間は画面を消さない**。オン・オフは `pr_keep_awake`（端末ごと、はじめはオン）。iPhone アプリは自前の部品 `ios/App/App/KeepAwakePlugin.swift`、Web は Screen Wake Lock（呼び出しは `src/lib/native.ts` の `setKeepAwake`）
 - 手元で `npm run build` した画面を開くと、Supabase の接続先（環境変数）がないので起動エラーになる。確かめるときは、公開用の URL とキーを環境変数で渡してビルドする
 
 ## 期限のあるもの
