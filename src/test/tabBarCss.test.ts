@@ -66,3 +66,13 @@ describe('画面の下のタブの帯', () => {
     }
   })
 })
+
+// Issue #202: iPhone アプリの本物のタブバーは Web の画面の上に重なるので、その高さぶんの余白を取る
+describe('本物のタブバーの余白', () => {
+  it('アプリの枠の下の余白に --native-tab-bar-height を使う', () => {
+    expect(rule('.app-native')).toMatch(/padding-bottom:\s*var\(--native-tab-bar-height,\s*0px\)/)
+  })
+  it('画面の下に出るお知らせ（.banned-toast）を、タブバーの高さぶん上にずらす', () => {
+    expect(rule('.banned-toast')).toMatch(/bottom:\s*calc\([^;]*var\(--native-tab-bar-height,\s*0px\)/)
+  })
+})

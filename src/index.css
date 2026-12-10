@@ -97,6 +97,8 @@ body {
 .app-web .app-header { border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; }
 /* ブラウザでは下のタブの帯がないので、iPhone の下のバーの分の余白をここで空ける */
 .app-web { padding-bottom: env(safe-area-inset-bottom); }
+/* iPhone アプリの本物のタブバー（Issue #202）は Web の画面の上に重なるので、その高さぶん下を空ける。使わないときは 0 */
+.app-native { padding-bottom: var(--native-tab-bar-height, 0px); }
 .top-nav {
   display: flex;
   background: var(--color-surface);
@@ -1675,7 +1677,7 @@ a.help-btn { text-decoration: none; }
 
 /* BAN toast */
 .banned-toast {
-  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  position: fixed; bottom: calc(24px + var(--native-tab-bar-height, 0px)); left: 50%; transform: translateX(-50%);
   background: #EF4444; color: #fff;
   padding: 12px 20px; border-radius: var(--radius);
   display: flex; align-items: center; gap: 12px;
