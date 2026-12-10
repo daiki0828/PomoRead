@@ -2171,3 +2171,19 @@ a.help-btn { text-decoration: none; }
   .tutorial-spotlight, .tutorial-tooltip { transition: none !important; }
   .spinner { border-right-color: currentColor; opacity: 0.5; }
 }
+
+/* 管理画面: iOS の確認画面のあとの失敗を、画面の上に重ねて出す */
+.admin-toast {
+  position: fixed; z-index: 1100;
+  top: calc(env(safe-area-inset-top) + 12px); left: 16px; right: 16px;
+  max-width: 520px; margin: 0 auto;
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 12px 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 6px 24px rgba(0,0,0,0.18);
+  animation: fadeIn 0.15s ease;
+}
+.admin-toast .admin-action-error { flex: 1; margin: 0; }
+.admin-toast-close { background: none; border: none; color: var(--color-text-muted); padding: 2px; display: inline-flex; }

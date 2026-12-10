@@ -808,8 +808,14 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
         </div>
       )}
 
-      {/* iOS の確認画面で「はい」を押したあとの失敗（Web の確認画面なら、確認画面の中に出る） */}
-      {action.errorFor('native-confirm') && <p className="admin-action-error error-shake" role="alert">{action.errorFor('native-confirm')}</p>}
+      {/* iOS の確認画面で「はい」を押したあとの失敗（Web の確認画面なら、確認画面の中に出る）。
+          長い一覧の下では見えないので、画面の上に重ねて出す */}
+      {action.errorFor('native-confirm') && (
+        <div className="admin-toast">
+          <p className="admin-action-error" role="alert">{action.errorFor('native-confirm')}</p>
+          <button className="admin-toast-close" onClick={action.clearError} aria-label="閉じる"><IconX size={16} /></button>
+        </div>
+      )}
       {pending && (
         <ConfirmDialog
           message={pending.message}

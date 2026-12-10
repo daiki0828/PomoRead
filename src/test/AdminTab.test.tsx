@@ -21,6 +21,9 @@ const db = vi.hoisted(() => ({
   updateFeedbackStatus: vi.fn(),
 }))
 vi.mock('../lib/db', () => db)
+// iOS の確認画面。null は Web（いままでどおりアプリの確認画面）
+const nativeConfirm = vi.hoisted(() => vi.fn(async (): Promise<boolean | null> => null))
+vi.mock('../lib/native', () => ({ nativeConfirm: () => nativeConfirm() }))
 
 import AdminTab from '../components/AdminTab'
 
@@ -123,3 +126,18 @@ describe('読み込みの失敗', () => {
   })
 })
 
+
+describe('iOS の確認画面で「はい」のあとに失敗したとき', () => {
+  it('画面の上に重ねてエラーを出し、「閉じる」で消せる', async () => {
+    nativeConfirm.mockResolvedValue(true)
+    db.getSuggestBooks.mockResolvedValue([{ id: 'sg1', title: 'テスト本', author: '', status: 'approved', createdAt: '2026-12-01T00:00:00Z' }])
+    db.deleteSuggestBook.mockRejectedValue(new Error('network down'))
+    render(<AdminTab />)
+    fireEvent.click(await screen.findByRole('button', { name: /サジェスト/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /削除/ }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.closest('.admin-toast')).not.toBeNull()
+    fireEvent.click(within(alert.closest('.admin-toast') as HTMLElement).getByRole('button', { name: '閉じる' }))
+    expect(document.querySelector('.admin-toast')).toBeNull()
+  })
+})
