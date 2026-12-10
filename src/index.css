@@ -2336,3 +2336,39 @@ a.help-btn { text-decoration: none; }
 .after-focus-page input { width: 90px; }
 .after-focus-total { color: var(--color-text-muted); }
 .after-focus-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* 本棚のカードの押せる部分（Issue #223）。押すと本の詳しい画面を開く */
+.book-card-open {
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
+  width: 100%; padding: 0; margin: 0;
+  background: none; border: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.book-card-open .book-card-top { width: 100%; }
+.book-card-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
+.book-card-title { font-size: 1rem; font-weight: 600; }
+
+/* 本の詳しい画面と読書ノート（Issue #223） */
+.book-detail { display: flex; flex-direction: column; gap: 14px; }
+.book-detail-back {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 2px;
+  background: none; border: none; padding: 4px 0; color: var(--accent); font: inherit; cursor: pointer;
+}
+.book-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.book-detail-info { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.book-detail-info h2 { font-size: 1.2rem; font-weight: 700; margin: 0; }
+.book-detail-progress { display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; color: var(--color-text-muted); }
+.book-detail-label { font-weight: 600; font-size: 0.9rem; }
+.notebook-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; }
+.notebook-head h3 { margin: 0; font-size: 1rem; }
+.notebook-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--color-text-muted); }
+.notebook-list { display: flex; flex-direction: column; gap: 10px; }
+.notebook-entry {
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+}
+.notebook-entry-head { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.85rem; color: var(--color-text-muted); }
+.book-note { display: flex; flex-direction: column; gap: 6px; }
+.book-note-actions, .book-note-editor-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.book-note-editor { display: flex; flex-direction: column; gap: 8px; }
+.notebook-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
+.notebook-add-free { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }

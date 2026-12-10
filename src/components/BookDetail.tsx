@@ -1,0 +1,203 @@
+import { useState, type ReactNode } from 'react'
+import { IconChevronLeft, IconPencil, IconTrash, IconPlus } from '@tabler/icons-react'
+import type { Book, ReadingNote, Session } from '../types'
+import { buildNotebook, type NotebookEntry } from '../lib/readingNotebook'
+import { pickNotePrompt } from '../lib/notePrompts'
+import { formatAuthor } from '../lib/format'
+import NoteView from './NoteView'
+import NoteEditor from './NoteEditor'
+import StatusPicker from './StatusPicker'
+import ConfirmDialog from './ConfirmDialog'
+
+interface Props {
+  book: Book
+  sessions: Session[]
+  notes: ReadingNote[]
+  onBack: () => void
+  onUpdate: (book: Book) => void
+  /** 「削除」を押したとき。確認は親が出す */
+  onDelete: () => void
+  /** 「編集」を押したとき */
+  onEdit: () => void
+  /** 編集中は、本の情報の代わりにこれを出す（入力欄は本棚が持つ） */
+  editSlot?: ReactNode
+  onSaveNote: (note: ReadingNote) => void
+  onDeleteNote: (id: string) => void
+}
+
+// 書いている途中のメモ。noteId があれば書きかえ、なければ新しく作る
+interface Editing {
+  key: string
+  noteId?: string
+  sessionId?: string
+  page?: number
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+function monthDay(d: Date): string {
+  return `${d.getMonth() + 1}/${d.getDate()}`
+}
+function dateTime(iso: string): string {
+  const d = new Date(iso)
+  return `${monthDay(d)} ${d.getHours()}:${pad(d.getMinutes())}`
+}
+function sessionHeading(s: Session): string {
+  if (s.endedAt && !Number.isNaN(Date.parse(s.endedAt))) return dateTime(s.endedAt)
+  const [, m, d] = s.date.split('-').map(Number)
+  return `${m}/${d}`
+}
+function pagesText(e: Extract<NotebookEntry, { kind: 'session' }>): string | null {
+  const end = e.session.endPage
+  if (end === undefined || end === null) return null
+  if (e.fromPage !== undefined && e.pagesRead !== undefined) return `p.${e.fromPage} → ${end}（${e.pagesRead}ページ）`
+  return `p.${end}`
+}
+
+// 本の詳しい画面（Issue #223）。本の情報・進み具合・本のメモ・読書ノート
+export default function BookDetail({ book, sessions, notes, onBack, onUpdate, onDelete, onEdit, editSlot, onSaveNote, onDeleteNote }: Props) {
+  const [memo, setMemo] = useState(book.memo ?? '')
+  const [onlyWithNotes, setOnlyWithNotes] = useState(false)
+  const [editing, setEditing] = useState<Editing | null>(null)
+  const [editBody, setEditBody] = useState('')
+  const [deletingNote, setDeletingNote] = useState<ReadingNote | null>(null)
+  const [prompt] = useState(() => pickNotePrompt(Date.now()))
+
+  const entries = buildNotebook(book.id, sessions, notes, onlyWithNotes)
+  const progress = book.totalPages > 0 ? Math.min(100, (book.currentPage / book.totalPages) * 100) : 0
+
+  const startEdit = (e: Editing, body: string) => {
+    setEditing(e)
+    setEditBody(body)
+  }
+
+  const saveEdit = () => {
+    if (!editing || !editBody.trim()) return
+    const now = new Date().toISOString()
+    const before = editing.noteId ? notes.find(n => n.id === editing.noteId) : undefined
+    const note: ReadingNote = before
+      ? { ...before, body: editBody, updatedAt: now }
+      : {
+          id: crypto.randomUUID(),
+          bookId: book.id,
+          ...(editing.sessionId ? { sessionId: editing.sessionId } : {}),
+          ...(editing.page !== undefined ? { page: editing.page } : {}),
+          body: editBody,
+          createdAt: now,
+          updatedAt: now,
+        }
+    onSaveNote(note)
+    setEditing(null)
+  }
+
+  const editor = (
+    <div className="book-note-editor">
+      <NoteEditor value={editBody} onChange={setEditBody} placeholder={prompt} autoFocus label="メモ" />
+      <div className="book-note-editor-actions">
+        <button type="button" className="btn-ghost" onClick={() => setEditing(null)}>やめる</button>
+        <button type="button" className="btn-primary" onClick={saveEdit} disabled={!editBody.trim()}>保存</button>
+      </div>
+    </div>
+  )
+
+  const noteBlock = (note: ReadingNote) => editing?.noteId === note.id ? editor : (
+    <div className="book-note">
+      <NoteView body={note.body} onToggleCheck={next => onSaveNote({ ...note, body: next, updatedAt: new Date().toISOString() })} />
+      <div className="book-note-actions">
+        <button type="button" className="btn-ghost" onClick={() => startEdit({ key: note.id, noteId: note.id }, note.body)}>直す</button>
+        <button type="button" className="btn-ghost" onClick={() => setDeletingNote(note)}>消す</button>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="book-detail">
+      {deletingNote && (
+        <ConfirmDialog
+          message="このメモを削除しますか？"
+          confirmLabel="削除"
+          danger
+          onConfirm={() => { onDeleteNote(deletingNote.id); setDeletingNote(null) }}
+          onCancel={() => setDeletingNote(null)}
+        />
+      )}
+      <button type="button" className="book-detail-back" onClick={onBack}>
+        <IconChevronLeft size={16} />本棚
+      </button>
+
+      {editSlot ?? (
+        <div className="book-detail-head">
+          <div className="book-detail-info">
+            <h2>{book.title}</h2>
+            {book.author && <p className="author">{formatAuthor(book.author)}{book.publisher ? ` / ${book.publisher}` : ''}</p>}
+            <span className="genre-tag">{book.genre}</span>
+          </div>
+          <div className="book-actions">
+            <button type="button" className="btn-icon-ghost" onClick={onEdit} aria-label="編集" title="編集">
+              <IconPencil size={15} />
+            </button>
+            <button type="button" className="btn-danger-ghost" onClick={onDelete} aria-label="削除" title="削除">
+              <IconTrash size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {book.totalPages > 0 && (
+        <div className="book-detail-progress">
+          <div className="progress-bar-track"><div className="progress-bar-fill" style={{ width: `${progress}%` }} /></div>
+          <span>{book.currentPage} / {book.totalPages} ページ</span>
+        </div>
+      )}
+      <StatusPicker value={book.status} onChange={status => onUpdate({ ...book, status })} />
+
+      <label className="book-detail-label" htmlFor="book-detail-memo">本のメモ</label>
+      <textarea
+        id="book-detail-memo"
+        className="book-memo-inline"
+        value={memo}
+        onChange={e => setMemo(e.target.value)}
+        onBlur={() => { if (memo !== (book.memo ?? '')) onUpdate({ ...book, memo }) }}
+        placeholder="本全体の感想・まとめなど..."
+      />
+
+      <div className="notebook-head">
+        <h3>読書ノート</h3>
+        <label className="notebook-filter">
+          <input type="checkbox" checked={onlyWithNotes} onChange={e => setOnlyWithNotes(e.target.checked)} />
+          メモのある回だけ
+        </label>
+      </div>
+      {entries.length === 0 && <p className="empty-msg">まだ記録がありません</p>}
+      <div className="notebook-list">
+        {entries.map(e => e.kind === 'session' ? (
+          <article key={e.session.id} className="notebook-entry">
+            <header className="notebook-entry-head">
+              <span>{sessionHeading(e.session)}</span>
+              {pagesText(e) && <span>{pagesText(e)}</span>}
+              <span>{e.session.duration}分</span>
+            </header>
+            {e.note ? noteBlock(e.note) : editing?.key === e.session.id ? editor : (
+              <button type="button" className="btn-ghost notebook-add"
+                onClick={() => startEdit({ key: e.session.id, sessionId: e.session.id, page: e.session.endPage ?? undefined }, '')}>
+                <IconPlus size={14} />メモを足す
+              </button>
+            )}
+          </article>
+        ) : (
+          <article key={e.note.id} className="notebook-entry free">
+            <header className="notebook-entry-head">
+              <span>{dateTime(e.note.createdAt)}</span>
+              <span>メモ</span>
+            </header>
+            {noteBlock(e.note)}
+          </article>
+        ))}
+      </div>
+      {editing?.key === 'new' ? editor : (
+        <button type="button" className="btn-secondary notebook-add-free" onClick={() => startEdit({ key: 'new' }, '')}>
+          <IconPlus size={15} />この本のメモを足す
+        </button>
+      )}
+    </div>
+  )
+}

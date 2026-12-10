@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import {
   IconPlus,
-  IconTrash,
   IconBook,
   IconBookmark,
   IconCheck,
@@ -19,7 +18,7 @@ import {
   IconArrowsSort,
   IconSearch,
 } from '@tabler/icons-react'
-import type { Book, BookStatus, Genre } from '../types'
+import type { Book, BookStatus, Genre, ReadingNote, Session } from '../types'
 import { searchSuggestions, searchAuthors, searchPublishers, searchBooksBy, addUserSuggestion, addToAdminBooksCache, readingOf, type SuggestBook } from '../suggestBooks'
 import { SuggestList, useSuggest, nameOrBookItems, type NameOrBook } from './SuggestList'
 import { addSuggestBook } from '../lib/db'
@@ -77,19 +76,14 @@ const BOOKSHELF_HELP = [
   },
   {
     icon: <IconPencil size={18} />,
-    title: 'メモ',
-    desc: '各本に読書メモ・感想を自由に記録できます',
-    detail: '本カードの編集モード（鉛筆アイコン）を開くとメモ欄が表示されます。読書中の気づきや感想などを自由に入力でき、保存後は本カードにそのまま表示されます。メモは検索対象外です。',
+    title: '本の詳しい画面と読書ノート',
+    desc: '本のカードを押すと、本のメモと、集中した回ごとの読書ノートを見られます',
+    detail: '本のカード（ページの操作のほか）を押すと、その本の詳しい画面が開きます。本全体の感想を書く「本のメモ」と、集中した回ごとに読んだページとメモが並ぶ「読書ノート」があります。メモは「直す」「消す」で書きかえられ、「この本のメモを足す」で集中と関係のないメモも書けます。見出し・太字・箇条書き・チェックリスト・マーカー・引用などの書式も使えます。編集と削除もこの画面からできます。「‹ 本棚」で一覧に戻ります。',
     image: <img src="/help/bookshelf-memo.svg" width="280" height="160" alt="" />,
   },
 ]
 
 const GENRES: Genre[] = ['小説', 'ビジネス', '自己啓発', '技術', '歴史', 'その他']
-const STATUS_OPTIONS: { value: BookStatus; label: string; desc: string; icon: React.ReactNode }[] = [
-  { value: 'want',    label: '読みたい', desc: '積読・予定',    icon: <IconBookmark size={18} /> },
-  { value: 'reading', label: '読書中',   desc: '現在読んでいる', icon: <IconBook size={18} /> },
-  { value: 'done',    label: '読了',     desc: '読み終えた',    icon: <IconCheck size={18} /> },
-]
 const STATUS_LABELS: Record<BookStatus, string> = {
   want: '読みたい',
   reading: '読書中',
@@ -97,12 +91,19 @@ const STATUS_LABELS: Record<BookStatus, string> = {
 }
 
 import { formatAuthor } from '../lib/format'
+import BookDetail from './BookDetail'
+import StatusPicker from './StatusPicker'
 
 interface Props {
   books: Book[]
   onAdd: (book: Book) => void
   onUpdate: (book: Book) => void
   onDelete: (id: string) => void
+  /** 本の詳しい画面の読書ノートに使う（Issue #223） */
+  sessions?: Session[]
+  notes?: ReadingNote[]
+  onSaveNote?: (note: ReadingNote) => void
+  onDeleteNote?: (id: string) => void
 }
 
 const emptyDetails = {
@@ -146,25 +147,6 @@ function sortBooks(books: Book[], key: SortKey, dir: SortDir): Book[] {
 
 type EditForm = { title: string; author: string; publisher: string; totalPages: number; genre: Genre; isbn: string; ccode: string; catalogNumber: string; ndc: string; memo: string }
 
-function StatusPicker({ value, onChange }: { value: BookStatus; onChange: (s: BookStatus) => void }) {
-  return (
-    <div className="status-picker">
-      {STATUS_OPTIONS.map(opt => (
-        <button
-          key={opt.value}
-          type="button"
-          className={`status-pick-btn${value === opt.value ? ' active' : ''} ${opt.value}`}
-          onClick={() => onChange(opt.value)}
-        >
-          <span className="status-pick-icon">{opt.icon}</span>
-          <span className="status-pick-label">{opt.label}</span>
-          <span className="status-pick-desc">{opt.desc}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
-
 function renderBook(s: SuggestBook) {
   return (
     <>
@@ -178,7 +160,7 @@ function renderNameOrBook(item: NameOrBook<SuggestBook>) {
   return item.kind === 'name' ? <span className="suggest-title">{item.name}</span> : renderBook(item.book)
 }
 
-export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props) {
+export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, sessions = [], notes = [], onSaveNote = () => {}, onDeleteNote = () => {} }: Props) {
   const { user } = useAuth()
   const [showHelp, setShowHelp] = useState(false)
   // 削除しようとしている本（確認画面を出している間だけ入る）
@@ -196,7 +178,8 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
   const [searchQuery, setSearchQuery] = useState('')
   const [editingPageId, setEditingPageId] = useState<string | null>(null)
   const [pageInput, setPageInput] = useState('')
-  const [memoInput, setMemoInput] = useState<Record<string, string>>({})
+  // 詳しい画面を開いている本
+  const [openBookId, setOpenBookId] = useState<string | null>(null)
   // サジェストは入力欄ごとに分ける（タイトル・著者名・出版社）
   const titleSuggest = useSuggest<SuggestBook>()
   // 著者名・出版社の欄には、名前の候補と、その名前の本の候補を出す
@@ -318,9 +301,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
 
   const startEdit = (book: Book) => {
     setEditingBookId(book.id)
-    const pendingMemo = memoInput[book.id] !== undefined ? memoInput[book.id] : (book.memo ?? '')
-    setMemoInput(prev => { const n = { ...prev }; delete n[book.id]; return n })
-    setEditForm({ title: book.title, author: book.author, publisher: book.publisher ?? '', totalPages: book.totalPages, genre: book.genre, isbn: book.isbn ?? '', ccode: book.ccode ?? '', catalogNumber: book.catalogNumber ?? '', ndc: book.ndc ?? '', memo: pendingMemo })
+    setEditForm({ title: book.title, author: book.author, publisher: book.publisher ?? '', totalPages: book.totalPages, genre: book.genre, isbn: book.isbn ?? '', ccode: book.ccode ?? '', catalogNumber: book.catalogNumber ?? '', ndc: book.ndc ?? '', memo: book.memo ?? '' })
   }
 
   const saveEdit = (book: Book) => {
@@ -359,20 +340,104 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
       })
     : statusFiltered
 
+  const deleteDialog = deleting && (
+    // 本を消しても、読書の記録（sessions）は本の題名を持ったまま残る。読書ノートのメモは一緒に消える
+    <ConfirmDialog
+      message={`『${deleting.title}』を削除しますか？読書の記録は残ります。読書ノートのメモは消えます。`}
+      confirmLabel="削除"
+      danger
+      requireReason={false}
+      onConfirm={() => { onDelete(deleting.id); setDeleting(null); setOpenBookId(null); setEditingBookId(null) }}
+      onCancel={() => setDeleting(null)}
+    />
+  )
+
+  const openBook = openBookId ? books.find(b => b.id === openBookId) : undefined
+  if (openBook) {
+    const editing = editingBookId === openBook.id
+    return (
+      <div className="bookshelf-tab">
+        {deleteDialog}
+        <BookDetail
+          key={openBook.id}
+          book={openBook}
+          sessions={sessions}
+          notes={notes}
+          onBack={() => { setOpenBookId(null); setEditingBookId(null) }}
+          onUpdate={onUpdate}
+          onDelete={() => setDeleting(openBook)}
+          onEdit={() => startEdit(openBook)}
+          editSlot={editing ? (
+                <div className="edit-form">
+                  <div className="edit-row">
+                    <div className="form-field">
+                      <label>タイトル</label>
+                      <input value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))} autoFocus />
+                    </div>
+                    <div className="form-field">
+                      <label>著者名</label>
+                      <input value={editForm.author} onChange={e => setEditForm(f => ({ ...f, author: e.target.value }))} />
+                    </div>
+                  </div>
+                  <div className="edit-row">
+                    <div className="form-field">
+                      <label>出版社</label>
+                      <input value={editForm.publisher} onChange={e => setEditForm(f => ({ ...f, publisher: e.target.value }))} placeholder="任意" />
+                    </div>
+                    <div className="form-field">
+                      <label>総ページ数</label>
+                      <input type="number" min={0} value={editForm.totalPages || ''} onChange={e => setEditForm(f => ({ ...f, totalPages: Number(e.target.value) }))} />
+                    </div>
+                  </div>
+                  <div className="form-field">
+                    <label>ジャンル</label>
+                    <select value={editForm.genre} onChange={e => setEditForm(f => ({ ...f, genre: e.target.value as Genre }))}>
+                      {GENRES.map(g => <option key={g}>{g}</option>)}
+                    </select>
+                  </div>
+                  <div className="edit-row">
+                    <div className="form-field">
+                      <label>ISBN</label>
+                      <input value={editForm.isbn} onChange={e => { setEditForm(f => ({ ...f, isbn: e.target.value })); setEditErrors(p => ({ ...p, isbn: undefined })) }} placeholder="978-4-..." className={editErrors.isbn ? 'field-error' : ''} />
+                      {editErrors.isbn && <span className="field-error-msg">{editErrors.isbn}</span>}
+                    </div>
+                    <div className="form-field">
+                      <label>Cコード</label>
+                      <input value={editForm.ccode} onChange={e => { setEditForm(f => ({ ...f, ccode: formatCcode(e.target.value) })); setEditErrors(p => ({ ...p, ccode: undefined })) }} placeholder="0193" className={editErrors.ccode ? 'field-error' : ''} />
+                      {editErrors.ccode && <span className="field-error-msg">{editErrors.ccode}</span>}
+                    </div>
+                    <div className="form-field">
+                      <label>NDC</label>
+                      <input value={editForm.ndc} onChange={e => { setEditForm(f => ({ ...f, ndc: e.target.value })); setEditErrors(p => ({ ...p, ndc: undefined })) }} placeholder="913.6" className={editErrors.ndc ? 'field-error' : ''} />
+                      {editErrors.ndc && <span className="field-error-msg">{editErrors.ndc}</span>}
+                    </div>
+                    <div className="form-field">
+                      <label>文庫整理番号</label>
+                      <input value={editForm.catalogNumber} onChange={e => { setEditForm(f => ({ ...f, catalogNumber: e.target.value })); setEditErrors(p => ({ ...p, catalogNumber: undefined })) }} placeholder="な-1-1" className={editErrors.catalogNumber ? 'field-error' : ''} />
+                      {editErrors.catalogNumber && <span className="field-error-msg">{editErrors.catalogNumber}</span>}
+                    </div>
+                  </div>
+                  <div className="edit-actions">
+                    <button className="btn-primary" onClick={() => saveEdit(openBook)} disabled={!editForm.title.trim() || !editForm.author.trim()}>
+                      <IconDeviceFloppy size={15} />保存
+                    </button>
+                    <button className="btn-ghost" onClick={() => setEditingBookId(null)}>
+                      <IconX size={15} />キャンセル
+                    </button>
+                  </div>
+                </div>
+          ) : undefined}
+          onSaveNote={onSaveNote}
+          onDeleteNote={onDeleteNote}
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="bookshelf-tab">
       {showHelp && <HelpModal title="本棚の使い方" items={BOOKSHELF_HELP} onClose={() => setShowHelp(false)} />}
-      {deleting && (
-        // 本を消しても、読書の記録（sessions）は本の題名を持ったまま残る
-        <ConfirmDialog
-          message={`『${deleting.title}』を削除しますか？読書の記録は残ります。`}
-          confirmLabel="削除"
-          danger
-          requireReason={false}
-          onConfirm={() => { onDelete(deleting.id); setDeleting(null) }}
-          onCancel={() => setDeleting(null)}
-        />
-      )}
+      {deleteDialog}
       <div className="tab-help-row">
         <button className="help-btn" onClick={() => setShowHelp(true)}>
           <IconQuestionMark size={15} />
@@ -581,125 +646,27 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
         )}
         {sortBooks(displayBooks, sortKey, sortDir).map(book => {
           const progress = book.totalPages > 0 ? (book.currentPage / book.totalPages) * 100 : 0
-          const isEditing = editingBookId === book.id
           return (
-            <div key={book.id} className={`book-card${isEditing ? ' editing' : ''}`}>
-              <div className="book-card-top">
-                <div className="book-info">
-                  {isEditing ? (
-                    <div className="edit-form">
-                      <div className="edit-row">
-                        <div className="form-field">
-                          <label>タイトル</label>
-                          <input value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))} autoFocus />
-                        </div>
-                        <div className="form-field">
-                          <label>著者名</label>
-                          <input value={editForm.author} onChange={e => setEditForm(f => ({ ...f, author: e.target.value }))} />
-                        </div>
-                      </div>
-                      <div className="edit-row">
-                        <div className="form-field">
-                          <label>出版社</label>
-                          <input value={editForm.publisher} onChange={e => setEditForm(f => ({ ...f, publisher: e.target.value }))} placeholder="任意" />
-                        </div>
-                        <div className="form-field">
-                          <label>総ページ数</label>
-                          <input type="number" min={0} value={editForm.totalPages || ''} onChange={e => setEditForm(f => ({ ...f, totalPages: Number(e.target.value) }))} />
-                        </div>
-                      </div>
-                      <div className="form-field">
-                        <label>ジャンル</label>
-                        <select value={editForm.genre} onChange={e => setEditForm(f => ({ ...f, genre: e.target.value as Genre }))}>
-                          {GENRES.map(g => <option key={g}>{g}</option>)}
-                        </select>
-                      </div>
-                      <div className="edit-row">
-                        <div className="form-field">
-                          <label>ISBN</label>
-                          <input value={editForm.isbn} onChange={e => { setEditForm(f => ({ ...f, isbn: e.target.value })); setEditErrors(p => ({ ...p, isbn: undefined })) }} placeholder="978-4-..." className={editErrors.isbn ? 'field-error' : ''} />
-                          {editErrors.isbn && <span className="field-error-msg">{editErrors.isbn}</span>}
-                        </div>
-                        <div className="form-field">
-                          <label>Cコード</label>
-                          <input value={editForm.ccode} onChange={e => { setEditForm(f => ({ ...f, ccode: formatCcode(e.target.value) })); setEditErrors(p => ({ ...p, ccode: undefined })) }} placeholder="0193" className={editErrors.ccode ? 'field-error' : ''} />
-                          {editErrors.ccode && <span className="field-error-msg">{editErrors.ccode}</span>}
-                        </div>
-                        <div className="form-field">
-                          <label>NDC</label>
-                          <input value={editForm.ndc} onChange={e => { setEditForm(f => ({ ...f, ndc: e.target.value })); setEditErrors(p => ({ ...p, ndc: undefined })) }} placeholder="913.6" className={editErrors.ndc ? 'field-error' : ''} />
-                          {editErrors.ndc && <span className="field-error-msg">{editErrors.ndc}</span>}
-                        </div>
-                        <div className="form-field">
-                          <label>文庫整理番号</label>
-                          <input value={editForm.catalogNumber} onChange={e => { setEditForm(f => ({ ...f, catalogNumber: e.target.value })); setEditErrors(p => ({ ...p, catalogNumber: undefined })) }} placeholder="な-1-1" className={editErrors.catalogNumber ? 'field-error' : ''} />
-                          {editErrors.catalogNumber && <span className="field-error-msg">{editErrors.catalogNumber}</span>}
-                        </div>
-                      </div>
-                      <div className="form-field form-field-full">
-                        <label>メモ</label>
-                        <textarea
-                          className="book-memo-input"
-                          value={editForm.memo}
-                          onChange={e => setEditForm(f => ({ ...f, memo: e.target.value }))}
-                          placeholder="読書メモ・感想など（任意）"
-                          rows={3}
-                        />
-                      </div>
-                      <div className="edit-actions">
-                        <button className="btn-primary" onClick={() => saveEdit(book)} disabled={!editForm.title.trim() || !editForm.author.trim()}>
-                          <IconDeviceFloppy size={15} />保存
-                        </button>
-                        <button className="btn-ghost" onClick={() => setEditingBookId(null)}>
-                          <IconX size={15} />キャンセル
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <span className={`status-badge ${book.status}`}>
-                        {statusIcon(book.status)}
-                        {STATUS_LABELS[book.status]}
-                      </span>
-                      <h3>{book.title}</h3>
-                      {book.author && <p className="author">{formatAuthor(book.author)}{book.publisher ? ` / ${book.publisher}` : ''}</p>}
-                    </>
-                  )}
-                </div>
-                <div className="book-meta">
-                  <span className="sessions-count">{book.sessions} セッション</span>
-                  <div className="book-actions">
-                    {!isEditing && (
-                      <button className="btn-icon-ghost" onClick={() => startEdit(book)} title="編集">
-                        <IconPencil size={15} />
-                      </button>
-                    )}
-                    <button className="btn-danger-ghost" onClick={() => setDeleting(book)} title="削除">
-                      <IconTrash size={16} />
-                    </button>
-                  </div>
-                </div>
-              </div>
+            <div key={book.id} className="book-card">
+              {/* ページの操作のほかを押すと、本の詳しい画面を開く（Issue #223） */}
+              <button type="button" className="book-card-open" onClick={() => setOpenBookId(book.id)} aria-label={`『${book.title}』を開く`}>
+                <span className="book-card-top">
+                  <span className="book-info">
+                    <span className={`status-badge ${book.status}`}>
+                      {statusIcon(book.status)}
+                      {STATUS_LABELS[book.status]}
+                    </span>
+                    <span className="book-card-title">{book.title}</span>
+                    {book.author && <span className="author">{formatAuthor(book.author)}{book.publisher ? ` / ${book.publisher}` : ''}</span>}
+                  </span>
+                  <span className="book-meta">
+                    <span className="sessions-count">{book.sessions} セッション</span>
+                  </span>
+                </span>
+                <span className="genre-tag">{book.genre}</span>
+              </button>
 
-              {!isEditing && <span className="genre-tag">{book.genre}</span>}
-
-              {!isEditing && (
-                <textarea
-                  className="book-memo-inline"
-                  value={memoInput[book.id] !== undefined ? memoInput[book.id] : (book.memo ?? '')}
-                  onChange={e => setMemoInput(prev => ({ ...prev, [book.id]: e.target.value }))}
-                  onBlur={() => {
-                    const val = memoInput[book.id]
-                    if (val !== undefined) {
-                      if (val !== (book.memo ?? '')) onUpdate({ ...book, memo: val })
-                      setMemoInput(prev => { const n = { ...prev }; delete n[book.id]; return n })
-                    }
-                  }}
-                  placeholder="読書メモ・感想など..."
-                />
-              )}
-
-              {!isEditing && book.totalPages > 0 && (
+              {book.totalPages > 0 && (
                 <div className="progress-wrap">
                   <div className="progress-header">
                     <span>進捗</span>
@@ -715,6 +682,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
                           onChange={e => setPageInput(e.target.value)}
                           onBlur={() => handlePageInput(book)}
                           onKeyDown={e => e.key === 'Enter' && handlePageInput(book)}
+                          aria-label="いまのページ"
                           autoFocus
                         />
                       ) : (
@@ -736,14 +704,9 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
                       value={book.currentPage}
                       onChange={e => handlePageSlider(book, Number(e.target.value))}
                       className="progress-slider"
+                      aria-label="ページ"
                     />
                   </div>
-                </div>
-              )}
-
-              {!isEditing && (
-                <div className="status-select-row">
-                  <StatusPicker value={book.status} onChange={s => onUpdate({ ...book, status: s })} />
                 </div>
               )}
             </div>
