@@ -185,6 +185,10 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
   - 止める: `UPDATE public.app_flags SET enabled = false, updated_at = now() WHERE key = 'native_tab_bar';`（使うときは `true`）。値を変えたら、アプリを開き直すと効く
   - iOS 26 以上のアプリでだけ出る。iOS 25 以下・Web・Android は、いままでの帯のまま
   - iPhone 側（Swift）のコードは PR では確かめられない。承認後の Codemagic のビルドで初めてビルドされ、TestFlight で動きを確かめる
+- **iOS の部品**（振動・確認画面・共有・ステータスバー。Issue #203〜#207）の呼び出しは `src/lib/native.ts` にまとめてある。Web やアプリの外では何もしないか、Web の代わりの動きになる。画面からは直接 `@capacitor/...` を読み込まない
+  - iPhone 側の動き（振動・確認画面・共有の画面・ステータスバーの色）は、テストでも PR のプレビューでも確かめられない。承認後の TestFlight で確かめる
+  - `npx cap sync ios` は Node 24 以上が要る。手元の Node が古いときは `npx -y -p node@24 node node_modules/@capacitor/cli/bin/capacitor sync ios` で動かす
+- **お祝いの画面**（読了と、連続日数が 7・30・100・365 日になったとき）は、出したことを端末の `localStorage` の `pr_celebrated` に覚える。オン・オフは `pr_celebrate`（設定の画面の「お祝い」）。端末ごとなので、アプリを入れ直すと記録は消えるが、もう一度読了にするか、節目の日に最初の集中をしない限りは出ない
 - 手元で `npm run build` した画面を開くと、Supabase の接続先（環境変数）がないので起動エラーになる。確かめるときは、公開用の URL とキーを環境変数で渡してビルドする
 
 ## 期限のあるもの
