@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import TabBar from '../components/TabBar'
 
+const haptic = vi.hoisted(() => vi.fn())
+vi.mock('../lib/native', () => ({ haptic: (k: string) => haptic(k) }))
+
 function setup(props: Partial<Parameters<typeof TabBar>[0]> = {}) {
   const onChange = vi.fn()
   render(<TabBar tab="timer" onChange={onChange} timerRunning={false} isAdmin={false} feedbackUnread={0} {...props} />)
@@ -90,5 +93,23 @@ describe('選んでいるタブの印', () => {
   it('画面の読み上げには出さない', () => {
     setup()
     expect(lens()).toHaveAttribute('aria-hidden', 'true')
+  })
+})
+
+describe('タブの振動（Issue #204）', () => {
+  it('タブを切り替えると haptic("selection")。今のタブを押しても呼ばない', () => {
+    haptic.mockReset()
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: 'タイマー' }))
+    expect(haptic).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '設定' }))
+    expect(haptic).toHaveBeenCalledWith('selection')
+  })
+
+  it('押せないタブ（タイマー中の本棚）を押しても haptic を呼ばない', () => {
+    haptic.mockReset()
+    setup({ timerRunning: true })
+    fireEvent.click(screen.getByRole('button', { name: '本棚' }))
+    expect(haptic).not.toHaveBeenCalled()
   })
 })

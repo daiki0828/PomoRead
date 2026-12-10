@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, useEffect } from 'react'
 import { IconClock, IconBooks, IconChartBar, IconSettings, IconShield } from '@tabler/icons-react'
+import { haptic } from '../lib/native'
 
 export type Tab = 'timer' | 'bookshelf' | 'stats' | 'settings' | 'admin'
 
@@ -17,6 +18,11 @@ const LOCKED_TITLE = 'タイマー動作中は移動できません'
 export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackUnread }: Props) {
   const cls = (t: Tab, extra = '') => `tab-btn${extra}${tab === t ? ' active' : ''}`
   const lockedCls = timerRunning ? ' tab-btn-locked' : ''
+  // 別のタブに移るときだけ、軽く振動させる（アプリのみ）
+  const select = (t: Tab) => {
+    if (t !== tab) haptic('selection')
+    onChange(t)
+  }
   // 選んでいるタブは、アイコンの線を太くして目立たせる
   const sw = (t: Tab) => (tab === t ? 2.3 : 1.7)
 
@@ -54,14 +60,14 @@ export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackU
         aria-hidden="true"
         style={lens ? { translate: `${lens.left}px`, width: `${lens.width}px` } : { opacity: 0 }}
       />
-      <button data-tab="timer" className={cls('timer')} onClick={() => onChange('timer')}>
+      <button data-tab="timer" className={cls('timer')} onClick={() => select('timer')}>
         <IconClock size={24} stroke={sw('timer')} />
         <span className="tab-label">タイマー</span>
       </button>
       <button
         className={cls('bookshelf', lockedCls)}
         data-tab="bookshelf"
-        onClick={() => { if (!timerRunning) onChange('bookshelf') }}
+        onClick={() => { if (!timerRunning) select('bookshelf') }}
         disabled={timerRunning}
         title={timerRunning ? LOCKED_TITLE : undefined}
       >
@@ -71,7 +77,7 @@ export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackU
       <button
         className={cls('stats', lockedCls)}
         data-tab="stats"
-        onClick={() => { if (!timerRunning) onChange('stats') }}
+        onClick={() => { if (!timerRunning) select('stats') }}
         disabled={timerRunning}
         title={timerRunning ? LOCKED_TITLE : undefined}
       >
@@ -79,7 +85,7 @@ export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackU
         <span className="tab-label">統計</span>
       </button>
       {isAdmin && (
-        <button data-tab="admin" className={cls('admin', ' admin-tab-btn')} onClick={() => onChange('admin')}>
+        <button data-tab="admin" className={cls('admin', ' admin-tab-btn')} onClick={() => select('admin')}>
           <IconShield size={24} stroke={sw('admin')} />
           <span className="tab-label">管理</span>
           {feedbackUnread > 0 && (
@@ -87,7 +93,7 @@ export default function TabBar({ tab, onChange, timerRunning, isAdmin, feedbackU
           )}
         </button>
       )}
-      <button data-tab="settings" className={cls('settings')} onClick={() => onChange('settings')}>
+      <button data-tab="settings" className={cls('settings')} onClick={() => select('settings')}>
         <IconSettings size={24} stroke={sw('settings')} />
         <span className="tab-label">設定</span>
       </button>
