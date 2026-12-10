@@ -958,7 +958,7 @@ label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-
 .theme-option-desc { font-size: 0.72rem; color: var(--color-text-muted); text-align: center; line-height: 1.4; }
 
 /* ===== Help Button ===== */
-.tab-help-row { display: flex; justify-content: flex-end; }
+.tab-help-row { display: flex; justify-content: flex-end; gap: 8px; }
 .help-btn {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 8px 14px;
@@ -2187,3 +2187,36 @@ a.help-btn { text-decoration: none; }
 }
 .admin-toast .admin-action-error { flex: 1; margin: 0; }
 .admin-toast-close { background: none; border: none; color: var(--color-text-muted); padding: 2px; display: inline-flex; }
+
+/* ふり返りの共有 */
+.share-sheet {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 20px;
+  width: min(400px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.share-sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.share-sheet-head h2 { font-size: 1.05rem; margin: 0; }
+.share-close { background: none; border: none; color: var(--color-text-muted); padding: 6px; display: inline-flex; }
+.share-period { display: flex; gap: 6px; background: var(--color-bg); border-radius: 99px; padding: 4px; }
+.share-period button {
+  flex: 1; padding: 8px 0; border: none; border-radius: 99px;
+  background: none; color: var(--color-text-muted); font-weight: 600; font-size: 0.9rem;
+}
+.share-period button.active { background: var(--accent); color: #fff; }
+.share-numbers { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.share-total { font-size: 1.6rem; font-weight: 800; color: var(--accent); }
+.share-sub { font-size: 0.85rem; color: var(--color-text-muted); }
+.share-preview {
+  aspect-ratio: 4 / 5; border-radius: var(--radius-sm); overflow: hidden;
+  background: var(--color-bg); display: flex; align-items: center; justify-content: center;
+}
+.share-preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.share-empty { color: var(--color-text-muted); font-size: 0.9rem; padding: 16px; text-align: center; }
+.share-error { color: var(--color-danger, #d64545); font-size: 0.85rem; margin: 0; }
+.share-go { justify-content: center; }
+.share-go:disabled { opacity: 0.45; cursor: not-allowed; }

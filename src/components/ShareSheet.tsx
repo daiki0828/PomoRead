@@ -1,0 +1,93 @@
+import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { IconX, IconShare } from '@tabler/icons-react'
+import type { Session } from '../types'
+import { summarize, formatMinutes, shareText, type SharePeriod } from '../lib/shareStats'
+import { drawSummaryImage } from '../lib/shareImage'
+import { shareImage } from '../lib/native'
+import { toLocalDate } from '../lib/format'
+
+interface Props {
+  sessions: Session[]
+  onClose: () => void
+}
+
+export default function ShareSheet({ sessions, onClose }: Props) {
+  const [period, setPeriod] = useState<SharePeriod>('today')
+  const [now] = useState(() => new Date())
+  const summary = useMemo(() => summarize(sessions, period, now), [sessions, period, now])
+  // 期間ごとに作った画像。いまの期間のものだけを使う（切り替えた直後に前の画像を出さないため）
+  const [drawn, setDrawn] = useState<{ period: SharePeriod; blob: Blob; url: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const empty = summary.sessionCount === 0
+  const image = !empty && drawn?.period === period ? drawn : null
+
+  useEffect(() => {
+    if (empty) return
+    let cancelled = false
+    let url: string | null = null
+    drawSummaryImage(summary)
+      .then(blob => {
+        if (cancelled) return
+        url = URL.createObjectURL(blob)
+        setDrawn({ period: summary.period, blob, url })
+      })
+      .catch(() => { if (!cancelled) setError('画像を作れませんでした') })
+    return () => {
+      cancelled = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [summary, empty])
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [onClose])
+
+  const handleShare = async () => {
+    if (!image) return
+    setError(null)
+    setBusy(true)
+    try {
+      await shareImage({ blob: image.blob, text: shareText(summary), fileName: `pomoread-${toLocalDate(now)}.png` })
+    } catch {
+      setError('共有できませんでした。もう一度お試しください')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return createPortal(
+    <div className="confirm-overlay" onClick={onClose}>
+      <div className="share-sheet" role="dialog" aria-modal="true" aria-label="ふり返りを共有" onClick={e => e.stopPropagation()}>
+        <div className="share-sheet-head">
+          <h2>ふり返りを共有</h2>
+          <button className="share-close" aria-label="閉じる" onClick={onClose}><IconX size={18} /></button>
+        </div>
+        <div className="share-period" role="group" aria-label="期間">
+          {(['today', 'week'] as const).map(p => (
+            <button key={p} className={p === period ? 'active' : ''} aria-pressed={p === period} onClick={() => setPeriod(p)}>
+              {p === 'today' ? '今日' : '一週間'}
+            </button>
+          ))}
+        </div>
+        <div className="share-numbers">
+          <span className="share-total">{formatMinutes(summary.totalMin)}</span>
+          <span className="share-sub">{summary.rangeText}・{summary.sessionCount}回</span>
+        </div>
+        <div className="share-preview">
+          {empty
+            ? <p className="share-empty">この期間の記録はまだありません</p>
+            : image && <img src={image.url} alt="共有する画像の見本" />}
+        </div>
+        {error && <p className="share-error" role="alert">{error}</p>}
+        <button className="btn-primary share-go" disabled={empty || !image || busy} onClick={() => { void handleShare() }}>
+          <IconShare size={16} />共有する
+        </button>
+      </div>
+    </div>,
+    document.body,
+  )
+}
