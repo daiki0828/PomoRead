@@ -13,6 +13,7 @@ import { fetchNativeTabBarFlag } from '../lib/appFlags'
 
 // 本物と同じく、then されるまで結果を返さない偽物
 function thenable<T>(value: T | Promise<T>) {
+  // oxlint-disable-next-line unicorn/no-thenable
   return { then: (ok: (v: T) => unknown, ng?: (e: unknown) => unknown) => Promise.resolve(value).then(ok, ng) }
 }
 
