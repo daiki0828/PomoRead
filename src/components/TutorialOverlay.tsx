@@ -98,22 +98,36 @@ export default function TutorialOverlay({ onDone, onTabChange, nativeTabBar = fa
   const isLast = step === STEPS.length - 1
   // 本物のタブバーで、タブを説明するステップ（タブを指す矢印を出す）
   const nativeTabStep = nativeTabBar && !!current.selector && !!current.tab
-  const arrowFrame = nativeTabStep ? frames?.find(f => f.tab === current.tab) ?? null : null
+  const found = nativeTabStep ? frames?.find(f => f.tab === current.tab) ?? null : null
+  const arrowFrame = found && found.width > 0 ? found : null
 
   // 本物のタブバーは、チュートリアルの間は押せなくする（途中でタブを押してステップとずれないように）。
   // 閉じたら（完了・スキップ・幕を押す）押せるように戻す
   useEffect(() => {
     if (!nativeTabBar) return
     NativeTabBar.setInteractive({ interactive: false }).catch(() => {})
-    let cancelled = false
-    NativeTabBar.getTabFrames()
-      .then(({ frames }) => { if (!cancelled) setFrames(frames) })
-      .catch(() => {})
     return () => {
-      cancelled = true
       NativeTabBar.setInteractive({ interactive: true }).catch(() => {})
     }
   }, [nativeTabBar])
+
+  // タブの位置は、ステップを移るたびと、画面の大きさが変わったときに取り直す
+  // （あとから管理のタブが増えたり、向きを変えたりしても、矢印が合うように）
+  useEffect(() => {
+    if (!nativeTabBar) return
+    let cancelled = false
+    const load = () => {
+      NativeTabBar.getTabFrames()
+        .then(({ frames }) => { if (!cancelled) setFrames(frames) })
+        .catch(() => {})
+    }
+    load()
+    window.addEventListener('resize', load)
+    return () => {
+      cancelled = true
+      window.removeEventListener('resize', load)
+    }
+  }, [nativeTabBar, step])
 
   // チュートリアル中はページスクロールを無効化
   useEffect(() => {

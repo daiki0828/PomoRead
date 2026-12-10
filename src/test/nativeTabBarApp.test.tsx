@@ -85,4 +85,17 @@ describe('画面全体に重なる表示の間は、本物のタブバーを隠�
     await new Promise(r => setTimeout(r, 20))
     expect(plugin.setVisible).not.toHaveBeenCalled()
   })
+
+  it('出す指示（setVisible）が失敗したら、次の変化のときにもう一度送る', async () => {
+    renderHook(() => useOverlayHidesNativeBar(true))
+    const el = add('auth-overlay')
+    await waitFor(() => expect(lastVisible()).toBe(false))
+    plugin.setVisible.mockImplementationOnce(() => Promise.reject(new Error('x')))
+    el.remove()
+    await waitFor(() => expect(lastVisible()).toBe(true))
+    const n = plugin.setVisible.mock.calls.length
+    add('some-other-element')
+    await waitFor(() => expect(plugin.setVisible.mock.calls.length).toBe(n + 1))
+    expect(lastVisible()).toBe(true)
+  })
 })

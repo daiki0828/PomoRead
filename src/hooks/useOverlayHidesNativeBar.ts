@@ -13,7 +13,8 @@ export function useOverlayHidesNativeBar(active: boolean): void {
       const visible = document.querySelector(OVERLAY_SELECTOR) === null
       if (visible === last) return
       last = visible
-      NativeTabBar.setVisible({ visible }).catch(() => {})
+      // 失敗したら、次の変化のときにもう一度送る
+      NativeTabBar.setVisible({ visible }).catch(() => { last = null })
     }
     sync()
     const observer = new MutationObserver(sync)

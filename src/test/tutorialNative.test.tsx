@@ -1,15 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react'
 
 // Issue #202: 本物のタブバーのときは、光の枠ではなく、下向きの矢印でタブを指す
+const FRAMES = [
+  { tab: 'timer', left: 0, width: 80 },
+  { tab: 'bookshelf', left: 80, width: 80 },
+  { tab: 'stats', left: 160, width: 80 },
+  { tab: 'settings', left: 240, width: 80 },
+]
 const plugin = vi.hoisted(() => ({
   setInteractive: vi.fn((_o: { interactive: boolean }) => Promise.resolve()),
-  getTabFrames: vi.fn(() => Promise.resolve({ frames: [
-    { tab: 'timer', left: 0, width: 80 },
-    { tab: 'bookshelf', left: 80, width: 80 },
-    { tab: 'stats', left: 160, width: 80 },
-    { tab: 'settings', left: 240, width: 80 },
-  ] })),
+  getTabFrames: vi.fn((): Promise<{ frames: { tab: string; left: number; width: number }[] }> => Promise.resolve({ frames: [] })),
 }))
 vi.mock('../lib/nativeTabBar', () => ({ NativeTabBar: plugin }))
 
@@ -19,7 +20,10 @@ const next = () => fireEvent.click(screen.getByText('次へ →'))
 const lastInteractive = () => { const c = plugin.setInteractive.mock.calls; return c[c.length - 1]?.[0].interactive }
 
 describe('本物のタブバーのときのチュートリアル', () => {
-  beforeEach(() => { vi.clearAllMocks() })
+  beforeEach(() => {
+    vi.clearAllMocks()
+    plugin.getTabFrames.mockImplementation(() => Promise.resolve({ frames: FRAMES }))
+  })
   afterEach(() => { cleanup(); document.getElementById('test-nav')?.remove() })
 
   it('開いたら本物のタブバーを押せなくする', async () => {
@@ -65,7 +69,7 @@ describe('本物のタブバーのときのチュートリアル', () => {
   })
 
   it('getTabFrames が失敗したら矢印を出さず、カードは画面の真ん中', async () => {
-    plugin.getTabFrames.mockImplementationOnce(() => Promise.reject(new Error('x')))
+    plugin.getTabFrames.mockImplementation(() => Promise.reject(new Error('x')))
     render(<TutorialOverlay nativeTabBar onDone={vi.fn()} onTabChange={vi.fn()} />)
     await waitFor(() => expect(plugin.getTabFrames).toHaveBeenCalled())
     next(); next()
@@ -87,5 +91,21 @@ describe('本物のタブバーのときのチュートリアル', () => {
     expect(screen.queryByText('下のタイマーのタブ')).toBeNull()
     expect(plugin.setInteractive).not.toHaveBeenCalled()
     expect(plugin.getTabFrames).not.toHaveBeenCalled()
+  })
+
+  it('ステップを進めるたびに、タブの位置を取り直す（あとから並びや大きさが変わっても合うように）', async () => {
+    render(<TutorialOverlay nativeTabBar onDone={vi.fn()} onTabChange={vi.fn()} />)
+    await waitFor(() => expect(plugin.getTabFrames).toHaveBeenCalledTimes(1))
+    next()
+    await waitFor(() => expect(plugin.getTabFrames).toHaveBeenCalledTimes(2))
+  })
+
+  it('タブの幅が 0 のときは矢印を出さない', async () => {
+    plugin.getTabFrames.mockImplementation(() => Promise.resolve({ frames: [{ tab: 'timer', left: 0, width: 0 }] }))
+    render(<TutorialOverlay nativeTabBar onDone={vi.fn()} onTabChange={vi.fn()} />)
+    next()
+    await screen.findByText('下のタイマーのタブ')
+    await act(async () => {})
+    expect(document.querySelector('.tutorial-arrow')).toBeNull()
   })
 })

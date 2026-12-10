@@ -150,4 +150,60 @@ describe('useNativeTabBar', () => {
     await waitFor(() => expect(remove).toHaveBeenCalled())
     expect(heightVar()).toBe('')
   })
+
+  // 最後のレビューで見つかったこと
+  it('ios でなければ、スイッチ（Supabase）を読みに行かない', async () => {
+    env.platform = 'web'
+    renderHook(() => useNativeTabBar(base, vi.fn()))
+    await act(async () => {})
+    expect(fetchFlag).not.toHaveBeenCalled()
+  })
+
+  it('使い始めたら、押せる状態に戻す（チュートリアルの途中で画面が読み込み直されたとき）', async () => {
+    const { result } = renderHook(() => useNativeTabBar(base, vi.fn()))
+    await waitFor(() => expect(result.current.active).toBe(true))
+    await waitFor(() => expect(plugin.setInteractive).toHaveBeenCalledWith({ interactive: true }))
+  })
+
+  it('setState が失敗して Web の帯に戻すときは、本物のタブバーを隠す', async () => {
+    plugin.setState.mockImplementation(() => Promise.reject(new Error('x')))
+    const { result } = renderHook(() => useNativeTabBar(base, vi.fn()))
+    await waitFor(() => expect(plugin.setState).toHaveBeenCalled())
+    await waitFor(() => expect(result.current.active).toBe(false))
+    expect(plugin.setVisible).toHaveBeenCalledWith({ visible: false })
+  })
+
+  it('addListener が失敗したら（押しても届かない）、Web の帯に戻す', async () => {
+    plugin.addListener.mockImplementationOnce(() => Promise.reject(new Error('x')))
+    const { result } = renderHook(() => useNativeTabBar(base, vi.fn()))
+    await waitFor(() => expect(plugin.addListener).toHaveBeenCalled())
+    await waitFor(() => expect(result.current.active).toBe(false))
+    expect(heightVar()).toBe('')
+  })
+
+  it('選べないタブが押されたら、本物のタブバーの選択を今のタブに戻す', async () => {
+    const { result } = renderHook(() => useNativeTabBar({ ...base, timerRunning: true }, vi.fn()))
+    await waitFor(() => expect(result.current.active).toBe(true))
+    await waitFor(() => expect(listeners.tabSelected).toBeDefined())
+    plugin.setState.mockClear()
+    act(() => listeners.tabSelected({ tab: 'stats' }))
+    await waitFor(() => expect(plugin.setState).toHaveBeenCalledWith({ ...base, timerRunning: true }))
+  })
+
+  it('知らないタブの名前が来ても onSelect を呼ばない', async () => {
+    const onSelect = vi.fn()
+    const { result } = renderHook(() => useNativeTabBar(base, onSelect))
+    await waitFor(() => expect(result.current.active).toBe(true))
+    await waitFor(() => expect(listeners.tabSelected).toBeDefined())
+    act(() => listeners.tabSelected({ tab: 'nope' as Tab }))
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('画面の大きさが変わったら（向きを変えたとき）、高さを測り直す', async () => {
+    const { result } = renderHook(() => useNativeTabBar(base, vi.fn()))
+    await waitFor(() => expect(result.current.active).toBe(true))
+    plugin.getHeight.mockImplementation(() => Promise.resolve({ height: 53 }))
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    await waitFor(() => expect(heightVar()).toBe('53px'))
+  })
 })

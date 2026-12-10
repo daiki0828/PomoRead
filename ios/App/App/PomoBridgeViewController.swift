@@ -12,7 +12,13 @@ class PomoBridgeViewController: CAPBridgeViewController, UITabBarDelegate {
     /// いま並んでいるタブの名前（Web 側の Tab と同じ: timer・bookshelf・stats・admin・settings）
     private(set) var order: [String] = []
     private var hasState = false
-    private var wantsVisible = true
+    /// はじめは隠しておき、Web 側から「出してよい」（setVisible）が来てから出す。
+    /// 起動時の画面の上に、一瞬だけタブバーが出ないように
+    private var wantsVisible = false
+    /// チュートリアルの間、タブバーへのタップを受け止める透明な板。
+    /// タブバーの isUserInteractionEnabled を切ると、タップが下の Web の画面（チュートリアルの幕）に届いて、
+    /// チュートリアルが閉じてしまうため
+    private let tapBlocker = UIView()
 
     private static let symbols: [String: (title: String, image: String)] = [
         "timer": ("タイマー", "clock"),
@@ -33,6 +39,11 @@ class PomoBridgeViewController: CAPBridgeViewController, UITabBarDelegate {
         tabBar.isHidden = true
         tabBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(tabBar)
+        tapBlocker.backgroundColor = .clear
+        tapBlocker.isHidden = true
+        tapBlocker.frame = tabBar.bounds
+        tapBlocker.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        tabBar.addSubview(tapBlocker)
         // 左・右・下を画面のはしに合わせる。下のバーの余白は UITabBar が自分で取る
         NSLayoutConstraint.activate([
             tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -85,7 +96,10 @@ class PomoBridgeViewController: CAPBridgeViewController, UITabBarDelegate {
     }
 
     func applyInteractive(_ interactive: Bool) {
-        tabBar.isUserInteractionEnabled = interactive
+        tapBlocker.isHidden = interactive
+        tabBar.bringSubviewToFront(tapBlocker)
+        // 読み上げ（VoiceOver）でも、押せない間はタブを読まない
+        tabBar.accessibilityElementsHidden = !interactive
     }
 
     /// タブバーの高さ（下のバーの余白を含む）。Web の画面の下の余白に使う
