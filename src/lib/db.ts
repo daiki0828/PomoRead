@@ -200,11 +200,12 @@ export async function deleteBook(id: string): Promise<void> {
     lsSaveNotes(lsGetNotes().filter(n => n.bookId !== id))
     return
   }
-  const { error } = await supabase.from('books').delete().eq('id', id).eq('user_id', user.id)
-  if (error) throw new Error(error.message)
-  // 本を消したら、その本の読書メモも消す（集中の記録は残す）
+  // 本を消したら、その本の読書メモも消す（集中の記録は残す）。
+  // メモを先に消す。メモが消せないときは本も残し、もう一度消せるようにする（本だけ消えると、メモを探せなくなる）
   const { error: noteError } = await supabase.from('reading_notes').delete().eq('book_id', id).eq('user_id', user.id)
   if (noteError) throw new Error(noteError.message)
+  const { error } = await supabase.from('books').delete().eq('id', id).eq('user_id', user.id)
+  if (error) throw new Error(error.message)
   lsSaveNotes(lsGetNotes().filter(n => n.bookId !== id))
 }
 
@@ -597,6 +598,17 @@ export async function migrateLocalDataToSupabase(userId: string): Promise<void> 
       .from('books')
       .upsert(books.map(b => toRow(b, userId)), { onConflict: 'id', ignoreDuplicates: true })
     if (error) return
+    // サーバーにすでにある本は上書きしないが、通信が切れている間に進めたページ（集中のあとのカードなど）は入れる。
+    // サーバーのほうが進んでいるときは入れない（ほかの端末で先に進めた分を戻さない）
+    for (const b of books.filter(x => x.currentPage > 0)) {
+      const { error: upError } = await supabase
+        .from('books')
+        .update({ current_page: b.currentPage, status: b.status })
+        .eq('id', b.id)
+        .eq('user_id', userId)
+        .lt('current_page', b.currentPage)
+      if (upError) return
+    }
     // 送信中に追加された分は消さない
     const sent = new Set(books.map(b => b.id))
     lsSaveBooks(lsGetBooks().filter(b => !sent.has(b.id)))
@@ -608,6 +620,16 @@ export async function migrateLocalDataToSupabase(userId: string): Promise<void> 
       .from('sessions')
       .upsert(sessions.map(s => sessionToRow(s, userId)), { onConflict: 'id', ignoreDuplicates: true })
     if (error) return
+    // サーバーにすでにある記録でも、「何ページまで」がまだ空なら、端末で記録したページを入れる
+    for (const x of sessions.filter(v => v.endPage !== undefined && v.endPage !== null)) {
+      const { error: upError } = await supabase
+        .from('sessions')
+        .update({ end_page: x.endPage, ended_at: x.endedAt ?? null })
+        .eq('id', x.id)
+        .eq('user_id', userId)
+        .is('end_page', null)
+      if (upError) return
+    }
     const sent = new Set(sessions.map(s => s.id))
     lsSaveSessions(lsGetSessions().filter(s => !sent.has(s.id)))
   }

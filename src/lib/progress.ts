@@ -30,6 +30,14 @@ export interface RecordResult {
   finished: boolean
 }
 
+/**
+ * 回のメモの id。回ごとに決まった値にして、ほかの端末で同じ回にメモを書いても同じ行になるようにする
+ * （表の「1 回にメモは 1 つ」の決まりにぶつかって、保存がずっと失敗しないように）
+ */
+export function sessionNoteId(sessionId: string): string {
+  return `note-${sessionId}`
+}
+
 /** その回（sessionId）に「何ページまで」とメモを記録した結果を作る。1 回の集中にメモは 1 つ */
 export function recordProgress(
   state: { sessions: Session[]; books: Book[]; notes: ReadingNote[] },
@@ -37,7 +45,6 @@ export function recordProgress(
   endPage: number,
   body: string,
   now: string,
-  newId: () => string,
 ): RecordResult | null {
   const before = state.sessions.find(s => s.id === sessionId)
   if (!before) return null
@@ -51,9 +58,10 @@ export function recordProgress(
   let note: ReadingNote | undefined
   if (body.trim()) {
     const existing = state.notes.find(n => n.sessionId === sessionId)
+    // 前に書いたメモ（本の画面で足したものなど）があれば、消さずに後ろへ書き足す
     note = existing
-      ? { ...existing, page: book.currentPage, body, updatedAt: now }
-      : { id: newId(), bookId: book.id, sessionId, page: book.currentPage, body, createdAt: now, updatedAt: now }
+      ? { ...existing, page: book.currentPage, body: existing.body.trim() ? `${existing.body}\n\n${body}` : body, updatedAt: now }
+      : { id: sessionNoteId(sessionId), bookId: book.id, sessionId, page: book.currentPage, body, createdAt: now, updatedAt: now }
   }
   return { session, book, note, finished }
 }

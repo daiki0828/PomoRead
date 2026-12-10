@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { autoStatus, applyProgress, recordProgress } from '../lib/progress'
+import { autoStatus, applyProgress, recordProgress, sessionNoteId } from '../lib/progress'
 import { getDraft, setDraft, clearDraft } from '../lib/noteDrafts'
 import type { Book, ReadingNote, Session } from '../types'
 
@@ -45,32 +45,36 @@ describe('recordProgress（その回にページとメモを記録する）', ()
   const base = { sessions: [session(), session({ id: 's0' })], books: [book()], notes: [] as ReadingNote[] }
 
   it('その回の何ページまでを入れ、本のいまのページを変え、メモを 1 つ作る', () => {
-    const r = recordProgress(base, 's1', 120, '**よかった**', now, () => 'n-new')
+    const r = recordProgress(base, 's1', 120, '**よかった**', now)
     expect(r?.session).toMatchObject({ id: 's1', endPage: 120 })
     expect(r?.book).toMatchObject({ id: 'b1', currentPage: 120, status: 'reading' })
-    expect(r?.note).toEqual({ id: 'n-new', bookId: 'b1', sessionId: 's1', page: 120, body: '**よかった**', createdAt: now, updatedAt: now })
+    expect(r?.note).toEqual({ id: 'note-s1', bookId: 'b1', sessionId: 's1', page: 120, body: '**よかった**', createdAt: now, updatedAt: now })
     expect(r?.finished).toBe(false)
   })
 
-  it('同じ回にもう一度記録すると、メモは 2 つにならず置きかわる', () => {
+  it('同じ回にもう一度記録すると、メモは 2 つにならず、前のメモの後ろに書き足す（前に書いた分を消さない）', () => {
     const existing: ReadingNote = { id: 'n1', bookId: 'b1', sessionId: 's1', page: 100, body: '前', createdAt: 'c', updatedAt: 'u' }
-    const r = recordProgress({ ...base, notes: [existing] }, 's1', 130, '後', now, () => 'n-new')
-    expect(r?.note).toEqual({ ...existing, page: 130, body: '後', updatedAt: now })
+    const r = recordProgress({ ...base, notes: [existing] }, 's1', 130, '後', now)
+    expect(r?.note).toEqual({ ...existing, page: 130, body: '前\n\n後', updatedAt: now })
+  })
+
+  it('回のメモの id は、回ごとに決まった値（ほかの端末で書いても同じ id になる）', () => {
+    expect(sessionNoteId('s1')).toBe('note-s1')
   })
 
   it('メモが空なら、メモは作らない（あるメモも消さない）', () => {
-    expect(recordProgress(base, 's1', 120, '   ', now, () => 'n')?.note).toBeUndefined()
+    expect(recordProgress(base, 's1', 120, '   ', now)?.note).toBeUndefined()
   })
 
   it('総ページに届くと、本は読了になり finished が true', () => {
-    const r = recordProgress(base, 's1', 300, '', now, () => 'n')
+    const r = recordProgress(base, 's1', 300, '', now)
     expect(r?.book.status).toBe('done')
     expect(r?.finished).toBe(true)
   })
 
   it('知らない回や、本がないときは何もしない', () => {
-    expect(recordProgress(base, 'nope', 120, 'a', now, () => 'n')).toBeNull()
-    expect(recordProgress({ ...base, books: [] }, 's1', 120, 'a', now, () => 'n')).toBeNull()
+    expect(recordProgress(base, 'nope', 120, 'a', now)).toBeNull()
+    expect(recordProgress({ ...base, books: [] }, 's1', 120, 'a', now)).toBeNull()
   })
 })
 

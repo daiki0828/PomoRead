@@ -89,7 +89,8 @@ function parseLines(lines: string[], lineOffset: number): Block[] {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    const last = blocks[blocks.length - 1]
+    // 段落を閉じてから見る（段落をはさんだリストを、前のリストにまとめないため）
+    const lastBlock = () => blocks[blocks.length - 1]
     let m: RegExpExecArray | null
 
     if (line.trim() === '') { flushPara(); continue }
@@ -115,18 +116,21 @@ function parseLines(lines: string[], lineOffset: number): Block[] {
     if ((m = CHECK.exec(line))) {
       flushPara()
       const item = { checked: m[1] !== ' ', line: lineOffset + i, inline: parseInline(m[2]) }
-      if (last?.kind === 'check' && para.length === 0) last.items.push(item)
+      const last = lastBlock()
+      if (last?.kind === 'check') last.items.push(item)
       else blocks.push({ kind: 'check', items: [item] })
       continue
     }
     if ((m = BULLET.exec(line))) {
       flushPara()
+      const last = lastBlock()
       if (last?.kind === 'bullet') last.items.push(parseInline(m[1]))
       else blocks.push({ kind: 'bullet', items: [parseInline(m[1])] })
       continue
     }
     if ((m = ORDERED.exec(line))) {
       flushPara()
+      const last = lastBlock()
       if (last?.kind === 'ordered') last.items.push(parseInline(m[1]))
       else blocks.push({ kind: 'ordered', items: [parseInline(m[1])] })
       continue

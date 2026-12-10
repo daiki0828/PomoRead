@@ -251,6 +251,12 @@ describe('読書メモと、集中の記録のページ・時刻（#223）', () 
     expect(JSON.parse(localStorage.getItem('pr_reading_notes') ?? '[]')).toEqual([])
   })
 
+  it('本を消すときは、先にメモを消す（メモが消せなければ本も消さず、あとでやり直せるようにする）', async () => {
+    failOn = 'reading_notes.delete'
+    await expect(deleteBook('b1')).rejects.toThrow('Failed to fetch')
+    expect(calls.some(([t, op]) => t === 'books' && op === 'delete')).toBe(false)
+  })
+
   it('ログインしていないときに本を消すと、その本のメモも端末から消す', async () => {
     user = null
     await saveReadingNote(note)

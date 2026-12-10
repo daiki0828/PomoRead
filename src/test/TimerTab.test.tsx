@@ -432,6 +432,18 @@ describe('集中のあとにページとメモを聞くカード（Issue #223）
     expect(screen.getAllByRole('region', { name: '読んだところの記録' })).toHaveLength(1)
   })
 
+  it('裏から戻って次の集中が始まっているときに読了まで記録したら、すぐにタイマーを止め、読み終えた本に記録を続けない', () => {
+    const { onSessionComplete } = start()
+    jumpAndReturn(40 * 60 * 1000)
+    expect(screen.getByText('集中', { selector: '.phase-badge' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('何ページまで'), { target: { value: '100' } })
+    fireEvent.click(screen.getByRole('button', { name: '記録' }))
+    expect(screen.getByRole('button', { name: /スタート/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /本を選択/ })).toBeInTheDocument()
+    jumpAndReturn(30 * 60 * 1000)
+    expect(onSessionComplete).toHaveBeenCalledTimes(1)
+  })
+
   it('総ページ数まで記録したら、休憩の終わりでタイマーが止まり、本の選択が空になる', () => {
     const { onSessionComplete } = start()
     jumpAndReturn(25 * 60 * 1000)

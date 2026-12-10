@@ -24,6 +24,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext'
 import type { Book, ReadingNote, Session } from './types'
 import { getBooks, saveBook, saveAllBooks, deleteBook, getSessions, saveSession, getSuggestBooks, getReadingNotes, saveReadingNote, deleteReadingNote, usedLocalFallback, resetLocalFallback } from './lib/db'
 import { recordProgress } from './lib/progress'
+import { createSerialQueue, settleAll } from './lib/serialQueue'
 import { setAdminBooksCache, SUGGEST_BOOKS, getUserSuggestions } from './suggestBooks'
 import { buildReadingIndex } from './lib/japanese'
 import { useStatusBarStyle } from './hooks/useStatusBarStyle'
@@ -172,17 +173,23 @@ function AppInner() {
     localStorage.setItem('pr_theme', theme)
   }, [theme])
 
+  // 保存は 1 つずつ順に送る（同じ本や記録への保存が前後して、古い値で上書きされないように）
+  const [saveQueue] = useState(createSerialQueue)
   const withSync = useCallback(async (fn: () => Promise<void>) => {
     setSyncState('syncing')
-    resetLocalFallback()
     try {
-      await fn()
+      // 「端末に保存した」の印は、順番が来た保存ごとに数え直す
+      const fellBack = await saveQueue(async () => {
+        resetLocalFallback()
+        await fn()
+        return usedLocalFallback()
+      })
       // サーバーに届かず端末に保存したときは「オフライン」にする（次の起動・ログインで送り直す）
-      setSyncState(usedLocalFallback() ? 'offline' : 'synced')
+      setSyncState(fellBack ? 'offline' : 'synced')
     } catch {
       setSyncState('offline')
     }
-  }, [])
+  }, [saveQueue])
 
   const handleAddBook = useCallback((book: Book) => {
     setBooks(prev => [...prev, book])
@@ -215,7 +222,7 @@ function AppInner() {
 
   // 集中のあとのカードで「記録」したとき（Issue #223）。その回のページ、本のいまのページ・状態、メモを保存する
   const handleRecordProgress = useCallback((sessionId: string, endPage: number, body: string) => {
-    const result = recordProgress({ sessions, books, notes }, sessionId, endPage, body, new Date().toISOString(), () => crypto.randomUUID())
+    const result = recordProgress({ sessions, books, notes }, sessionId, endPage, body, new Date().toISOString())
     if (!result) return
     const before = books.find(b => b.id === result.book.id)
     // 総ページ数に届いて読了になったら、お祝いを出す（設定でオンのとき）
@@ -226,11 +233,13 @@ function AppInner() {
       const note = result.note
       setNotes(prev => [...prev.filter(n => n.id !== note.id), note])
     }
-    withSync(async () => {
-      await saveSession(result.session)
-      await saveBook(result.book)
-      if (result.note) await saveReadingNote(result.note)
-    })
+    // 本の保存が失敗しても、記録とメモは送る（メモだけ消えないように）
+    const note = result.note
+    withSync(() => settleAll([
+      () => saveSession(result.session),
+      () => saveBook(result.book),
+      ...(note ? [() => saveReadingNote(note)] : []),
+    ]))
   }, [withSync, books, sessions, notes, bookChanged])
 
   const handleSaveNote = useCallback((note: ReadingNote) => {

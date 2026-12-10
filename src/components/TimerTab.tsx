@@ -367,8 +367,17 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
     const book = books.find(b => b.id === target.bookId)
     if (book && applyProgress(book, endPage).status === 'done') {
       finishedBookIdRef.current = target.bookId
-      // 止まっているときに読み終えたら、すぐに本の選択を外す
-      if (endAtRef.current === null && pausedMsRef.current === null && selectedBookId === target.bookId) setSelectedBookId('')
+      if (selectedBookId === target.bookId) {
+        // 次の集中がもう始まっている（裏から戻ったときなど）なら、すぐに止める。読み終えた本に記録を続けない。
+        // 休憩中なら、休憩の終わりで止める（finishPhase）。止まっているなら、本の選択を外すだけ
+        const active = endAtRef.current !== null || pausedMsRef.current !== null
+        if (active && phaseRef.current === 'focus') {
+          stopRun()
+          setSelectedBookId('')
+        } else if (!active) {
+          setSelectedBookId('')
+        }
+      }
     }
     onRecordProgress?.(target.sessionId, endPage, body)
     setCard(null)

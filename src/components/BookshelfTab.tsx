@@ -145,7 +145,7 @@ function sortBooks(books: Book[], key: SortKey, dir: SortDir): Book[] {
   })
 }
 
-type EditForm = { title: string; author: string; publisher: string; totalPages: number; genre: Genre; isbn: string; ccode: string; catalogNumber: string; ndc: string; memo: string }
+type EditForm = { title: string; author: string; publisher: string; totalPages: number; genre: Genre; isbn: string; ccode: string; catalogNumber: string; ndc: string }
 
 function renderBook(s: SuggestBook) {
   return (
@@ -168,7 +168,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
   const [addErrors, setAddErrors] = useState<FieldErrors>({})
   const [editErrors, setEditErrors] = useState<FieldErrors>({})
   const [editingBookId, setEditingBookId] = useState<string | null>(null)
-  const [editForm, setEditForm] = useState<EditForm>({ title: '', author: '', publisher: '', totalPages: 0, genre: 'その他', isbn: '', ccode: '', catalogNumber: '', ndc: '', memo: '' })
+  const [editForm, setEditForm] = useState<EditForm>({ title: '', author: '', publisher: '', totalPages: 0, genre: 'その他', isbn: '', ccode: '', catalogNumber: '', ndc: '' })
   const [quickTitle, setQuickTitle] = useState('')
   const [showDetails, setShowDetails] = useState(false)
   const [details, setDetails] = useState(emptyDetails)
@@ -301,7 +301,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
 
   const startEdit = (book: Book) => {
     setEditingBookId(book.id)
-    setEditForm({ title: book.title, author: book.author, publisher: book.publisher ?? '', totalPages: book.totalPages, genre: book.genre, isbn: book.isbn ?? '', ccode: book.ccode ?? '', catalogNumber: book.catalogNumber ?? '', ndc: book.ndc ?? '', memo: book.memo ?? '' })
+    setEditForm({ title: book.title, author: book.author, publisher: book.publisher ?? '', totalPages: book.totalPages, genre: book.genre, isbn: book.isbn ?? '', ccode: book.ccode ?? '', catalogNumber: book.catalogNumber ?? '', ndc: book.ndc ?? '' })
   }
 
   const saveEdit = (book: Book) => {
@@ -682,7 +682,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                           onChange={e => setPageInput(e.target.value)}
                           onBlur={() => handlePageInput(book)}
                           onKeyDown={e => e.key === 'Enter' && handlePageInput(book)}
-                          aria-label="いまのページ"
+                          aria-label={`${book.title}のいまのページ`}
                           autoFocus
                         />
                       ) : (
@@ -704,7 +704,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                       value={book.currentPage}
                       onChange={e => handlePageSlider(book, Number(e.target.value))}
                       className="progress-slider"
-                      aria-label="ページ"
+                      aria-label={`${book.title}のページ`}
                     />
                   </div>
                 </div>

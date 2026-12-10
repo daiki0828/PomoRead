@@ -80,7 +80,7 @@ describe('本の詳しい画面', () => {
     fireEvent.click(within(entries()[1]).getByRole('button', { name: 'メモを足す' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: '新しいメモ' } })
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
-    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ bookId: 'b1', sessionId: 's1', page: 80, body: '新しいメモ' }))
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'note-s1', bookId: 'b1', sessionId: 's1', page: 80, body: '新しいメモ' }))
   })
 
   it('「この本のメモを足す」で、集中と関係のないメモを作る', () => {
@@ -119,3 +119,18 @@ describe('本の詳しい画面', () => {
     expect(p.onEdit).toHaveBeenCalled()
   })
 })
+
+describe('本のメモが、ほかで書きかわったとき', () => {
+  it('開いている間に本のメモが変わったら、欄も新しい値を出し、離れても古い値で上書きしない', () => {
+    const onUpdate = vi.fn()
+    const props = { sessions, notes, onBack: vi.fn(), onUpdate, onDelete: vi.fn(), onEdit: vi.fn(), onSaveNote: vi.fn(), onDeleteNote: vi.fn() }
+    const { rerender } = render(<BookDetail book={book} {...props} />)
+    rerender(<BookDetail book={{ ...book, memo: 'ほかで書いた' }} {...props} />)
+    const memo = screen.getByRole('textbox', { name: '本のメモ' })
+    expect(memo).toHaveValue('ほかで書いた')
+    fireEvent.focus(memo)
+    fireEvent.blur(memo)
+    expect(onUpdate).not.toHaveBeenCalled()
+  })
+})
+

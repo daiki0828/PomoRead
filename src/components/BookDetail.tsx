@@ -3,6 +3,7 @@ import { IconChevronLeft, IconPencil, IconTrash, IconPlus } from '@tabler/icons-
 import type { Book, ReadingNote, Session } from '../types'
 import { buildNotebook, type NotebookEntry } from '../lib/readingNotebook'
 import { pickNotePrompt } from '../lib/notePrompts'
+import { sessionNoteId } from '../lib/progress'
 import { formatAuthor } from '../lib/format'
 import NoteView from './NoteView'
 import NoteEditor from './NoteEditor'
@@ -55,7 +56,9 @@ function pagesText(e: Extract<NotebookEntry, { kind: 'session' }>): string | nul
 
 // 本の詳しい画面（Issue #223）。本の情報・進み具合・本のメモ・読書ノート
 export default function BookDetail({ book, sessions, notes, onBack, onUpdate, onDelete, onEdit, editSlot, onSaveNote, onDeleteNote }: Props) {
-  const [memo, setMemo] = useState(book.memo ?? '')
+  // 本のメモは、書いている間だけ手元の値を使い、それ以外は本の値をそのまま出す（ほかで書きかわっても古い値で上書きしない）
+  const [memoDraft, setMemoDraft] = useState<string | null>(null)
+  const memo = memoDraft ?? book.memo ?? ''
   const [onlyWithNotes, setOnlyWithNotes] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [editBody, setEditBody] = useState('')
@@ -77,7 +80,8 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
     const note: ReadingNote = before
       ? { ...before, body: editBody, updatedAt: now }
       : {
-          id: crypto.randomUUID(),
+          // 回のメモは回ごとに決まった id（ほかの端末で書いても同じ行になる）。集中と関係のないメモは新しい id
+          id: editing.sessionId ? sessionNoteId(editing.sessionId) : crypto.randomUUID(),
           bookId: book.id,
           ...(editing.sessionId ? { sessionId: editing.sessionId } : {}),
           ...(editing.page !== undefined ? { page: editing.page } : {}),
@@ -155,8 +159,12 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
         id="book-detail-memo"
         className="book-memo-inline"
         value={memo}
-        onChange={e => setMemo(e.target.value)}
-        onBlur={() => { if (memo !== (book.memo ?? '')) onUpdate({ ...book, memo }) }}
+        onFocus={() => setMemoDraft(book.memo ?? '')}
+        onChange={e => setMemoDraft(e.target.value)}
+        onBlur={() => {
+          if (memoDraft !== null && memoDraft !== (book.memo ?? '')) onUpdate({ ...book, memo: memoDraft })
+          setMemoDraft(null)
+        }}
         placeholder="本全体の感想・まとめなど..."
       />
 

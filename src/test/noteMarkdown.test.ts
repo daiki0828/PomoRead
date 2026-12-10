@@ -133,3 +133,16 @@ describe('applyFormat', () => {
     expect(applyFormat('', { start: 0, end: 0 }, 'rule').body).toBe('---\n')
   })
 })
+
+describe('リストの途中に段落があるとき（書いた順のまま）', () => {
+  it('チェックリスト・段落・チェックリストの順を保つ', () => {
+    expect(parseNote('- [ ] a\ntext\n- [ ] b').map(b => b.kind)).toEqual(['check', 'paragraph', 'check'])
+  })
+  it('箇条書き・段落・箇条書きの順を保つ', () => {
+    expect(parseNote('- a\ntext\n- b').map(b => b.kind)).toEqual(['bullet', 'paragraph', 'bullet'])
+  })
+  it('番号つき・段落・番号つきの順を保つ', () => {
+    expect(parseNote('1. a\ntext\n2. b').map(b => b.kind)).toEqual(['ordered', 'paragraph', 'ordered'])
+  })
+})
+
