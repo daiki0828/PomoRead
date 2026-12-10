@@ -180,6 +180,10 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
   - 集中は本を選んでからでないと始めない（PR #103）
 - 「今日」の判定は端末の日付（`src/lib/format.ts` の `toLocalDate()`）を使う。`toISOString()` は UTC なので使わない
 - 管理者の判定は `get_my_role()`（SECURITY DEFINER）にまとめてある。利用者が自分の `role` を書き換えられないようにするため
+- **iPhone アプリの本物のタブバー**（Issue #202。`ios/App/App/PomoBridgeViewController.swift`・`NativeTabBarPlugin.swift`、Web 側は `src/hooks/useNativeTabBar.ts`）は、Supabase の表 `app_flags` の `native_tab_bar` で、新しいビルドを出さずに止められる。アプリは起動したときに 1 回だけ読み、読めないときは Web の帯を出す
+  - 止める: `UPDATE public.app_flags SET enabled = false, updated_at = now() WHERE key = 'native_tab_bar';`（使うときは `true`）。値を変えたら、アプリを開き直すと効く
+  - iOS 26 以上のアプリでだけ出る。iOS 25 以下・Web・Android は、いままでの帯のまま
+  - iPhone 側（Swift）のコードは PR では確かめられない。承認後の Codemagic のビルドで初めてビルドされ、TestFlight で動きを確かめる
 - 手元で `npm run build` した画面を開くと、Supabase の接続先（環境変数）がないので起動エラーになる。確かめるときは、公開用の URL とキーを環境変数で渡してビルドする
 
 ## 期限のあるもの

@@ -17,6 +17,8 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		33C7F7F26F01438883731879 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F7884D51C9B4A22B040A192 /* App.swift */; };
 		EF85F05F5C6E4E17A1B6542A /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB448452BAB7485E942BCE9A /* CapacitorView.swift */; };
+		8A5FA80D30339369EC93B30D /* PomoBridgeViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7CA25D10B63FEBCF3B2F0CD /* PomoBridgeViewController.swift */; };
+		501B100DB2A33D0B3CFCD0DD /* NativeTabBarPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43BBD67E9CAE84FCCFEA10C8 /* NativeTabBarPlugin.swift */; };
 		7B4C1D6EFAD24D80A9078466 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E3E985FF44F4294A656C498 /* SceneDelegate.swift */; };
 /* End PBXBuildFile section */
 
@@ -32,6 +34,8 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		5F7884D51C9B4A22B040A192 /* App.swift */ = {isa = PBXFileReference; name = "App.swift"; path = "App.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 		DB448452BAB7485E942BCE9A /* CapacitorView.swift */ = {isa = PBXFileReference; name = "CapacitorView.swift"; path = "CapacitorView.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
+		A7CA25D10B63FEBCF3B2F0CD /* PomoBridgeViewController.swift */ = {isa = PBXFileReference; name = "PomoBridgeViewController.swift"; path = "PomoBridgeViewController.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
+		43BBD67E9CAE84FCCFEA10C8 /* NativeTabBarPlugin.swift */ = {isa = PBXFileReference; name = "NativeTabBarPlugin.swift"; path = "NativeTabBarPlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 		4E3E985FF44F4294A656C498 /* SceneDelegate.swift */ = {isa = PBXFileReference; name = "SceneDelegate.swift"; path = "SceneDelegate.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 /* End PBXFileReference section */
 
@@ -76,6 +80,8 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 				5F7884D51C9B4A22B040A192 /* App.swift */,
 				DB448452BAB7485E942BCE9A /* CapacitorView.swift */,
+				A7CA25D10B63FEBCF3B2F0CD /* PomoBridgeViewController.swift */,
+				43BBD67E9CAE84FCCFEA10C8 /* NativeTabBarPlugin.swift */,
 				4E3E985FF44F4294A656C498 /* SceneDelegate.swift */,
 			);
 			path = App;
@@ -165,6 +171,8 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				33C7F7F26F01438883731879 /* App.swift in Sources */,
 				EF85F05F5C6E4E17A1B6542A /* CapacitorView.swift in Sources */,
+				8A5FA80D30339369EC93B30D /* PomoBridgeViewController.swift in Sources */,
+				501B100DB2A33D0B3CFCD0DD /* NativeTabBarPlugin.swift in Sources */,
 				7B4C1D6EFAD24D80A9078466 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
