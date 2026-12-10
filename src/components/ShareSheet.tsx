@@ -30,19 +30,21 @@ export default function ShareSheet({ books, sessions, onClose }: Props) {
   useEffect(() => {
     if (empty) return
     let cancelled = false
-    let url: string | null = null
     drawSummaryImage(summary, shape)
       .then(blob => {
         if (cancelled) return
-        url = URL.createObjectURL(blob)
-        setDrawn({ period: summary.period, shape, blob, url })
+        setDrawn({ period: summary.period, shape, blob, url: URL.createObjectURL(blob) })
       })
       .catch(() => { if (!cancelled) setError('画像を作れませんでした') })
-    return () => {
-      cancelled = true
-      if (url) URL.revokeObjectURL(url)
-    }
+    return () => { cancelled = true }
   }, [summary, shape, empty])
+
+  // 見本の画像の URL は、次の画像に替わったとき（または閉じたとき）に取り消す。描き直しの間は今の画像を出したままにする
+  const drawnUrl = drawn?.url
+  useEffect(() => {
+    if (!drawnUrl) return
+    return () => URL.revokeObjectURL(drawnUrl)
+  }, [drawnUrl])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }

@@ -131,3 +131,18 @@ describe('ふり返りの共有: 画像の形', () => {
     expect(shareImage.mock.calls[0][0].fileName).toMatch(/-wide\.png$/)
   })
 })
+
+describe('ふり返りの共有: 見本の画像', () => {
+  it('記録が更新されて描き直す間は、今の見本の画像を取り消さない（壊れた画像を出さない）', async () => {
+    const revoke = vi.fn()
+    URL.revokeObjectURL = revoke
+    drawSummaryImage.mockClear()
+    const { rerender } = render(<StatsTab books={[]} sessions={[s('2026-12-09', 25)]} />)
+    fireEvent.click(screen.getByRole('button', { name: '共有' }))
+    expect(await screen.findByAltText('共有する画像の見本')).toBeInTheDocument()
+    drawSummaryImage.mockImplementationOnce(() => new Promise<Blob>(() => {}))
+    rerender(<StatsTab books={[]} sessions={[s('2026-12-09', 25), s('2026-12-09', 30)]} />)
+    await waitFor(() => expect(drawSummaryImage.mock.calls.length).toBeGreaterThanOrEqual(2))
+    expect(revoke).not.toHaveBeenCalled()
+  })
+})

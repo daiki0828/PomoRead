@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { summarize, formatMinutes, shareText, ellipsize } from '../lib/shareStats'
+import { summarize, formatMinutes, shareText, ellipsize, showBarLabel } from '../lib/shareStats'
 import { calcStreak } from '../lib/streak'
 import type { Book, Session } from '../types'
 
@@ -153,5 +153,29 @@ describe('calcStreak（移す前と同じ答え）', () => {
     expect(calcStreak([s('2026-12-07'), s('2026-12-08')], NOW).current).toBe(0)
     expect(calcStreak([s('2026-12-01'), s('2026-12-02'), s('2026-12-03'), s('2026-12-09')], NOW).best).toBe(3)
     expect(calcStreak([], NOW)).toEqual({ current: 0, best: 0 })
+  })
+})
+
+describe('shareText の長さ', () => {
+  it('とても長い本の名前は 60 字で…にして、X の 280 字に収める', () => {
+    const long = 'あ'.repeat(300)
+    const t = shareText(summarize([s('2026-12-09', 25, 'z', long)], 'today', NOW))
+    expect(t).toContain(`『${'あ'.repeat(59)}…』`)
+    expect(Array.from(t).length).toBeLessThanOrEqual(280)
+  })
+})
+
+describe('showBarLabel', () => {
+  it('今月は 1・5 の倍数・最後の日。最後の日と近い 5 の倍数（2 日以内）は出さない', () => {
+    const shown = (n: number) => Array.from({ length: n }, (_, i) => i).filter(i => showBarLabel('month', i, n)).map(i => i + 1)
+    expect(shown(10)).toEqual([1, 5, 10])
+    expect(shown(26)).toEqual([1, 5, 10, 15, 20, 26])
+    expect(shown(31)).toEqual([1, 5, 10, 15, 20, 25, 31])
+    expect(shown(2)).toEqual([2])
+    expect(shown(1)).toEqual([1])
+  })
+  it('一週間と今年は全部出す', () => {
+    expect(Array.from({ length: 7 }, (_, i) => showBarLabel('week', i, 7)).every(Boolean)).toBe(true)
+    expect(Array.from({ length: 12 }, (_, i) => showBarLabel('year', i, 12)).every(Boolean)).toBe(true)
   })
 })

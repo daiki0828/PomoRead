@@ -1,4 +1,4 @@
-import { ellipsize, formatMinutes, type ShareSummary } from './shareStats'
+import { ellipsize, formatMinutes, showBarLabel, type ShareSummary } from './shareStats'
 import type { Celebration } from './celebrations'
 
 const W = 1080
@@ -127,9 +127,7 @@ function drawBars(ctx: CanvasRenderingContext2D, s: ShareSummary, left: number, 
     const x = x0 + slot * i + (slot - barW) / 2
     ctx.fillStyle = b.min === 0 ? C.accentDim : last ? C.accent : C.accentSoft
     ctx.beginPath(); ctx.roundRect(x, baseY - bh, barW, bh, [Math.min(10, barW / 2), Math.min(10, barW / 2), 0, 0]); ctx.fill()
-    // 今月は日が多いので、1・5・10…と最後の日だけ書く
-    const showLabel = s.period !== 'month' || i === 0 || last || (i + 1) % 5 === 0
-    if (showLabel) text(ctx, b.label, x + barW / 2, baseY + 44, 24, last ? 700 : 500, last ? C.accent : C.muted, 'center')
+    if (showBarLabel(s.period, i, n)) text(ctx, b.label, x + barW / 2, baseY + 44, 24, last ? 700 : 500, last ? C.accent : C.muted, 'center')
   })
 }
 
@@ -180,7 +178,7 @@ function hero(ctx: CanvasRenderingContext2D, s: ShareSummary, x: number, y: numb
   const room = w - IN * 2 - ctx.measureText(countText).width - 32
   // 時間が長くて右の回数に重なりそうなら、数字を小さくする
   let big = baseBig
-  while (big > 64 && measureMixed(ctx, formatMinutes(s.totalMin), big, big * 0.42) > room) big -= 8
+  while (big > 36 && measureMixed(ctx, formatMinutes(s.totalMin), big, big * 0.42) > room) big -= 8
   const base = y + h - 40
   drawMixed(ctx, formatMinutes(s.totalMin), x + IN - 4, base, big, big * 0.42, '#FFFFFF')
   text(ctx, countText, x + w - IN, base, 32, 700, 'rgba(255,255,255,0.9)', 'right')

@@ -128,9 +128,20 @@ export function formatMinutes(min: number): string {
 
 const HEAD: Record<SharePeriod, string> = { today: '今日は', week: '一週間で', month: '今月は', year: '今年は' }
 
+/** 棒グラフの下に日付を書くか。今月は日が多いので 1・5 の倍数・最後の日だけ。最後の日のすぐ近く（2 日以内）は重なるので出さない */
+export function showBarLabel(period: SharePeriod, i: number, n: number): boolean {
+  if (period !== 'month') return true
+  if (i === n - 1) return true
+  return (i === 0 || (i + 1) % 5 === 0) && n - 1 - i > 2
+}
+
+const TITLE_MAX = 60
+
 export function shareText(s: ShareSummary): string {
   const others = s.books.length - 1 + s.moreBooks
-  const book = s.books.length > 0 ? `『${s.books[0]}』${others > 0 ? `ほか${others}冊` : ''} ` : ''
+  // X の 280 字に収まるよう、本の名前は 60 字までにする
+  const title = s.books.length > 0 ? ellipsize(s.books[0], TITLE_MAX, t => Array.from(t).length) : ''
+  const book = s.books.length > 0 ? `『${title}』${others > 0 ? `ほか${others}冊` : ''} ` : ''
   return `${HEAD[s.period]} ${formatMinutes(s.totalMin)} 読書しました。${book}#PomoRead #読書 #読書記録 https://pomoread.com`
 }
 
