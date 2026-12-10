@@ -260,7 +260,7 @@ function AppInner() {
       {barKind === 'bottom' && <TabBar {...tabProps} />}
 
       {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
-      {showTutorial && <TutorialOverlay onDone={() => setShowTutorial(false)} onTabChange={setTab} />}
+      {showTutorial && <TutorialOverlay nativeTabBar={nativeBarActive} onDone={() => setShowTutorial(false)} onTabChange={setTab} />}
       {feedbackAlert && (
         <div className="feedback-toast" role="status">
           <IconMessageCircle size={18} className="feedback-toast-icon" />

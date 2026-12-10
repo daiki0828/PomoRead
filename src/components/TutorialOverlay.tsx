@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { IconSparkles, IconClock, IconBooks, IconChartBar, IconSettings } from '@tabler/icons-react'
+import { NativeTabBar, type TabFrame } from '../lib/nativeTabBar'
 
 const TUTORIAL_KEY = 'pr_tutorial_done'
 interface Rect { top: number; left: number; width: number; height: number }
@@ -79,17 +80,40 @@ export function shouldShowTutorial() {
   return !localStorage.getItem(TUTORIAL_KEY)
 }
 
+const TAB_LABEL: Record<TabName, string> = { timer: 'タイマー', bookshelf: '本棚', stats: '統計', settings: '設定' }
+
 interface Props {
   onDone: () => void
   onTabChange: (tab: TabName) => void
+  /** iPhone アプリの本物のタブバーを使っているとき（Issue #202）。光の枠ではなく、下向きの矢印でタブを指す */
+  nativeTabBar?: boolean
 }
 
-export default function TutorialOverlay({ onDone, onTabChange }: Props) {
+export default function TutorialOverlay({ onDone, onTabChange, nativeTabBar = false }: Props) {
   const [step, setStep] = useState(0)
   const [spotRect, setSpotRect] = useState<Rect | null>(null)
+  const [frames, setFrames] = useState<TabFrame[] | null>(null)
 
   const current = STEPS[step]
   const isLast = step === STEPS.length - 1
+  // 本物のタブバーで、タブを説明するステップ（タブを指す矢印を出す）
+  const nativeTabStep = nativeTabBar && !!current.selector && !!current.tab
+  const arrowFrame = nativeTabStep ? frames?.find(f => f.tab === current.tab) ?? null : null
+
+  // 本物のタブバーは、チュートリアルの間は押せなくする（途中でタブを押してステップとずれないように）。
+  // 閉じたら（完了・スキップ・幕を押す）押せるように戻す
+  useEffect(() => {
+    if (!nativeTabBar) return
+    NativeTabBar.setInteractive({ interactive: false }).catch(() => {})
+    let cancelled = false
+    NativeTabBar.getTabFrames()
+      .then(({ frames }) => { if (!cancelled) setFrames(frames) })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+      NativeTabBar.setInteractive({ interactive: true }).catch(() => {})
+    }
+  }, [nativeTabBar])
 
   // チュートリアル中はページスクロールを無効化
   useEffect(() => {
@@ -105,12 +129,13 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
 
   // スポットライトを当てる要素の位置を測る
   const measure = useCallback(() => {
-    const el = current.selector ? document.querySelector(current.selector) : null
+    // 本物のタブバーは Web の画面の外にあるので、光の枠は当てない
+    const el = current.selector && !nativeTabBar ? document.querySelector(current.selector) : null
     if (!el) { setSpotRect(null); return }
     const r = el.getBoundingClientRect()
     const pad = 8
     setSpotRect({ top: r.top - pad, left: r.left - pad, width: r.width + pad * 2, height: r.height + pad * 2 })
-  }, [current.selector])
+  }, [current.selector, nativeTabBar])
 
   // ステップを移る。タブの切り替えも同じタイミングで行い、スポットライトが動き始めるのとそろえる
   // （ステップとタブは同じ描き直しでまとめて変わるので、切り替えたあとのボタンの位置へ最初から向かう）
@@ -141,6 +166,10 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
 
   // ツールチップ位置: スポットライトの下、なければ画面中央
   const tooltipStyle = (() => {
+    if (arrowFrame) {
+      // 本物のタブバーの少し上に置き、カードの下の矢印でタブを指す
+      return { left: '50%', translate: '-50% 0', bottom: 'calc(var(--native-tab-bar-height, 0px) + 28px)' } as React.CSSProperties
+    }
     if (!spotRect) {
       // 出てくるときのアニメーションが transform を動かすので、真ん中に寄せるのは translate で行う
       // （transform で寄せると、アニメーションの間だけ打ち消されて右下にずれて見える）
@@ -175,11 +204,20 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
         />
       )}
 
+      {/* 本物のタブバーのタブを指す、下向きの矢印 */}
+      {arrowFrame && (
+        <div
+          className="tutorial-arrow"
+          aria-hidden="true"
+          style={{ left: `${arrowFrame.left + arrowFrame.width / 2}px` }}
+        />
+      )}
+
       {/* ツールチップ */}
       {/* 真ん中のカードとスポットライトのそばのカードは、置き方が違うので滑らせると斜めに大きく動く。
           置き方が変わるときは key を変えてカードを出し直す（ふわっと出る） */}
       <div
-        key={spotRect ? 'spot' : 'center'}
+        key={arrowFrame ? 'native' : spotRect ? 'spot' : 'center'}
         className="tutorial-tooltip"
         style={tooltipStyle}
         onClick={e => e.stopPropagation()}
@@ -193,6 +231,7 @@ export default function TutorialOverlay({ onDone, onTabChange }: Props) {
 
         <div className="tutorial-step" key={step}>
           <h3 className="tutorial-title">{current.icon}{current.title}</h3>
+          {nativeTabStep && current.tab && <p className="tutorial-native-hint">下の{TAB_LABEL[current.tab]}のタブ</p>}
           <ul className="tutorial-desc-list">
             {current.desc.map((line, i) => (
               <li key={i}>{line}</li>
