@@ -11,7 +11,7 @@ let rows: Record<string, unknown[]> = {} // 読み込み（select）で返す行
 function builder(table: string) {
   let op = 'select'
   const b: Record<string, unknown> = {}
-  for (const name of ['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'order']) {
+  for (const name of ['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'order', 'range']) {
     b[name] = (...args: unknown[]) => {
       if (['select', 'insert', 'upsert', 'update', 'delete'].includes(name)) op = name
       calls.push([table, name, args])

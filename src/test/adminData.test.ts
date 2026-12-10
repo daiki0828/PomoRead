@@ -13,7 +13,8 @@ const tables: Record<string, unknown[]> = {
 vi.mock('../lib/supabase', () => ({
   supabase: {
     from: vi.fn((t: string) => ({
-      select: () => ({ order: () => Promise.resolve({ data: tables[t], error: null }) }),
+      // 1000 行ずつ分けて読む（order を 2 回、range で範囲）
+      select: () => ({ order: () => ({ order: () => ({ range: () => Promise.resolve({ data: tables[t], error: null }) }) }) }),
     })),
   },
 }))
