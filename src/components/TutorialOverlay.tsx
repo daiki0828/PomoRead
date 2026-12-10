@@ -89,6 +89,26 @@ interface Props {
   nativeTabBar?: boolean
 }
 
+const TOOLTIP_W = 320
+/** しっぽの根もとの幅の半分と、カードの角の丸みをよける幅 */
+const TAIL_HALF = 12
+const TAIL_INSET = 24
+/** カードの下のふちから、本物のタブバーの上までの高さ */
+export const TAIL_H = 26
+
+/**
+ * 本物のタブバーのタブを指す、吹き出しのしっぽの形（画面の左はしからの位置）。
+ * 根もとはカード（画面の真ん中・幅 320px）の下のふちの中に収め、先はタブの真ん中に置く。
+ */
+export function bubbleTail(tipX: number, viewportW: number): { baseLeft: number; baseRight: number; tip: number } {
+  const cardW = Math.min(TOOLTIP_W, viewportW)
+  const cardLeft = (viewportW - cardW) / 2
+  const min = cardLeft + TAIL_INSET
+  const max = cardLeft + cardW - TAIL_INSET
+  const center = Math.min(Math.max(tipX, min), max)
+  return { baseLeft: center - TAIL_HALF, baseRight: center + TAIL_HALF, tip: tipX }
+}
+
 export default function TutorialOverlay({ onDone, onTabChange, nativeTabBar = false }: Props) {
   const [step, setStep] = useState(0)
   const [spotRect, setSpotRect] = useState<Rect | null>(null)
@@ -182,7 +202,7 @@ export default function TutorialOverlay({ onDone, onTabChange, nativeTabBar = fa
   const tooltipStyle = (() => {
     if (arrowFrame) {
       // 本物のタブバーの少し上に置き、カードの下の矢印でタブを指す
-      return { left: '50%', translate: '-50% 0', bottom: 'calc(var(--native-tab-bar-height, 0px) + 28px)' } as React.CSSProperties
+      return { left: '50%', translate: '-50% 0', bottom: `calc(var(--native-tab-bar-height, 0px) + ${TAIL_H + 4}px)` } as React.CSSProperties
     }
     if (!spotRect) {
       // 出てくるときのアニメーションが transform を動かすので、真ん中に寄せるのは translate で行う
@@ -190,7 +210,7 @@ export default function TutorialOverlay({ onDone, onTabChange, nativeTabBar = fa
       return { top: '50%', left: '50%', translate: '-50% -50%' } as React.CSSProperties
     }
     const gap = 14
-    const tooltipW = 320
+    const tooltipW = TOOLTIP_W
     const belowY = spotRect.top + spotRect.height + gap
     const aboveY = spotRect.top - gap
     const leftX = Math.max(12, Math.min(
@@ -218,14 +238,23 @@ export default function TutorialOverlay({ onDone, onTabChange, nativeTabBar = fa
         />
       )}
 
-      {/* 本物のタブバーのタブを指す、下向きの矢印 */}
-      {arrowFrame && (
-        <div
-          className="tutorial-arrow"
-          aria-hidden="true"
-          style={{ left: `${arrowFrame.left + arrowFrame.width / 2}px` }}
-        />
-      )}
+      {/* 本物のタブバーのタブを指す、カードの下のふちから伸びる吹き出しのしっぽ */}
+      {arrowFrame && (() => {
+        const vw = window.innerWidth
+        const t = bubbleTail(arrowFrame.left + arrowFrame.width / 2, vw)
+        return (
+          <svg
+            className="tutorial-arrow"
+            aria-hidden="true"
+            width={vw}
+            height={TAIL_H}
+            viewBox={`0 0 ${vw} ${TAIL_H}`}
+          >
+            {/* 根もとはカードに 1px 重ねて、つなぎ目を見せない */}
+            <polygon points={`${t.baseLeft},-1 ${t.baseRight},-1 ${t.tip},${TAIL_H}`} />
+          </svg>
+        )
+      })()}
 
       {/* ツールチップ */}
       {/* 真ん中のカードとスポットライトのそばのカードは、置き方が違うので滑らせると斜めに大きく動く。
