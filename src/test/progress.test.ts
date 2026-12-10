@@ -145,3 +145,27 @@ describe('setSessionPage（本の画面で、回の「何ページまで」を�
     expect(setSessionPage({ sessions: [s1], books: [], notes: [] }, 's1', 10)).toBeNull()
   })
 })
+
+describe('setSessionPage: 本棚で動かしたページを戻さない（Issue #235 のレビュー）', () => {
+  const old = session({ id: 'old', endedAt: '2026-12-01T09:00:00Z' })
+  const newer = session({ id: 'new', endedAt: '2026-12-10T09:00:00Z' })
+
+  it('ページのない古い回に入れても、あとに回があれば本のページは変えない', () => {
+    const r = setSessionPage({ sessions: [old, newer], books: [book({ currentPage: 120 })], notes: [] }, 'old', 30)
+    expect(r?.session.endPage).toBe(30)
+    expect(r?.book.currentPage).toBe(120)
+  })
+
+  it('ページのない、いちばん新しい回に入れたときは、本のページより大きいときだけ本を進める', () => {
+    const low = setSessionPage({ sessions: [old, newer], books: [book({ currentPage: 120 })], notes: [] }, 'new', 30)
+    expect(low?.book.currentPage).toBe(120)
+    const high = setSessionPage({ sessions: [old, newer], books: [book({ currentPage: 120 })], notes: [] }, 'new', 150)
+    expect(high?.book.currentPage).toBe(150)
+  })
+
+  it('いちばん新しい回のページが、本棚で動かしたあとの本のページと違うなら、直しても本は変えない', () => {
+    const s = session({ id: 's', endedAt: '2026-12-10T09:00:00Z', endPage: 80 })
+    const r = setSessionPage({ sessions: [s], books: [book({ currentPage: 200 })], notes: [] }, 's', 70)
+    expect(r?.book.currentPage).toBe(200)
+  })
+})

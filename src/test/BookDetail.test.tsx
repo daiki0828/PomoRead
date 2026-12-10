@@ -208,6 +208,18 @@ describe('回の「何ページまで」を入れる・直す（Issue #235）', 
     expect(within(s2).getByRole('button', { name: '保存' })).toBeDisabled()
   })
 
+  it('Enter キー（スマホの「完了」）でも保存できる', () => {
+    const props = setupPage()
+    const s2 = entries()[0]
+    fireEvent.click(within(s2).getByRole('button', { name: 'ページを直す' }))
+    const input = within(s2).getByLabelText('何ページまで')
+    fireEvent.change(input, { target: { value: '115' } })
+    const form = input.closest('form')
+    expect(form).not.toBeNull()
+    fireEvent.submit(form as HTMLFormElement)
+    expect(props.onSetPage).toHaveBeenCalledWith('s2', 115)
+  })
+
   it('「やめる」で閉じ、何も変えない', () => {
     const props = setupPage()
     const s2 = entries()[0]

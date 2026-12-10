@@ -47,7 +47,10 @@ function PageForm({ sessionId, initial, totalPages, onSave, onCancel }: {
         : null
   const id = `page-${sessionId}`
   return (
-    <div className="notebook-page-form">
+    <form
+      className="notebook-page-form"
+      onSubmit={e => { e.preventDefault(); if (reason === null) onSave(page) }}
+    >
       <label htmlFor={id}>何ページまで</label>
       <input
         id={id}
@@ -63,9 +66,9 @@ function PageForm({ sessionId, initial, totalPages, onSave, onCancel }: {
       />
       {totalPages > 0 && <span className="after-focus-total">/ {totalPages}</span>}
       <button type="button" className="btn-ghost" onClick={onCancel}>やめる</button>
-      <button type="button" className="btn-primary" onClick={() => { if (reason === null) onSave(page) }} disabled={reason !== null}>保存</button>
+      <button type="submit" className="btn-primary" disabled={reason !== null}>保存</button>
       {reason && <p className="hint" id={`${id}-hint`}>{reason}</p>}
-    </div>
+    </form>
   )
 }
 

@@ -69,8 +69,7 @@ export function recordProgress(
 
 /**
  * 本の画面で、回の「何ページまで」を入れる・直す（Issue #235）。
- * 直した回が、ページのある回のうちいちばん新しい回なら、本のいまのページも直す（入れ間違いを小さく直せるように）。
- * それより前の回なら、本のいまのページは変えない（あとの回のほうが新しい読み進みのため）。
+ * 本のいまのページを動かすかどうかは、下のコメントの決まりによる（本棚で動かしたページを戻さないため）。
  * その回のメモがあれば、メモのページもそろえる
  */
 export function setSessionPage(
@@ -89,13 +88,22 @@ export function setSessionPage(
     : Math.max(0, endPage)
   const session: Session = { ...before, endPage: page }
 
-  // 直したあとで、ページのある回のうちいちばん新しい回か（同じ時刻なら、あとに入った回を新しいとみなす）
-  const withPage = state.sessions
+  // 本のいまのページは、本棚でも動かせる。本棚で動かしたページを、回のページで昔の値に戻さないように、
+  // 本を動かすのは次のどちらかのときだけにする
+  //   1. 前からページのあった回で、それがいちばん新しい（ページのある回のうち）回で、そのページが本のいまのページと同じ
+  //      （本のいまのページを決めた回の入れ間違いを直す。小さくしてもよい）
+  //   2. ページのなかった回で、それがその本のいちばん新しい回で、入れたページが本のいまのページより大きい
+  const ordered = (list: Session[]) => list
     .map((s, i) => ({ s: s.id === sessionId ? session : s, i }))
-    .filter(({ s }) => s.bookId === bookBefore.id && s.endPage !== undefined && s.endPage !== null)
+    .filter(({ s }) => s.bookId === bookBefore.id)
     .sort((a, b) => sessionTime(a.s) - sessionTime(b.s) || a.i - b.i)
-  const isLatest = withPage[withPage.length - 1]?.s.id === sessionId
-  const book = isLatest ? applyProgress(bookBefore, page) : bookBefore
+  const all = ordered(state.sessions)
+  const withPage = all.filter(({ s }) => s.endPage !== undefined && s.endPage !== null)
+  const hadPage = before.endPage !== undefined && before.endPage !== null
+  const moves = hadPage
+    ? withPage[withPage.length - 1]?.s.id === sessionId && before.endPage === bookBefore.currentPage
+    : all[all.length - 1]?.s.id === sessionId && page > bookBefore.currentPage
+  const book = moves ? applyProgress(bookBefore, page) : bookBefore
   const finished = bookBefore.status !== 'done' && book.status === 'done'
 
   const existing = state.notes.find(n => n.sessionId === sessionId)
