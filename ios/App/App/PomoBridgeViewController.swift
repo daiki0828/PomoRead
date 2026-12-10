@@ -12,6 +12,8 @@ class PomoBridgeViewController: CAPBridgeViewController, UITabBarDelegate {
     /// いま並んでいるタブの名前（Web 側の Tab と同じ: timer・bookshelf・stats・admin・settings）
     private(set) var order: [String] = []
     private var hasState = false
+    /// いま並んでいるタブと、それぞれ押せるかどうか。変わったときだけタブを作り直す
+    private var itemsKey: [String] = []
     /// はじめは隠しておき、Web 側から「出してよい」（setVisible）が来てから出す。
     /// 起動時の画面の上に、一瞬だけタブバーが出ないように
     private var wantsVisible = false
@@ -85,7 +87,12 @@ class PomoBridgeViewController: CAPBridgeViewController, UITabBarDelegate {
         let next = isAdmin
             ? ["timer", "bookshelf", "stats", "admin", "settings"]
             : ["timer", "bookshelf", "stats", "settings"]
-        if next != order {
+        let enabled = next.map { !(timerRunning && ($0 == "bookshelf" || $0 == "stats")) }
+        // iOS 26 では、並んでいるタブの isEnabled を変えても、タブを選び直すまで灰色にならない。
+        // 並びか、押せる・押せないが変わったときは、タブを作り直してすぐに見た目へ反映する
+        let key = zip(next, enabled).map { "\($0):\($1)" }
+        if key != itemsKey {
+            itemsKey = key
             order = next
             tabBar.items = next.enumerated().map { index, name in
                 let s = Self.symbols[name] ?? (name, "circle")
@@ -95,12 +102,12 @@ class PomoBridgeViewController: CAPBridgeViewController, UITabBarDelegate {
                     selectedImage: UIImage(systemName: s.image + ".fill")
                 )
                 item.tag = index
+                item.isEnabled = enabled[index]
                 return item
             }
         }
         for (index, item) in (tabBar.items ?? []).enumerated() {
             let name = order[index]
-            item.isEnabled = !(timerRunning && (name == "bookshelf" || name == "stats"))
             if name == "admin" {
                 item.badgeValue = feedbackUnread > 0 ? String(feedbackUnread) : nil
             }

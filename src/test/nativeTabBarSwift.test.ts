@@ -18,3 +18,12 @@ describe('本物のタブバーの見た目（Swift）', () => {
     expect(swift).toMatch(/backgroundColor\s*=/)
   })
 })
+
+// iOS 26 では、すでに並んでいるタブの isEnabled を変えても、タブを選び直すまで灰色にならなかった（TestFlight のビルド 196）。
+// 押せる・押せないが変わったときは、タブを作り直して、すぐに見た目へ反映する
+describe('タイマーを始めたら、すぐに本棚と統計を灰色にする（Swift）', () => {
+  it('押せる・押せないの並びが変わったら、タブを作り直す', () => {
+    expect(swift).toMatch(/itemsKey/)
+    expect(swift).toMatch(/if key != itemsKey/)
+  })
+})
