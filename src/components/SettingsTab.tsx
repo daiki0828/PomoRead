@@ -8,6 +8,7 @@ import { submitFeedback } from '../lib/db'
 import { supabase } from '../lib/supabase'
 import { BusyLabel } from './Busy'
 import { withTimeout, TimeoutError, errorText, TIMEOUT_MS } from '../lib/withTimeout'
+import { isCelebrateEnabled, setCelebrateEnabled } from '../lib/celebrations'
 
 interface Props {
   theme: Theme
@@ -35,6 +36,7 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth, on
   const [passwordSuccess, setPasswordSuccess] = useState(false)
   const [passwordSubmitting, setPasswordSubmitting] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [celebrate, setCelebrate] = useState(isCelebrateEnabled)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -218,6 +220,24 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth, on
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="settings-section">
+        <h2 className="settings-section-title">お祝い</h2>
+        <label className="settings-switch">
+          <span>
+            <span id="celebrate-label" className="settings-switch-title">お祝いの画面を表示する</span>
+            <small id="celebrate-desc">本を読み終えたときと、続けて読んだ日数が 7・30・100・365 日になったときに出ます</small>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-labelledby="celebrate-label"
+            aria-describedby="celebrate-desc"
+            checked={celebrate}
+            onChange={e => { setCelebrate(e.target.checked); setCelebrateEnabled(e.target.checked) }}
+          />
+        </label>
       </section>
 
       <section className="settings-section">

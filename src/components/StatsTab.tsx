@@ -4,10 +4,12 @@ import {
   LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
-import { IconQuestionMark, IconLayoutGrid, IconTrendingUp, IconBooks, IconChartPie, IconFlame, IconCalendar, IconRun, IconChartBar, IconSum } from '@tabler/icons-react'
+import { IconShare, IconQuestionMark, IconLayoutGrid, IconTrendingUp, IconBooks, IconChartPie, IconFlame, IconCalendar, IconRun, IconChartBar, IconSum } from '@tabler/icons-react'
 import type { Book, Session } from '../types'
 import HelpModal from './HelpModal'
+import ShareSheet from './ShareSheet'
 import { toLocalDate, parseLocalDate } from '../lib/format'
+import { calcStreak } from '../lib/streak'
 
 const STATS_HELP = [
   {
@@ -331,41 +333,6 @@ function getLast7Days() {
   })
 }
 
-function calcStreak(sessions: Session[]): { current: number; best: number } {
-  if (sessions.length === 0) return { current: 0, best: 0 }
-  const dates = new Set(sessions.map(s => s.date))
-
-  // current streak (from today backwards)
-  let current = 0
-  const todayBase = new Date()
-  todayBase.setHours(0, 0, 0, 0)
-  for (let i = 0; ; i++) {
-    const d = new Date(todayBase)
-    d.setDate(todayBase.getDate() - i)
-    if (dates.has(toLocalDate(d))) {
-      current++
-    } else {
-      break
-    }
-  }
-
-  // best streak
-  const sorted = Array.from(dates).sort()
-  let best = 0
-  let run = 0
-  for (let i = 0; i < sorted.length; i++) {
-    if (i === 0) {
-      run = 1
-    } else {
-      const prev = parseLocalDate(sorted[i - 1])
-      prev.setDate(prev.getDate() + 1)
-      run = toLocalDate(prev) === sorted[i] ? run + 1 : 1
-    }
-    if (run > best) best = run
-  }
-  return { current, best }
-}
-
 function getMonthlyData(sessions: Session[]): { month: string; 集中時間: number }[] {
   if (sessions.length === 0) return []
   const months = sessions.map(s => s.date.slice(0, 7)).sort()
@@ -556,6 +523,7 @@ function MonthCalendar({ sessions }: { sessions: Session[] }) {
 
 export default function StatsTab({ books, sessions }: Props) {
   const [showHelp, setShowHelp] = useState(false)
+  const [showShare, setShowShare] = useState(false)
   const [nowMs] = useState(() => Date.now())
   const [windowWidth, setWindowWidth] = useState(() => window.innerWidth)
   useEffect(() => {
@@ -635,7 +603,12 @@ export default function StatsTab({ books, sessions }: Props) {
         <HelpModal title="統計の見方" items={STATS_HELP} onClose={() => setShowHelp(false)} />,
         document.body
       )}
+      {showShare && <ShareSheet books={books} sessions={sessions} onClose={() => setShowShare(false)} />}
       <div className="tab-help-row">
+        <button className="help-btn" onClick={() => setShowShare(true)}>
+          <IconShare size={15} />
+          共有
+        </button>
         <button className="help-btn" onClick={() => setShowHelp(true)}>
           <IconQuestionMark size={15} />
           使い方
