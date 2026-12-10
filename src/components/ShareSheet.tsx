@@ -1,21 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconX, IconShare } from '@tabler/icons-react'
-import type { Session } from '../types'
-import { summarize, formatMinutes, shareText, type SharePeriod } from '../lib/shareStats'
+import type { Book, Session } from '../types'
+import { summarize, formatMinutes, shareText, PERIOD_LABEL, type SharePeriod } from '../lib/shareStats'
 import { drawSummaryImage } from '../lib/shareImage'
 import { shareImage } from '../lib/native'
 import { toLocalDate } from '../lib/format'
 
+const PERIODS: SharePeriod[] = ['today', 'week', 'month', 'year']
+
 interface Props {
+  books: Book[]
   sessions: Session[]
   onClose: () => void
 }
 
-export default function ShareSheet({ sessions, onClose }: Props) {
+export default function ShareSheet({ books, sessions, onClose }: Props) {
   const [period, setPeriod] = useState<SharePeriod>('today')
   const [now] = useState(() => new Date())
-  const summary = useMemo(() => summarize(sessions, period, now), [sessions, period, now])
+  const summary = useMemo(() => summarize(sessions, period, now, books), [sessions, period, now, books])
   // 期間ごとに作った画像。いまの期間のものだけを使う（切り替えた直後に前の画像を出さないため）
   const [drawn, setDrawn] = useState<{ period: SharePeriod; blob: Blob; url: string } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -67,9 +70,9 @@ export default function ShareSheet({ sessions, onClose }: Props) {
           <button className="share-close" aria-label="閉じる" onClick={onClose}><IconX size={18} /></button>
         </div>
         <div className="share-period" role="group" aria-label="期間">
-          {(['today', 'week'] as const).map(p => (
+          {PERIODS.map(p => (
             <button key={p} className={p === period ? 'active' : ''} aria-pressed={p === period} onClick={() => { setPeriod(p); setError(null) }}>
-              {p === 'today' ? '今日' : '一週間'}
+              {PERIOD_LABEL[p]}
             </button>
           ))}
         </div>

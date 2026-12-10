@@ -603,7 +603,7 @@ export default function StatsTab({ books, sessions }: Props) {
         <HelpModal title="統計の見方" items={STATS_HELP} onClose={() => setShowHelp(false)} />,
         document.body
       )}
-      {showShare && <ShareSheet sessions={sessions} onClose={() => setShowShare(false)} />}
+      {showShare && <ShareSheet books={books} sessions={sessions} onClose={() => setShowShare(false)} />}
       <div className="tab-help-row">
         <button className="help-btn" onClick={() => setShowShare(true)}>
           <IconShare size={15} />

@@ -1,28 +1,74 @@
-import type { Session } from '../types'
+import type { Book, Session } from '../types'
 import { toLocalDate } from './format'
 import { calcStreak } from './streak'
 
-export type SharePeriod = 'today' | 'week'
+export type SharePeriod = 'today' | 'week' | 'month' | 'year'
+
+export const PERIOD_LABEL: Record<SharePeriod, '今日' | '一週間' | '今月' | '今年'> = {
+  today: '今日',
+  week: '一週間',
+  month: '今月',
+  year: '今年',
+}
+
+export interface ShareBar {
+  label: string
+  min: number
+}
 
 export interface ShareSummary {
   period: SharePeriod
-  label: '今日' | '一週間'
+  label: '今日' | '一週間' | '今月' | '今年'
   rangeText: string
   totalMin: number
   sessionCount: number
   streak: number
+  /** 読了の本のうち、最後の記録が期間内のものの数 */
+  finishedBooks: number
   books: string[]
   moreBooks: number
+  /** 一週間は曜日ごと、今月は日ごと、今年は月ごとの読書の時間。今日は空 */
+  bars: ShareBar[]
 }
 
 const md = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`
+const WEEKDAY = ['日', '月', '火', '水', '木', '金', '土']
 
-/** 今日、または今日を含む直近 7 日間の記録をまとめる */
-export function summarize(sessions: Session[], period: SharePeriod, now: Date): ShareSummary {
-  const end = new Date(now)
-  end.setHours(0, 0, 0, 0)
+function rangeStart(end: Date, period: SharePeriod): Date {
   const start = new Date(end)
   if (period === 'week') start.setDate(end.getDate() - 6)
+  if (period === 'month') start.setDate(1)
+  if (period === 'year') start.setMonth(0, 1)
+  return start
+}
+
+function makeBars(inRange: Session[], period: SharePeriod, start: Date, end: Date): ShareBar[] {
+  if (period === 'today') return []
+  const byDate = new Map<string, number>()
+  for (const s of inRange) byDate.set(s.date, (byDate.get(s.date) ?? 0) + s.duration)
+  if (period === 'year') {
+    return Array.from({ length: end.getMonth() + 1 }, (_, m) => {
+      const prefix = `${end.getFullYear()}-${String(m + 1).padStart(2, '0')}-`
+      let min = 0
+      for (const [date, v] of byDate) if (date.startsWith(prefix)) min += v
+      return { label: `${m + 1}月`, min }
+    })
+  }
+  const bars: ShareBar[] = []
+  for (const d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+    bars.push({
+      label: period === 'week' ? WEEKDAY[d.getDay()] : `${d.getDate()}`,
+      min: byDate.get(toLocalDate(d)) ?? 0,
+    })
+  }
+  return bars
+}
+
+/** 今日・直近 7 日間・今月・今年の記録をまとめる */
+export function summarize(sessions: Session[], period: SharePeriod, now: Date, books: Book[] = []): ShareSummary {
+  const end = new Date(now)
+  end.setHours(0, 0, 0, 0)
+  const start = rangeStart(end, period)
   const from = toLocalDate(start)
   const to = toLocalDate(end)
   const inRange = sessions.filter(s => s.date >= from && s.date <= to)
@@ -35,15 +81,28 @@ export function summarize(sessions: Session[], period: SharePeriod, now: Date): 
   }
   const ranked = [...perBook.values()].sort((a, b) => b.min - a.min)
 
+  // 読み終えた日は記録していないので、読了の本の「最後の記録の日」で数える
+  const lastDate = new Map<string, string>()
+  for (const s of sessions) {
+    const cur = lastDate.get(s.bookId)
+    if (!cur || s.date > cur) lastDate.set(s.bookId, s.date)
+  }
+  const finishedBooks = books.filter(b => {
+    const last = lastDate.get(b.id)
+    return b.status === 'done' && last !== undefined && last >= from && last <= to
+  }).length
+
   return {
     period,
-    label: period === 'today' ? '今日' : '一週間',
+    label: PERIOD_LABEL[period],
     rangeText: period === 'today' ? md(end) : `${md(start)}〜${md(end)}`,
     totalMin: inRange.reduce((sum, s) => sum + s.duration, 0),
     sessionCount: inRange.length,
     streak: calcStreak(sessions, now).current,
+    finishedBooks,
     books: ranked.slice(0, 3).map(b => b.title),
     moreBooks: Math.max(0, ranked.length - 3),
+    bars: makeBars(inRange, period, start, end),
   }
 }
 
@@ -54,9 +113,12 @@ export function formatMinutes(min: number): string {
   return m === 0 ? `${h}時間` : `${h}時間${m}分`
 }
 
+const HEAD: Record<SharePeriod, string> = { today: '今日は', week: '一週間で', month: '今月は', year: '今年は' }
+
 export function shareText(s: ShareSummary): string {
-  const head = s.period === 'today' ? '今日は' : '一週間で'
-  return `${head} ${formatMinutes(s.totalMin)} 読書しました #PomoRead https://pomoread.com`
+  const others = s.books.length - 1 + s.moreBooks
+  const book = s.books.length > 0 ? `『${s.books[0]}』${others > 0 ? `ほか${others}冊` : ''} ` : ''
+  return `${HEAD[s.period]} ${formatMinutes(s.totalMin)} 読書しました。${book}#PomoRead #読書 #読書記録 https://pomoread.com`
 }
 
 /** 幅に収まらなければ末尾を「…」にする。文字はコードポイント単位で切るので、絵文字を途中で切らない */

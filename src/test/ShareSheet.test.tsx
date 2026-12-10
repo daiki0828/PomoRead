@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import type { Session } from '../types'
+import type { Book, Session } from '../types'
 
 const shareImage = vi.fn<(o: { blob: Blob; text: string; fileName: string }) => Promise<'shared' | 'saved' | 'cancelled'>>()
 vi.mock('../lib/native', async (orig) => ({
@@ -8,7 +8,8 @@ vi.mock('../lib/native', async (orig) => ({
   shareImage: (o: { blob: Blob; text: string; fileName: string }) => shareImage(o),
 }))
 const fakeBlob = new Blob(['png'], { type: 'image/png' })
-vi.mock('../lib/shareImage', () => ({ drawSummaryImage: vi.fn(async () => fakeBlob) }))
+const drawSummaryImage = vi.fn(async (_s: { finishedBooks: number; period: string }) => fakeBlob)
+vi.mock('../lib/shareImage', () => ({ drawSummaryImage: (x: { finishedBooks: number; period: string }) => drawSummaryImage(x) }))
 
 import StatsTab from '../components/StatsTab'
 
@@ -59,7 +60,7 @@ describe('ふり返りの共有', () => {
     await waitFor(() => expect(shareImage).toHaveBeenCalledTimes(1))
     const arg = shareImage.mock.calls[0][0]
     expect(arg.blob).toBe(fakeBlob)
-    expect(arg.text).toBe('今日は 1時間15分 読書しました #PomoRead https://pomoread.com')
+    expect(arg.text).toBe('今日は 1時間15分 読書しました。『リーダブルコード』 #PomoRead #読書 #読書記録 https://pomoread.com')
     expect(arg.fileName).toMatch(/\.png$/)
   })
 
@@ -85,5 +86,26 @@ describe('ふり返りの共有: エラーの表示', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '一週間' }))
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('ふり返りの共有: 今月・今年', () => {
+  it('「今月」「今年」を選べて、数字が変わる', async () => {
+    render(<StatsTab books={[]} sessions={[s('2026-12-09', 25), s('2026-12-01', 60), s('2026-03-01', 100)]} />)
+    fireEvent.click(screen.getByRole('button', { name: '共有' }))
+    expect(await screen.findByText('25分')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '今月' }))
+    expect(await screen.findByText('1時間25分')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '今年' }))
+    expect(await screen.findByText('3時間5分')).toBeInTheDocument()
+  })
+
+  it('統計の画面の本の一覧から、読み終えた冊数が画像に渡る', async () => {
+    const done: Book = { id: 'b1', title: 'リーダブルコード', author: '', totalPages: 100, currentPage: 100, genre: 'その他', status: 'done', sessions: 1, createdAt: '2026-01-01' }
+    drawSummaryImage.mockClear()
+    render(<StatsTab books={[done]} sessions={[s('2026-12-09', 25)]} />)
+    fireEvent.click(screen.getByRole('button', { name: '共有' }))
+    await waitFor(() => expect(drawSummaryImage).toHaveBeenCalled())
+    expect(drawSummaryImage.mock.calls[drawSummaryImage.mock.calls.length - 1][0].finishedBooks).toBe(1)
   })
 })

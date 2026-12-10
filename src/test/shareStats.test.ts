@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { summarize, formatMinutes, shareText, ellipsize } from '../lib/shareStats'
 import { calcStreak } from '../lib/streak'
-import type { Session } from '../types'
+import type { Book, Session } from '../types'
 
 // 2026-12-09（水）21:00 の端末時刻
 const NOW = new Date(2026, 11, 9, 21, 0, 0)
@@ -10,6 +10,10 @@ let n = 0
 function s(date: string, duration = 25, bookId = 'b1', bookTitle = 'リーダブルコード'): Session {
   n += 1
   return { id: `s${n}`, bookId, bookTitle, date, duration }
+}
+
+function book(id: string, status: Book['status']): Book {
+  return { id, title: id, author: '', totalPages: 100, currentPage: 0, genre: 'その他', status, sessions: 0, createdAt: '2026-01-01' }
 }
 
 describe('summarize', () => {
@@ -39,6 +43,51 @@ describe('summarize', () => {
     expect(r.moreBooks).toBe(2)
   })
 
+  it('month は今月 1 日から今日まで（12/1〜12/9）。11/30 の記録は入らない', () => {
+    const r = summarize([s('2026-12-01', 30), s('2026-12-09', 25), s('2026-11-30', 100)], 'month', NOW)
+    expect(r.label).toBe('今月')
+    expect(r.rangeText).toBe('12/1〜12/9')
+    expect(r.totalMin).toBe(55)
+  })
+
+  it('year は 1/1 から今日まで（1/1〜12/9）。前の年の 12/31 は入らない', () => {
+    const r = summarize([s('2026-01-01', 30), s('2026-12-09', 25), s('2025-12-31', 100)], 'year', NOW)
+    expect(r.label).toBe('今年')
+    expect(r.rangeText).toBe('1/1〜12/9')
+    expect(r.totalMin).toBe(55)
+  })
+
+  it('bars: 今日は無し、一週間は曜日ごとに 7 本、今月は日ごとに今日まで、今年は月ごとに今月まで', () => {
+    const list = [s('2026-12-03', 30), s('2026-12-09', 25), s('2026-12-09', 20), s('2026-06-15', 40)]
+    expect(summarize(list, 'today', NOW).bars).toEqual([])
+    const week = summarize(list, 'week', NOW).bars
+    expect(week.map(b => b.label)).toEqual(['木', '金', '土', '日', '月', '火', '水'])
+    expect(week.map(b => b.min)).toEqual([30, 0, 0, 0, 0, 0, 45])
+    const month = summarize(list, 'month', NOW).bars
+    expect(month).toHaveLength(9)
+    expect(month[0]).toEqual({ label: '1', min: 0 })
+    expect(month[8]).toEqual({ label: '9', min: 45 })
+    const year = summarize(list, 'year', NOW).bars
+    expect(year).toHaveLength(12)
+    expect(year[5]).toEqual({ label: '6月', min: 40 })
+    expect(year[11]).toEqual({ label: '12月', min: 75 })
+  })
+
+  it('finishedBooks は、読了の本のうち最後の記録が期間内のものの数', () => {
+    const list = [
+      s('2026-12-09', 25, 'a', 'A'),
+      s('2026-12-01', 25, 'b', 'B'),
+      s('2026-12-09', 25, 'c', 'C'),
+      s('2026-11-20', 25, 'd', 'D'),
+    ]
+    const books = [book('a', 'done'), book('b', 'done'), book('c', 'reading'), book('d', 'done')]
+    expect(summarize(list, 'today', NOW, books).finishedBooks).toBe(1)
+    expect(summarize(list, 'week', NOW, books).finishedBooks).toBe(1)
+    expect(summarize(list, 'month', NOW, books).finishedBooks).toBe(2)
+    expect(summarize(list, 'year', NOW, books).finishedBooks).toBe(3)
+    expect(summarize(list, 'year', NOW).finishedBooks).toBe(0)
+  })
+
   it('streak は calcStreak と同じ値', () => {
     const list = [s('2026-12-07'), s('2026-12-08'), s('2026-12-09')]
     expect(summarize(list, 'week', NOW).streak).toBe(calcStreak(list, NOW).current)
@@ -56,11 +105,14 @@ describe('formatMinutes', () => {
 })
 
 describe('shareText', () => {
-  it('今日と一週間の文の形', () => {
+  it('期間ごとの文の形。いちばん長く読んだ本の名前と、ハッシュタグが付く', () => {
+    const tags = '#PomoRead #読書 #読書記録 https://pomoread.com'
     const base = summarize([s('2026-12-09', 75)], 'today', NOW)
-    expect(shareText(base)).toBe('今日は 1時間15分 読書しました #PomoRead https://pomoread.com')
-    const week = summarize([s('2026-12-09', 320)], 'week', NOW)
-    expect(shareText(week)).toBe('一週間で 5時間20分 読書しました #PomoRead https://pomoread.com')
+    expect(shareText(base)).toBe(`今日は 1時間15分 読書しました。『リーダブルコード』 ${tags}`)
+    const week = summarize([s('2026-12-09', 300, 'a', 'A'), s('2026-12-08', 10, 'b', 'B'), s('2026-12-08', 10, 'c', 'C')], 'week', NOW)
+    expect(shareText(week)).toBe(`一週間で 5時間20分 読書しました。『A』ほか2冊 ${tags}`)
+    expect(shareText(summarize([s('2026-12-09', 60)], 'month', NOW))).toBe(`今月は 1時間 読書しました。『リーダブルコード』 ${tags}`)
+    expect(shareText(summarize([s('2026-12-09', 60)], 'year', NOW))).toBe(`今年は 1時間 読書しました。『リーダブルコード』 ${tags}`)
   })
 })
 
