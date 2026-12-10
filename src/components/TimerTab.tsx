@@ -20,6 +20,7 @@ import { toLocalDate } from '../lib/format'
 import { haptic } from '../lib/native'
 import { clampBreak, clampFocus, loadTimerDurations, onTimerDurationsChange, type TimerDurations } from '../lib/timerSettings'
 import { changeTimerDurations } from '../lib/settingsSync'
+import { useKeepAwake } from '../hooks/useKeepAwake'
 import { requestTimerNotificationPermission, scheduleTimerNotification, cancelTimerNotification, showTimerNotificationIfHidden } from '../lib/timerNotify'
 
 // 円のゲージの円周（半径 88）
@@ -84,6 +85,8 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   const [phase, setPhase] = useState<Phase>('focus')
   const [secondsLeft, setSecondsLeft] = useState(focusMin * 60)
   const [running, setRunning] = useState(false)
+  // タイマーが動いている間（集中も休憩も）は、画面を自動で暗くしない
+  useKeepAwake(running)
   const [selectedBookId, setSelectedBookId] = useState<string>('')
   // 本を選ばずにスタートを押したときだけ案内を出す（何もしていないうちに出すとエラーに見えるため）
   const [showBookHint, setShowBookHint] = useState(false)

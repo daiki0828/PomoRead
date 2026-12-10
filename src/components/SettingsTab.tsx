@@ -10,6 +10,7 @@ import { BusyLabel } from './Busy'
 import { withTimeout, TimeoutError, errorText, TIMEOUT_MS } from '../lib/withTimeout'
 import { isCelebrateEnabled } from '../lib/celebrations'
 import { changeCelebrate } from '../lib/settingsSync'
+import { isKeepAwakeEnabled, setKeepAwakeEnabled } from '../lib/keepAwake'
 
 interface Props {
   theme: Theme
@@ -38,6 +39,7 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth, on
   const [passwordSubmitting, setPasswordSubmitting] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [celebrate, setCelebrate] = useState(isCelebrateEnabled)
+  const [keepAwake, setKeepAwake] = useState(isKeepAwakeEnabled)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -237,6 +239,24 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth, on
             aria-describedby="celebrate-desc"
             checked={celebrate}
             onChange={e => { setCelebrate(e.target.checked); void changeCelebrate(e.target.checked, user?.id ?? null) }}
+          />
+        </label>
+      </section>
+
+      <section className="settings-section">
+        <h2 className="settings-section-title">タイマー</h2>
+        <label className="settings-switch">
+          <span>
+            <span id="keep-awake-label" className="settings-switch-title">タイマーが動いている間は画面を消さない</span>
+            <small id="keep-awake-desc">机に置いて読むときに、残り時間が見えるようにします</small>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-labelledby="keep-awake-label"
+            aria-describedby="keep-awake-desc"
+            checked={keepAwake}
+            onChange={e => { setKeepAwake(e.target.checked); setKeepAwakeEnabled(e.target.checked) }}
           />
         </label>
       </section>

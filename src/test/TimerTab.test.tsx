@@ -12,7 +12,8 @@ const notify = vi.hoisted(() => ({
 }))
 vi.mock('../lib/timerNotify', () => notify)
 const haptic = vi.hoisted(() => vi.fn())
-vi.mock('../lib/native', () => ({ haptic: (k: string) => haptic(k) }))
+const setKeepAwake = vi.hoisted(() => vi.fn((_on: boolean) => Promise.resolve()))
+vi.mock('../lib/native', () => ({ haptic: (k: string) => haptic(k), setKeepAwake: (on: boolean) => setKeepAwake(on) }))
 
 const book = {
   id: 'b1', title: 'テスト本', author: '著者', totalPages: 100, currentPage: 0,
@@ -309,5 +310,22 @@ describe('覚えた長さを使う', () => {
     expect(screen.getByText('24:00')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '停止' }))
     expect(screen.getByText('50:00')).toBeInTheDocument()
+  })
+})
+
+describe('タイマーが動いている間は画面を消さない', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setKeepAwake.mockClear()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(new Date(2026, 10, 26, 10, 0, 0))
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('スタートで画面を消さないようにし、一時停止で戻す', () => {
+    startWithBook()
+    expect(setKeepAwake).toHaveBeenLastCalledWith(true)
+    fireEvent.click(screen.getByRole('button', { name: /一時停止/ }))
+    expect(setKeepAwake).toHaveBeenLastCalledWith(false)
   })
 })

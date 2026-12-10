@@ -216,3 +216,15 @@ describe('お祝いの画面の設定', () => {
     expect(mocks.saveUserSettings).not.toHaveBeenCalled()
   })
 })
+
+describe('タイマーの設定', () => {
+  beforeEach(() => { localStorage.clear() })
+  it('「タイマーが動いている間は画面を消さない」は、はじめオン。オフにすると端末に覚える', () => {
+    render(<SettingsTab {...defaultProps} />)
+    const sw = screen.getByRole('switch', { name: 'タイマーが動いている間は画面を消さない' })
+    expect(sw).toBeChecked()
+    fireEvent.click(sw)
+    expect(sw).not.toBeChecked()
+    expect(localStorage.getItem('pr_keep_awake')).toBe('0')
+  })
+})
