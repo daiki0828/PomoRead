@@ -26,6 +26,8 @@ export interface ShareSummary {
   /** 読了の本のうち、最後の記録が期間内のものの数 */
   finishedBooks: number
   books: string[]
+  /** books と同じ並びで、期間内に読み終えた本なら true */
+  booksFinished: boolean[]
   moreBooks: number
   /** 一週間は曜日ごと、今月は日ごと、今年は月ごとの読書の時間。今日は空 */
   bars: ShareBar[]
@@ -111,6 +113,7 @@ export function summarize(sessions: Session[], period: SharePeriod, now: Date, b
     streak: calcStreak(sessions, now).current,
     finishedBooks,
     books: ranked.slice(0, 3).map(b => b.title),
+    booksFinished: ranked.slice(0, 3).map(b => finishedIn.has(b.id)),
     moreBooks: Math.max(0, ranked.length - 3),
     bars: makeBars(inRange, period, start, end),
   }

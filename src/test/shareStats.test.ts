@@ -100,6 +100,7 @@ describe('summarize', () => {
     const r = summarize(list, 'week', NOW, books)
     expect(r.books).toEqual(['C', 'A', 'B'])
     expect(r.moreBooks).toBe(2)
+    expect(r.booksFinished).toEqual([true, true, false])
     expect(shareText(r)).toMatch(/^一週間で 3時間30分 読書しました。『C』ほか4冊 /)
   })
 
