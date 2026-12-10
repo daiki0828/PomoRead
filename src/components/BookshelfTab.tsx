@@ -29,6 +29,7 @@ import type { FieldErrors } from '../lib/validate'
 import { onReadingsUpdated } from '../lib/japanese'
 import { normalize } from '../suggestBooks'
 import HelpModal from './HelpModal'
+import ConfirmDialog from './ConfirmDialog'
 
 const BOOKSHELF_HELP = [
   {
@@ -179,6 +180,8 @@ function renderNameOrBook(item: NameOrBook<SuggestBook>) {
 export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props) {
   const { user } = useAuth()
   const [showHelp, setShowHelp] = useState(false)
+  // 削除しようとしている本（確認画面を出している間だけ入る）
+  const [deleting, setDeleting] = useState<Book | null>(null)
   const [addErrors, setAddErrors] = useState<FieldErrors>({})
   const [editErrors, setEditErrors] = useState<FieldErrors>({})
   const [editingBookId, setEditingBookId] = useState<string | null>(null)
@@ -364,6 +367,17 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
   return (
     <div className="bookshelf-tab">
       {showHelp && <HelpModal title="本棚の使い方" items={BOOKSHELF_HELP} onClose={() => setShowHelp(false)} />}
+      {deleting && (
+        // 本を消しても、読書の記録（sessions）は本の題名を持ったまま残る
+        <ConfirmDialog
+          message={`『${deleting.title}』を削除しますか？読書の記録は残ります。`}
+          confirmLabel="削除"
+          danger
+          requireReason={false}
+          onConfirm={() => { onDelete(deleting.id); setDeleting(null) }}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
       <div className="tab-help-row">
         <button className="help-btn" onClick={() => setShowHelp(true)}>
           <IconQuestionMark size={15} />
@@ -665,7 +679,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete }: Props
                         <IconPencil size={15} />
                       </button>
                     )}
-                    <button className="btn-danger-ghost" onClick={() => onDelete(book.id)} title="削除">
+                    <button className="btn-danger-ghost" onClick={() => setDeleting(book)} title="削除">
                       <IconTrash size={16} />
                     </button>
                   </div>

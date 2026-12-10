@@ -19,6 +19,7 @@ import { withTimeout, TIMEOUT_MS } from '../lib/withTimeout'
 import { markFeedbackViewed, readFeedbackViewed } from '../lib/feedbackAlerts'
 import IssueMenu from './IssueMenu'
 import type { HelpItem } from './HelpModal'
+import { confirmAction } from '../lib/confirmFlow'
 
 const ADMIN_HELP: HelpItem[] = [
   {
@@ -167,7 +168,7 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
   // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => { load() }, [load])
 
-  const confirm = (action: PendingAction) => setPending(action)
+  const confirm = (pendingAction: PendingAction) => { void confirmAction(pendingAction, setPending, fn => action.run('native-confirm', fn)) }
   const handleCancel = () => setPending(null)
   const handleConfirm = async (reason: string) => {
     if (!pending) return
@@ -807,6 +808,14 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
         </div>
       )}
 
+      {/* iOS の確認画面で「はい」を押したあとの失敗（Web の確認画面なら、確認画面の中に出る）。
+          長い一覧の下では見えないので、画面の上に重ねて出す */}
+      {action.errorFor('native-confirm') && (
+        <div className="admin-toast">
+          <p className="admin-action-error" role="alert">{action.errorFor('native-confirm')}</p>
+          <button className="admin-toast-close" onClick={action.clearError} aria-label="閉じる"><IconX size={16} /></button>
+        </div>
+      )}
       {pending && (
         <ConfirmDialog
           message={pending.message}
