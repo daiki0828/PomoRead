@@ -4,6 +4,8 @@
   <dict>
     <key>CFBundleDevelopmentRegion</key>
     <string>ja</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>読書のふり返りやお祝いの画像を、写真に保存するために使います。</string>
     <key>CFBundleLocalizations</key>
     <array>
       <string>ja</string>
