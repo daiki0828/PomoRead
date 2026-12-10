@@ -32,5 +32,8 @@ CREATE POLICY "app_flags: admin can update" ON public.app_flags
   USING ((SELECT public.get_my_role()) = 'admin')
   WITH CHECK ((SELECT public.get_my_role()) = 'admin');
 
+-- Supabase では新しい表に anon・authenticated の全部の権限が最初から付くので、先に全部外してから必要なものだけ付ける
+-- （key の書き換えや、行の追加・削除をできないようにする）
+REVOKE ALL ON public.app_flags FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.app_flags TO anon, authenticated;
 GRANT UPDATE (enabled, updated_at) ON public.app_flags TO authenticated;
