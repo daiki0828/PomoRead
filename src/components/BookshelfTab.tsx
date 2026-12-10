@@ -78,7 +78,7 @@ const BOOKSHELF_HELP = [
     icon: <IconPencil size={18} />,
     title: '本の詳しい画面と読書ノート',
     desc: '本のカードを押すと、本のメモと、集中した回ごとの読書ノートを見られます',
-    detail: '本のカード（ページの操作のほか）を押すと、その本の詳しい画面が開きます。本全体の感想を書く「本のメモ」と、集中した回ごとに読んだページとメモが並ぶ「読書ノート」があります。メモは「直す」「消す」で書きかえられ、「この本のメモを足す」で集中と関係のないメモも書けます。見出し・太字・箇条書き・チェックリスト・マーカー・引用などの書式も使えます。編集と削除もこの画面からできます。「‹ 本棚」で一覧に戻ります。',
+    detail: '本のカード（ページの操作のほか）を押すと、その本の詳しい画面が開きます。本全体の感想を書く「本のメモ」と、集中した回ごとに読んだページとメモが並ぶ「読書ノート」があります。回ごとの「ページを入れる」「ページを直す」で、何ページまで読んだかをあとから入れたり直したりできます（いちばん新しい回を直すと、本のいまのページも変わります）。メモは「直す」「消す」で書きかえられ、「この本のメモを足す」で集中と関係のないメモも書けます。見出し・太字・箇条書き・チェックリスト・マーカー・引用などの書式も使えます。編集と削除もこの画面からできます。「‹ 本棚」で一覧に戻ります。',
     image: <img src="/help/bookshelf-memo.svg" width="280" height="160" alt="" />,
   },
 ]
@@ -105,6 +105,7 @@ interface Props {
   notes?: ReadingNote[]
   onSaveNote?: (note: ReadingNote) => void
   onDeleteNote?: (id: string) => void
+  onSetPage?: (sessionId: string, endPage: number) => void
 }
 
 const emptyDetails = {
@@ -161,7 +162,7 @@ function renderNameOrBook(item: NameOrBook<SuggestBook>) {
   return item.kind === 'name' ? <span className="suggest-title">{item.name}</span> : renderBook(item.book)
 }
 
-export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, sessions = [], notes = [], onSaveNote = () => {}, onDeleteNote = () => {} }: Props) {
+export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, sessions = [], notes = [], onSaveNote = () => {}, onDeleteNote = () => {}, onSetPage }: Props) {
   const { user } = useAuth()
   const [showHelp, setShowHelp] = useState(false)
   // 削除しようとしている本（確認画面を出している間だけ入る）
@@ -430,6 +431,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
           ) : undefined}
           onSaveNote={onSaveNote}
           onDeleteNote={onDeleteNote}
+          onSetPage={onSetPage}
         />
       </div>
     )

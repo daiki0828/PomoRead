@@ -24,6 +24,49 @@ interface Props {
   editSlot?: ReactNode
   onSaveNote: (note: ReadingNote) => void
   onDeleteNote: (id: string) => void
+  /** 回の「何ページまで」を入れた・直したとき（Issue #235） */
+  onSetPage?: (sessionId: string, endPage: number) => void
+}
+
+// 回の「何ページまで」を入れる・直す小さな欄
+function PageForm({ sessionId, initial, totalPages, onSave, onCancel }: {
+  sessionId: string
+  initial: number | undefined
+  totalPages: number
+  onSave: (page: number) => void
+  onCancel: () => void
+}) {
+  const [text, setText] = useState(initial === undefined ? '' : String(initial))
+  const page = text.trim() === '' ? NaN : Number(text)
+  const reason = Number.isNaN(page)
+    ? '何ページまでか入れてください'
+    : !Number.isInteger(page) || page < 0
+      ? '0 以上の整数を入れてください'
+      : totalPages > 0 && page > totalPages
+        ? `${totalPages} ページまでの数を入れてください`
+        : null
+  const id = `page-${sessionId}`
+  return (
+    <div className="notebook-page-form">
+      <label htmlFor={id}>何ページまで</label>
+      <input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={0}
+        max={totalPages > 0 ? totalPages : undefined}
+        value={text}
+        onChange={e => setText(e.target.value)}
+        aria-invalid={reason !== null}
+        aria-describedby={reason ? `${id}-hint` : undefined}
+        autoFocus
+      />
+      {totalPages > 0 && <span className="after-focus-total">/ {totalPages}</span>}
+      <button type="button" className="btn-ghost" onClick={onCancel}>やめる</button>
+      <button type="button" className="btn-primary" onClick={() => { if (reason === null) onSave(page) }} disabled={reason !== null}>保存</button>
+      {reason && <p className="hint" id={`${id}-hint`}>{reason}</p>}
+    </div>
+  )
 }
 
 // 書いている途中のメモ。noteId があれば書きかえ、なければ新しく作る
@@ -55,7 +98,7 @@ function pagesText(e: Extract<NotebookEntry, { kind: 'session' }>): string | nul
 }
 
 // 本の詳しい画面（Issue #223）。本の情報・進み具合・本のメモ・読書ノート
-export default function BookDetail({ book, sessions, notes, onBack, onUpdate, onDelete, onEdit, editSlot, onSaveNote, onDeleteNote }: Props) {
+export default function BookDetail({ book, sessions, notes, onBack, onUpdate, onDelete, onEdit, editSlot, onSaveNote, onDeleteNote, onSetPage }: Props) {
   // 本のメモは、書いている間だけ手元の値を使い、それ以外は本の値をそのまま出す（ほかで書きかわっても古い値で上書きしない）
   const [memoDraft, setMemoDraft] = useState<string | null>(null)
   const memo = memoDraft ?? book.memo ?? ''
@@ -69,6 +112,8 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
     if (draft !== null && draft !== (b.memo ?? '')) update({ ...b, memo: draft })
   }, [])
   const [onlyWithNotes, setOnlyWithNotes] = useState(false)
+  // ページを入れている回の id
+  const [pageEditing, setPageEditing] = useState<string | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
   // 書きかけは入力欄ごとに覚える（別のメモを開いても消えない。保存か「やめる」で消す）
   const [bodies, setBodies] = useState<Record<string, string>>({})
@@ -215,7 +260,21 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
               <span>{sessionHeading(e.session)}</span>
               {pagesText(e) && <span>{pagesText(e)}</span>}
               <span>{e.session.duration}分</span>
+              {onSetPage && pageEditing !== e.session.id && (
+                <button type="button" className="btn-ghost notebook-page-btn" onClick={() => setPageEditing(e.session.id)}>
+                  {e.session.endPage === undefined || e.session.endPage === null ? 'ページを入れる' : 'ページを直す'}
+                </button>
+              )}
             </header>
+            {onSetPage && pageEditing === e.session.id && (
+              <PageForm
+                sessionId={e.session.id}
+                initial={e.session.endPage ?? undefined}
+                totalPages={book.totalPages}
+                onCancel={() => setPageEditing(null)}
+                onSave={page => { onSetPage(e.session.id, page); setPageEditing(null) }}
+              />
+            )}
             {e.note ? noteBlock(e.note) : (editing?.key === e.session.id || editing?.sessionId === e.session.id) ? editor : (
               <button type="button" className="btn-ghost notebook-add"
                 onClick={() => startEdit({ key: e.session.id, sessionId: e.session.id, page: e.session.endPage ?? undefined }, '')}>

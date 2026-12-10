@@ -7,7 +7,7 @@ export type NotebookEntry =
   | { kind: 'note'; note: ReadingNote }
 
 // 集中の回の時刻。終わった時刻がない古い記録は、その日の終わり（端末の時刻）として並べる
-function sessionTime(s: Session): number {
+export function sessionTime(s: Session): number {
   if (s.endedAt) {
     const t = Date.parse(s.endedAt)
     if (!Number.isNaN(t)) return t

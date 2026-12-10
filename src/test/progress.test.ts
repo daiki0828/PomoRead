@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { autoStatus, applyProgress, recordProgress, sessionNoteId } from '../lib/progress'
+import { autoStatus, applyProgress, recordProgress, sessionNoteId, setSessionPage } from '../lib/progress'
 import { getDraft, setDraft, clearDraft } from '../lib/noteDrafts'
 import type { Book, ReadingNote, Session } from '../types'
 
@@ -102,5 +102,46 @@ describe('書きかけ（本ごとに端末へ）', () => {
     expect(getDraft('b1')).toBe('')
     localStorage.setItem('pr_note_drafts', '[1]')
     expect(getDraft('b1')).toBe('')
+  })
+})
+
+describe('setSessionPage（本の画面で、回の「何ページまで」を入れる・直す。Issue #235）', () => {
+  const s1 = session({ id: 's1', endedAt: '2026-12-10T09:00:00Z', endPage: 50 })
+  const s2 = session({ id: 's2', endedAt: '2026-12-10T10:00:00Z', endPage: 80 })
+  const s3 = session({ id: 's3', endedAt: '2026-12-10T11:00:00Z' }) // ページのない回（いちばん新しい）
+
+  it('ページのある回のうちいちばん新しい回を直したら、本のいまのページも直す（小さくしてもよい）', () => {
+    const r = setSessionPage({ sessions: [s1, s2, s3], books: [book()], notes: [] }, 's2', 70)
+    expect(r?.session).toMatchObject({ id: 's2', endPage: 70 })
+    expect(r?.book).toMatchObject({ currentPage: 70, status: 'reading' })
+  })
+
+  it('それより前の回を直しても、本のいまのページは変えない', () => {
+    const r = setSessionPage({ sessions: [s1, s2, s3], books: [book()], notes: [] }, 's1', 60)
+    expect(r?.session).toMatchObject({ id: 's1', endPage: 60 })
+    expect(r?.book).toMatchObject({ currentPage: 80 })
+  })
+
+  it('ページのない、いちばん新しい回に入れたら、本のいまのページになり、総ページに届けば読了になる', () => {
+    const r = setSessionPage({ sessions: [s1, s2, s3], books: [book()], notes: [] }, 's3', 300)
+    expect(r?.session).toMatchObject({ id: 's3', endPage: 300 })
+    expect(r?.book).toMatchObject({ currentPage: 300, status: 'done' })
+    expect(r?.finished).toBe(true)
+  })
+
+  it('ページは 0 から総ページ数までにおさめる', () => {
+    const r = setSessionPage({ sessions: [s2], books: [book()], notes: [] }, 's2', 999)
+    expect(r?.session.endPage).toBe(300)
+  })
+
+  it('その回のメモのページも直す', () => {
+    const note: ReadingNote = { id: sessionNoteId('s2'), bookId: 'b1', sessionId: 's2', page: 80, body: 'm', createdAt: 'x', updatedAt: 'x' }
+    const r = setSessionPage({ sessions: [s1, s2], books: [book()], notes: [note] }, 's2', 75, '2026-12-11T00:00:00Z')
+    expect(r?.note).toMatchObject({ id: note.id, page: 75, updatedAt: '2026-12-11T00:00:00Z' })
+  })
+
+  it('回か本が見つからなければ null', () => {
+    expect(setSessionPage({ sessions: [], books: [book()], notes: [] }, 's9', 10)).toBeNull()
+    expect(setSessionPage({ sessions: [s1], books: [], notes: [] }, 's1', 10)).toBeNull()
   })
 })

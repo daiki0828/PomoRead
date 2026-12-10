@@ -1,4 +1,5 @@
 import type { Book, ReadingNote, Session } from '../types'
+import { sessionTime } from './readingNotebook'
 
 // 読み進めた記録（Issue #223）。本棚でページを変えたときと、集中のあとのカードで記録したときの決まり
 
@@ -64,4 +65,40 @@ export function recordProgress(
       : { id: sessionNoteId(sessionId), bookId: book.id, sessionId, page: book.currentPage, body, createdAt: now, updatedAt: now }
   }
   return { session, book, note, finished }
+}
+
+/**
+ * 本の画面で、回の「何ページまで」を入れる・直す（Issue #235）。
+ * 直した回が、ページのある回のうちいちばん新しい回なら、本のいまのページも直す（入れ間違いを小さく直せるように）。
+ * それより前の回なら、本のいまのページは変えない（あとの回のほうが新しい読み進みのため）。
+ * その回のメモがあれば、メモのページもそろえる
+ */
+export function setSessionPage(
+  state: { sessions: Session[]; books: Book[]; notes: ReadingNote[] },
+  sessionId: string,
+  endPage: number,
+  now: string = new Date().toISOString(),
+): RecordResult | null {
+  const before = state.sessions.find(s => s.id === sessionId)
+  if (!before) return null
+  const bookBefore = state.books.find(b => b.id === before.bookId)
+  if (!bookBefore) return null
+
+  const page = bookBefore.totalPages > 0
+    ? Math.min(Math.max(0, endPage), bookBefore.totalPages)
+    : Math.max(0, endPage)
+  const session: Session = { ...before, endPage: page }
+
+  // 直したあとで、ページのある回のうちいちばん新しい回か（同じ時刻なら、あとに入った回を新しいとみなす）
+  const withPage = state.sessions
+    .map((s, i) => ({ s: s.id === sessionId ? session : s, i }))
+    .filter(({ s }) => s.bookId === bookBefore.id && s.endPage !== undefined && s.endPage !== null)
+    .sort((a, b) => sessionTime(a.s) - sessionTime(b.s) || a.i - b.i)
+  const isLatest = withPage[withPage.length - 1]?.s.id === sessionId
+  const book = isLatest ? applyProgress(bookBefore, page) : bookBefore
+  const finished = bookBefore.status !== 'done' && book.status === 'done'
+
+  const existing = state.notes.find(n => n.sessionId === sessionId)
+  const note = existing ? { ...existing, page, updatedAt: now } : undefined
+  return { session, book, ...(note ? { note } : {}), finished }
 }

@@ -164,3 +164,56 @@ describe('書きかけを守る（Issue #236）', () => {
     expect(props.onUpdate).toHaveBeenCalledWith(expect.objectContaining({ memo: '途中まで' }))
   })
 })
+
+describe('回の「何ページまで」を入れる・直す（Issue #235）', () => {
+  function setupPage() {
+    const props = {
+      onBack: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn(),
+      onSaveNote: vi.fn(), onDeleteNote: vi.fn(), onSetPage: vi.fn(),
+    }
+    render(<BookDetail book={book} sessions={sessions} notes={notes} {...props} />)
+    return props
+  }
+
+  it('ページのない回は「ページを入れる」から入れられる', () => {
+    const props = setupPage()
+    const s3 = entries()[2]
+    fireEvent.click(within(s3).getByRole('button', { name: 'ページを入れる' }))
+    fireEvent.change(within(s3).getByLabelText('何ページまで'), { target: { value: '150' } })
+    fireEvent.click(within(s3).getByRole('button', { name: '保存' }))
+    expect(props.onSetPage).toHaveBeenCalledWith('s3', 150)
+    expect(within(s3).queryByLabelText('何ページまで')).toBeNull()
+  })
+
+  it('ページのある回は「ページを直す」で、いまの数から直せる', () => {
+    const props = setupPage()
+    const s2 = entries()[0]
+    fireEvent.click(within(s2).getByRole('button', { name: 'ページを直す' }))
+    const input = within(s2).getByLabelText('何ページまで')
+    expect(input).toHaveValue(120)
+    fireEvent.change(input, { target: { value: '110' } })
+    fireEvent.click(within(s2).getByRole('button', { name: '保存' }))
+    expect(props.onSetPage).toHaveBeenCalledWith('s2', 110)
+  })
+
+  it('総ページ数を超える数・空では保存できず、理由を出す', () => {
+    setupPage()
+    const s2 = entries()[0]
+    fireEvent.click(within(s2).getByRole('button', { name: 'ページを直す' }))
+    const input = within(s2).getByLabelText('何ページまで')
+    fireEvent.change(input, { target: { value: '301' } })
+    expect(within(s2).getByRole('button', { name: '保存' })).toBeDisabled()
+    expect(input).toHaveAccessibleDescription(/300 ページまで/)
+    fireEvent.change(input, { target: { value: '' } })
+    expect(within(s2).getByRole('button', { name: '保存' })).toBeDisabled()
+  })
+
+  it('「やめる」で閉じ、何も変えない', () => {
+    const props = setupPage()
+    const s2 = entries()[0]
+    fireEvent.click(within(s2).getByRole('button', { name: 'ページを直す' }))
+    fireEvent.click(within(s2).getByRole('button', { name: 'やめる' }))
+    expect(props.onSetPage).not.toHaveBeenCalled()
+    expect(within(s2).queryByLabelText('何ページまで')).toBeNull()
+  })
+})
