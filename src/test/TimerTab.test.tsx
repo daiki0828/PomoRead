@@ -10,6 +10,8 @@ const notify = vi.hoisted(() => ({
   showTimerNotificationIfHidden: vi.fn(),
 }))
 vi.mock('../lib/timerNotify', () => notify)
+const haptic = vi.hoisted(() => vi.fn())
+vi.mock('../lib/native', () => ({ haptic: (k: string) => haptic(k) }))
 
 const book = {
   id: 'b1', title: 'テスト本', author: '著者', totalPages: 100, currentPage: 0,
@@ -222,5 +224,44 @@ describe('TimerTab の本の選択', () => {
     fireEvent.click(screen.getByRole('button', { name: /本を選択/ }))
     fireEvent.click(screen.getByRole('button', { name: /テスト本/ }))
     expect(screen.queryByText('本を選択してからスタートしてください')).not.toBeInTheDocument()
+  })
+})
+
+describe('TimerTab の振動（Issue #204）', () => {
+  beforeEach(() => {
+    haptic.mockReset()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(new Date(2026, 10, 26, 10, 0, 0))
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('集中の時間が終わると haptic("success") を 1 回呼ぶ', () => {
+    startWithBook()
+    haptic.mockReset()
+    act(() => { vi.advanceTimersByTime(25 * 60 * 1000 + 500) })
+    expect(haptic.mock.calls.filter(c => c[0] === 'success')).toHaveLength(1)
+  })
+
+  it('休憩の時間が終わると haptic("success") を 1 回呼ぶ', () => {
+    startWithBook()
+    act(() => { vi.advanceTimersByTime(25 * 60 * 1000 + 500) })
+    haptic.mockReset()
+    act(() => { vi.advanceTimersByTime(5 * 60 * 1000) })
+    expect(haptic.mock.calls.filter(c => c[0] === 'success')).toHaveLength(1)
+  })
+
+  it('裏から戻って、終わっていたフェーズをあとから片付けるときは haptic を呼ばない', () => {
+    startWithBook()
+    haptic.mockReset()
+    jumpAndReturn(26 * 60 * 1000)
+    expect(haptic).not.toHaveBeenCalled()
+  })
+
+  it('スタートと一時停止で haptic("light")', () => {
+    startWithBook()
+    expect(haptic).toHaveBeenLastCalledWith('light')
+    haptic.mockReset()
+    fireEvent.click(screen.getByRole('button', { name: /一時停止/ }))
+    expect(haptic).toHaveBeenCalledWith('light')
   })
 })

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchNativeTabBarFlag } from '../lib/appFlags'
 import { NativeTabBar, isNativeTabBarAvailable, type NativeTabBarState } from '../lib/nativeTabBar'
 import type { Tab } from '../components/TabBar'
+import { haptic } from '../lib/native'
 
 const HEIGHT_VAR = '--native-tab-bar-height'
 const TABS: readonly Tab[] = ['timer', 'bookshelf', 'stats', 'settings', 'admin']
@@ -69,6 +70,7 @@ export function useNativeTabBar(state: NativeTabBarState, onSelect: (tab: Tab) =
     NativeTabBar.addListener('tabSelected', ({ tab }) => {
       const s = stateRef.current
       if (canSelect(tab, s)) {
+        if (tab !== s.tab) haptic('selection')
         onSelectRef.current(tab)
       } else {
         // iPhone 側は押したタブを選んだ状態にしているので、今のタブに戻す
