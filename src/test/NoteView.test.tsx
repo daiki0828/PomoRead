@@ -6,11 +6,11 @@ import { pickNotePrompt, NOTE_PROMPTS } from '../lib/notePrompts'
 import { useState } from 'react'
 
 describe('NoteView: メモを整えて出す', () => {
-  it('見出しはページの見出しとぶつからない h3〜h5 で出す', () => {
+  it('見出しはページの見出し（本の名前 h2・読書ノート h3）の下に来る h4〜h6 で出す', () => {
     render(<NoteView body={'# 大\n## 中\n### 小'} />)
-    expect(screen.getByRole('heading', { level: 3, name: '大' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 4, name: '中' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 5, name: '小' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 4, name: '大' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 5, name: '中' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 6, name: '小' })).toBeInTheDocument()
   })
 
   it('太字は strong、マーカーは色の分かる mark で出す', () => {
@@ -114,5 +114,37 @@ describe('きっかけの問いかけ', () => {
     expect(pickNotePrompt(1)).toBe(NOTE_PROMPTS[1])
     expect(pickNotePrompt(5)).toBe(NOTE_PROMPTS[0])
     expect(pickNotePrompt(-1)).toBe(NOTE_PROMPTS[4])
+  })
+})
+
+describe('読書ノートの小さな改善（Issue #236）', () => {
+  it('メモの見出しは h4 から始める（画面の「読書ノート」の h3 より下の段）', () => {
+    render(<NoteView body={'# 大\n## 中\n### 小'} />)
+    expect(screen.getByRole('heading', { level: 4, name: '大' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 6, name: '小' })).toBeInTheDocument()
+  })
+
+  it('書式のボタンは「書式」のまとまり（矢印キーで動かないので toolbar にしない）', () => {
+    render(<Editor />)
+    expect(screen.getByRole('group', { name: '書式' })).toBeInTheDocument()
+    expect(screen.queryByRole('toolbar')).toBeNull()
+  })
+
+  it('開いたメニューは Escape で閉じる', () => {
+    render(<Editor />)
+    fireEvent.click(screen.getByRole('button', { name: 'マーカー' }))
+    fireEvent.keyDown(screen.getByRole('button', { name: '赤' }), { key: 'Escape' })
+    expect(screen.queryByRole('button', { name: '赤' })).toBeNull()
+  })
+
+  it('隠れていて高さが測れないときは 0 にせず、見えてから測り直す', () => {
+    const spy = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(0)
+    render(<Editor initial={'1\n2\n3\n4'} />)
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    expect(box.style.height).not.toBe('0px')
+    spy.mockReturnValue(96)
+    fireEvent.focus(box)
+    expect(box.style.height).toBe('96px')
+    spy.mockRestore()
   })
 })

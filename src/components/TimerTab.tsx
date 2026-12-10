@@ -82,7 +82,8 @@ interface Props {
   onStatusChange: (bookId: string, status: Book['status']) => void
   onRunningChange?: (running: boolean) => void
   /** 集中のあとのカードで「記録」したとき。その回の id・何ページまで・メモ（Issue #223） */
-  onRecordProgress?: (sessionId: string, endPage: number, body: string) => void
+  // false を返したときは記録できなかった（記録や本が見つからない）。カードは書きかけを残す
+  onRecordProgress?: (sessionId: string, endPage: number, body: string) => boolean | void
 }
 
 // 集中のあとのカードに出す回
@@ -135,6 +136,7 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   const recordedIdsRef = useRef<Set<string>>(new Set())
   // カードで総ページ数まで記録して読了になった本。休憩の終わりでタイマーを止めるため
   const finishedBookIdRef = useRef<string | null>(null)
+  const hiddenDuringBreakRef = useRef(false)
   // 円のゲージ。秒ごとではなく描画のたびに動かすため、React の描画を通さず直接書き換える
   const ringRef = useRef<SVGCircleElement>(null)
 
@@ -208,6 +210,7 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
         setCard(target)
       }
       phaseRef.current = 'break'
+      hiddenDuringBreakRef.current = document.visibilityState === 'hidden'
       setPhase('break')
       setSecondsLeft(breakMin * 60)
       endAtRef.current = endedAt + breakMin * 60 * 1000
@@ -216,8 +219,8 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
       void scheduleTimerNotification('break', endAtRef.current)
     } else {
       // ちょうど休憩が終わったときはカードを閉じる（答えなかった回は、停止のときか本の画面から記録できる）。
-      // 裏から戻って休憩まで片付けるときは、まだ見ていないカードなので残す
-      if (Date.now() - endedAt < 2000) setCard(null)
+      // 裏から戻って休憩まで片付けるときや、休憩の間に裏に回っていたときは、まだ見ていないカードなので残す
+      if (Date.now() - endedAt < 2000 && !hiddenDuringBreakRef.current) setCard(null)
       // カードで読み終えた本なら、次の集中は始めずに止める（読み終えた本には記録を続けない）
       const book = books.find(b => b.id === selectedBookId)
       if (selectedBookId && (finishedBookIdRef.current === selectedBookId || book?.status === 'done')) {
@@ -237,6 +240,15 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
       void scheduleTimerNotification('focus', focusEndAt, focusEndAt + breakMin * 60 * 1000)
     }
   }, [selectedBookId, books, focusMin, breakMin, onSessionComplete, stopRun])
+
+  // 休憩の間に一度でも裏に回ったか（休憩の終わりに、見ていないカードを閉じないため）
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden' && phaseRef.current === 'break') hiddenDuringBreakRef.current = true
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
 
   // 画面を離れてタイマーが消えるときは、予約した通知も取り消す
   useEffect(() => () => { void cancelTimerNotification() }, [])
@@ -362,8 +374,13 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
     stopRun()
   }
 
-  const saveCard = (target: CardTarget, endPage: number, body: string) => {
+  const saveCard = (target: CardTarget, endPage: number, body: string): boolean => {
     recordedIdsRef.current.add(target.sessionId)
+    if (onRecordProgress?.(target.sessionId, endPage, body) === false) {
+      // 記録できなかった。書きかけはカードが残す（本ごとの書きかけとして、本の画面でも続きを書ける）
+      setCard(null)
+      return false
+    }
     const book = books.find(b => b.id === target.bookId)
     if (book && applyProgress(book, endPage).status === 'done') {
       finishedBookIdRef.current = target.bookId
@@ -376,11 +393,14 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
           setSelectedBookId('')
         } else if (!active) {
           setSelectedBookId('')
+        } else if (phaseRef.current === 'break') {
+          // 休憩の終わりで止まり、次の集中は始まらないので、予約した通知（休憩の終わり・次の集中の終わり）を取り消す
+          void cancelTimerNotification()
         }
       }
     }
-    onRecordProgress?.(target.sessionId, endPage, body)
     setCard(null)
+    return true
   }
 
   // ほかの端末（ログイン時のサーバー）から長さが届いたとき。止まっていればすぐ使い、

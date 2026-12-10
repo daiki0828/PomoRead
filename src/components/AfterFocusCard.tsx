@@ -10,7 +10,8 @@ interface Props {
   sessionMinutes: number
   /** 「何ページまで」のはじめの値（いまのページ） */
   initialPage: number
-  onSave: (endPage: number, body: string) => void
+  // false を返したときは記録できなかったとみなし、書きかけを残す
+  onSave: (endPage: number, body: string) => boolean | void
   onLater: () => void
 }
 
@@ -24,6 +25,14 @@ export default function AfterFocusCard({ book, sessionMinutes, initialPage, onSa
   const page = pageText.trim() === '' ? NaN : Number(pageText)
   const tooLarge = book.totalPages > 0 && page > book.totalPages
   const invalid = !Number.isInteger(page) || page < 0 || tooLarge
+  // 「記録」を押せない理由。ページの欄の説明として読み上げる
+  const reason = Number.isNaN(page)
+    ? '何ページまでか入れてください'
+    : !Number.isInteger(page) || page < 0
+      ? '0 以上の整数を入れてください'
+      : tooLarge
+        ? `${book.totalPages} ページまでの数を入れてください`
+        : null
 
   const changeBody = (v: string) => {
     setBody(v)
@@ -32,12 +41,13 @@ export default function AfterFocusCard({ book, sessionMinutes, initialPage, onSa
 
   const save = () => {
     if (invalid) return
+    if (onSave(page, body) === false) return
     clearDraft(book.id)
-    onSave(page, body)
   }
 
   return (
     <section className="after-focus-card" aria-label="読んだところの記録">
+      <p className="sr-only" role="status">集中が終わりました。読んだところを記録できます</p>
       <p className="after-focus-title">
         さっきの {sessionMinutes} 分<span className="after-focus-book">『{book.title}』</span>
       </p>
@@ -51,10 +61,12 @@ export default function AfterFocusCard({ book, sessionMinutes, initialPage, onSa
           max={book.totalPages > 0 ? book.totalPages : undefined}
           value={pageText}
           onChange={e => setPageText(e.target.value)}
+          aria-invalid={reason !== null}
+          aria-describedby={reason ? 'after-focus-page-hint' : undefined}
         />
         {book.totalPages > 0 && <span className="after-focus-total">/ {book.totalPages}</span>}
       </div>
-      {tooLarge && <p className="hint">{book.totalPages} ページまでの数を入れてください</p>}
+      {reason && <p className="hint" id="after-focus-page-hint">{reason}</p>}
       <NoteEditor value={body} onChange={changeBody} placeholder={prompt} label="メモ" />
       <div className="after-focus-actions">
         <button type="button" className="btn-ghost" onClick={onLater}>あとで</button>

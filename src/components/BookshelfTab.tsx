@@ -91,6 +91,7 @@ const STATUS_LABELS: Record<BookStatus, string> = {
 }
 
 import { formatAuthor } from '../lib/format'
+import { clearDraft } from '../lib/noteDrafts'
 import BookDetail from './BookDetail'
 import StatusPicker from './StatusPicker'
 
@@ -347,7 +348,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
       confirmLabel="削除"
       danger
       requireReason={false}
-      onConfirm={() => { onDelete(deleting.id); setDeleting(null); setOpenBookId(null); setEditingBookId(null) }}
+      onConfirm={() => { clearDraft(deleting.id); onDelete(deleting.id); setDeleting(null); setOpenBookId(null); setEditingBookId(null) }}
       onCancel={() => setDeleting(null)}
     />
   )
@@ -371,49 +372,49 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 <div className="edit-form">
                   <div className="edit-row">
                     <div className="form-field">
-                      <label>タイトル</label>
-                      <input value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))} autoFocus />
+                      <label htmlFor="edit-title">タイトル</label>
+                      <input id="edit-title" value={editForm.title} onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))} autoFocus />
                     </div>
                     <div className="form-field">
-                      <label>著者名</label>
-                      <input value={editForm.author} onChange={e => setEditForm(f => ({ ...f, author: e.target.value }))} />
+                      <label htmlFor="edit-author">著者名</label>
+                      <input id="edit-author" value={editForm.author} onChange={e => setEditForm(f => ({ ...f, author: e.target.value }))} />
                     </div>
                   </div>
                   <div className="edit-row">
                     <div className="form-field">
-                      <label>出版社</label>
-                      <input value={editForm.publisher} onChange={e => setEditForm(f => ({ ...f, publisher: e.target.value }))} placeholder="任意" />
+                      <label htmlFor="edit-publisher">出版社</label>
+                      <input id="edit-publisher" value={editForm.publisher} onChange={e => setEditForm(f => ({ ...f, publisher: e.target.value }))} placeholder="任意" />
                     </div>
                     <div className="form-field">
-                      <label>総ページ数</label>
-                      <input type="number" min={0} value={editForm.totalPages || ''} onChange={e => setEditForm(f => ({ ...f, totalPages: Number(e.target.value) }))} />
+                      <label htmlFor="edit-total">総ページ数</label>
+                      <input id="edit-total" type="number" min={0} value={editForm.totalPages || ''} onChange={e => setEditForm(f => ({ ...f, totalPages: Number(e.target.value) }))} />
                     </div>
                   </div>
                   <div className="form-field">
-                    <label>ジャンル</label>
-                    <select value={editForm.genre} onChange={e => setEditForm(f => ({ ...f, genre: e.target.value as Genre }))}>
+                    <label htmlFor="edit-genre">ジャンル</label>
+                    <select id="edit-genre" value={editForm.genre} onChange={e => setEditForm(f => ({ ...f, genre: e.target.value as Genre }))}>
                       {GENRES.map(g => <option key={g}>{g}</option>)}
                     </select>
                   </div>
                   <div className="edit-row">
                     <div className="form-field">
-                      <label>ISBN</label>
-                      <input value={editForm.isbn} onChange={e => { setEditForm(f => ({ ...f, isbn: e.target.value })); setEditErrors(p => ({ ...p, isbn: undefined })) }} placeholder="978-4-..." className={editErrors.isbn ? 'field-error' : ''} />
+                      <label htmlFor="edit-isbn">ISBN</label>
+                      <input id="edit-isbn" value={editForm.isbn} onChange={e => { setEditForm(f => ({ ...f, isbn: e.target.value })); setEditErrors(p => ({ ...p, isbn: undefined })) }} placeholder="978-4-..." className={editErrors.isbn ? 'field-error' : ''} />
                       {editErrors.isbn && <span className="field-error-msg">{editErrors.isbn}</span>}
                     </div>
                     <div className="form-field">
-                      <label>Cコード</label>
-                      <input value={editForm.ccode} onChange={e => { setEditForm(f => ({ ...f, ccode: formatCcode(e.target.value) })); setEditErrors(p => ({ ...p, ccode: undefined })) }} placeholder="0193" className={editErrors.ccode ? 'field-error' : ''} />
+                      <label htmlFor="edit-ccode">Cコード</label>
+                      <input id="edit-ccode" value={editForm.ccode} onChange={e => { setEditForm(f => ({ ...f, ccode: formatCcode(e.target.value) })); setEditErrors(p => ({ ...p, ccode: undefined })) }} placeholder="0193" className={editErrors.ccode ? 'field-error' : ''} />
                       {editErrors.ccode && <span className="field-error-msg">{editErrors.ccode}</span>}
                     </div>
                     <div className="form-field">
-                      <label>NDC</label>
-                      <input value={editForm.ndc} onChange={e => { setEditForm(f => ({ ...f, ndc: e.target.value })); setEditErrors(p => ({ ...p, ndc: undefined })) }} placeholder="913.6" className={editErrors.ndc ? 'field-error' : ''} />
+                      <label htmlFor="edit-ndc">NDC</label>
+                      <input id="edit-ndc" value={editForm.ndc} onChange={e => { setEditForm(f => ({ ...f, ndc: e.target.value })); setEditErrors(p => ({ ...p, ndc: undefined })) }} placeholder="913.6" className={editErrors.ndc ? 'field-error' : ''} />
                       {editErrors.ndc && <span className="field-error-msg">{editErrors.ndc}</span>}
                     </div>
                     <div className="form-field">
-                      <label>文庫整理番号</label>
-                      <input value={editForm.catalogNumber} onChange={e => { setEditForm(f => ({ ...f, catalogNumber: e.target.value })); setEditErrors(p => ({ ...p, catalogNumber: undefined })) }} placeholder="な-1-1" className={editErrors.catalogNumber ? 'field-error' : ''} />
+                      <label htmlFor="edit-catalog">文庫整理番号</label>
+                      <input id="edit-catalog" value={editForm.catalogNumber} onChange={e => { setEditForm(f => ({ ...f, catalogNumber: e.target.value })); setEditErrors(p => ({ ...p, catalogNumber: undefined })) }} placeholder="な-1-1" className={editErrors.catalogNumber ? 'field-error' : ''} />
                       {editErrors.catalogNumber && <span className="field-error-msg">{editErrors.catalogNumber}</span>}
                     </div>
                   </div>
@@ -648,6 +649,8 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
           const progress = book.totalPages > 0 ? (book.currentPage / book.totalPages) * 100 : 0
           return (
             <div key={book.id} className="book-card">
+              {/* 見出しで本を飛ばし読みできるように、読み上げ用の見出しを置く（ボタンの中の見出しは読み上げで見出しにならないため） */}
+              <h3 className="sr-only">{book.title}</h3>
               {/* ページの操作のほかを押すと、本の詳しい画面を開く（Issue #223） */}
               <button type="button" className="book-card-open" onClick={() => setOpenBookId(book.id)} aria-label={`『${book.title}』を開く`}>
                 <span className="book-card-top">

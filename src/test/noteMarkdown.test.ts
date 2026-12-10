@@ -146,3 +146,17 @@ describe('リストの途中に段落があるとき（書いた順のまま）'
   })
 })
 
+describe('チェックの切りかえ（Issue #236）', () => {
+  it('二重の引用の中のチェックも切りかえる', () => {
+    const body = '> > - [ ] a'
+    const line = (parseNote(body)[0] as Extract<Block, { kind: 'quote' }>)
+    expect(line.kind).toBe('quote')
+    expect(toggleCheck(body, 0)).toBe('> > - [x] a')
+  })
+
+  it('改行が \\r だけの文章でも、読み取りと同じ行を切りかえる', () => {
+    const body = 'x\r- [ ] a'
+    const check = parseNote(body).find(b => b.kind === 'check') as Extract<Block, { kind: 'check' }>
+    expect(toggleCheck(body, check.items[0].line)).toBe('x\n- [x] a')
+  })
+})

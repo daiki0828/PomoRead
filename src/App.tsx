@@ -221,9 +221,9 @@ function AppInner() {
   }, [withSync, books, sessions, sessionAdded])
 
   // 集中のあとのカードで「記録」したとき（Issue #223）。その回のページ、本のいまのページ・状態、メモを保存する
-  const handleRecordProgress = useCallback((sessionId: string, endPage: number, body: string) => {
+  const handleRecordProgress = useCallback((sessionId: string, endPage: number, body: string): boolean => {
     const result = recordProgress({ sessions, books, notes }, sessionId, endPage, body, new Date().toISOString())
-    if (!result) return
+    if (!result) return false
     const before = books.find(b => b.id === result.book.id)
     // 総ページ数に届いて読了になったら、お祝いを出す（設定でオンのとき）
     bookChanged(before, result.book, sessions)
@@ -240,6 +240,7 @@ function AppInner() {
       () => saveBook(result.book),
       ...(note ? [() => saveReadingNote(note)] : []),
     ]))
+    return true
   }, [withSync, books, sessions, notes, bookChanged])
 
   const handleSaveNote = useCallback((note: ReadingNote) => {

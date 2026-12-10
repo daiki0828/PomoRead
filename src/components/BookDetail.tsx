@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { IconChevronLeft, IconPencil, IconTrash, IconPlus } from '@tabler/icons-react'
 import type { Book, ReadingNote, Session } from '../types'
 import { buildNotebook, type NotebookEntry } from '../lib/readingNotebook'
@@ -59,9 +59,30 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
   // 本のメモは、書いている間だけ手元の値を使い、それ以外は本の値をそのまま出す（ほかで書きかわっても古い値で上書きしない）
   const [memoDraft, setMemoDraft] = useState<string | null>(null)
   const memo = memoDraft ?? book.memo ?? ''
+  // 書いている途中で画面を離れた（本棚に戻った・タブを変えた）ときも、書いた分を保存する
+  const latest = useRef({ memoDraft, book, onUpdate })
+  useEffect(() => {
+    latest.current = { memoDraft, book, onUpdate }
+  })
+  useEffect(() => () => {
+    const { memoDraft: draft, book: b, onUpdate: update } = latest.current
+    if (draft !== null && draft !== (b.memo ?? '')) update({ ...b, memo: draft })
+  }, [])
   const [onlyWithNotes, setOnlyWithNotes] = useState(false)
   const [editing, setEditing] = useState<Editing | null>(null)
-  const [editBody, setEditBody] = useState('')
+  // 書きかけは入力欄ごとに覚える（別のメモを開いても消えない。保存か「やめる」で消す）
+  const [bodies, setBodies] = useState<Record<string, string>>({})
+  const editBody = editing ? (bodies[editing.key] ?? '') : ''
+  const setEditBody = (v: string) => {
+    if (!editing) return
+    const key = editing.key
+    setBodies(prev => ({ ...prev, [key]: v }))
+  }
+  const dropBody = (key: string) => setBodies(prev => {
+    const next = { ...prev }
+    delete next[key]
+    return next
+  })
   const [deletingNote, setDeletingNote] = useState<ReadingNote | null>(null)
   const [prompt] = useState(() => pickNotePrompt(Date.now()))
 
@@ -70,7 +91,11 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
 
   const startEdit = (e: Editing, body: string) => {
     setEditing(e)
-    setEditBody(body)
+    setBodies(prev => (e.key in prev ? prev : { ...prev, [e.key]: body }))
+  }
+  const cancelEdit = () => {
+    if (editing) dropBody(editing.key)
+    setEditing(null)
   }
 
   const saveEdit = () => {
@@ -80,8 +105,9 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
     const note: ReadingNote = before
       ? { ...before, body: editBody, updatedAt: now }
       : {
+          // 直している間にほかで消えたメモは、同じ id のまま書き戻す。
           // 回のメモは回ごとに決まった id（ほかの端末で書いても同じ行になる）。集中と関係のないメモは新しい id
-          id: editing.sessionId ? sessionNoteId(editing.sessionId) : crypto.randomUUID(),
+          id: editing.noteId ?? (editing.sessionId ? sessionNoteId(editing.sessionId) : crypto.randomUUID()),
           bookId: book.id,
           ...(editing.sessionId ? { sessionId: editing.sessionId } : {}),
           ...(editing.page !== undefined ? { page: editing.page } : {}),
@@ -90,6 +116,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
           updatedAt: now,
         }
     onSaveNote(note)
+    dropBody(editing.key)
     setEditing(null)
   }
 
@@ -97,7 +124,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
     <div className="book-note-editor">
       <NoteEditor value={editBody} onChange={setEditBody} placeholder={prompt} autoFocus label="メモ" />
       <div className="book-note-editor-actions">
-        <button type="button" className="btn-ghost" onClick={() => setEditing(null)}>やめる</button>
+        <button type="button" className="btn-ghost" onClick={cancelEdit}>やめる</button>
         <button type="button" className="btn-primary" onClick={saveEdit} disabled={!editBody.trim()}>保存</button>
       </div>
     </div>
@@ -107,7 +134,12 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
     <div className="book-note">
       <NoteView body={note.body} onToggleCheck={next => onSaveNote({ ...note, body: next, updatedAt: new Date().toISOString() })} />
       <div className="book-note-actions">
-        <button type="button" className="btn-ghost" onClick={() => startEdit({ key: note.id, noteId: note.id }, note.body)}>直す</button>
+        <button type="button" className="btn-ghost" onClick={() => startEdit({
+          key: note.id,
+          noteId: note.id,
+          ...(note.sessionId ? { sessionId: note.sessionId } : {}),
+          ...(note.page !== undefined && note.page !== null ? { page: note.page } : {}),
+        }, note.body)}>直す</button>
         <button type="button" className="btn-ghost" onClick={() => setDeletingNote(note)}>消す</button>
       </div>
     </div>
@@ -184,7 +216,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
               {pagesText(e) && <span>{pagesText(e)}</span>}
               <span>{e.session.duration}分</span>
             </header>
-            {e.note ? noteBlock(e.note) : editing?.key === e.session.id ? editor : (
+            {e.note ? noteBlock(e.note) : (editing?.key === e.session.id || editing?.sessionId === e.session.id) ? editor : (
               <button type="button" className="btn-ghost notebook-add"
                 onClick={() => startEdit({ key: e.session.id, sessionId: e.session.id, page: e.session.endPage ?? undefined }, '')}>
                 <IconPlus size={14} />メモを足す

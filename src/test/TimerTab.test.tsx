@@ -457,3 +457,48 @@ describe('集中のあとにページとメモを聞くカード（Issue #223）
     expect(card()).toBeNull()
   })
 })
+
+describe('集中のあとのカードの小さな改善（Issue #236）', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(new Date(2026, 10, 26, 10, 0, 0))
+    notify.cancelTimerNotification.mockClear()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+  })
+
+  function start() {
+    render(<TimerTab books={[book]} sessions={[]} onSessionComplete={vi.fn()} onStatusChange={vi.fn()} onRecordProgress={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /本を選択/ }))
+    fireEvent.click(screen.getByRole('button', { name: /テスト本/ }))
+    fireEvent.click(screen.getByRole('button', { name: /スタート/ }))
+  }
+  const card = () => screen.queryByRole('region', { name: '読んだところの記録' })
+  const setVisibility = (v: 'visible' | 'hidden') => {
+    Object.defineProperty(document, 'visibilityState', { value: v, configurable: true })
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  }
+
+  it('休憩の間に裏に回っていたら、休憩が終わった直後に戻っても、見ていないカードは閉じない', () => {
+    start()
+    jumpAndReturn(25 * 60 * 1000)
+    expect(card()).toBeInTheDocument()
+    setVisibility('hidden')
+    act(() => { vi.setSystemTime(Date.now() + 5 * 60 * 1000 + 1000) })
+    setVisibility('visible')
+    expect(screen.getByText('集中', { selector: '.phase-badge' })).toBeInTheDocument()
+    expect(card()).toBeInTheDocument()
+  })
+
+  it('休憩中に読了まで記録したら、休憩の終わりの通知を取り消す（次の集中は始まらないため）', () => {
+    start()
+    jumpAndReturn(25 * 60 * 1000)
+    notify.cancelTimerNotification.mockClear()
+    fireEvent.change(screen.getByLabelText('何ページまで'), { target: { value: '100' } })
+    fireEvent.click(screen.getByRole('button', { name: '記録' }))
+    expect(notify.cancelTimerNotification).toHaveBeenCalled()
+  })
+})

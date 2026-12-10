@@ -35,7 +35,7 @@ export default function NoteView({ body, onToggleCheck }: Props) {
       const k = `${key}-${i}`
       switch (b.kind) {
         case 'heading': {
-          const H = (['h3', 'h4', 'h5'] as const)[b.level - 1]
+          const H = (['h4', 'h5', 'h6'] as const)[b.level - 1]
           return <H key={k} className={`note-h note-h${b.level}`}>{renderInline(b.inline, k)}</H>
         }
         case 'paragraph':

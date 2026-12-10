@@ -8,6 +8,7 @@ const nativeConfirm = vi.hoisted(() => vi.fn())
 vi.mock('../lib/native', () => ({ nativeConfirm, haptic: vi.fn() }))
 
 import BookshelfTab from '../components/BookshelfTab'
+import { getDraft, setDraft } from '../lib/noteDrafts'
 
 const book: Book = {
   id: 'b1', title: '白鯨（上）', author: 'メルヴィル', totalPages: 300, currentPage: 0,
@@ -46,6 +47,12 @@ describe('本の削除の確認', () => {
     expect(document.querySelector('.confirm-overlay')).toBeNull()
     // 消したら本棚の一覧に戻る
     expect(screen.queryByRole('button', { name: /本棚/ })).toBeNull()
+  })
+  it('「削除」で、その本のメモの書きかけも消す（Issue #236）', () => {
+    setDraft('b1', '書きかけ')
+    trash()
+    fireEvent.click(dialog().getByRole('button', { name: '削除' }))
+    expect(getDraft('b1')).toBe('')
   })
   it('「キャンセル」で onDelete は呼ばれない', () => {
     trash()
@@ -109,3 +116,15 @@ describe('詳しい画面での編集と本のメモ（Issue #223 のレビュ�
   })
 })
 
+describe('本棚の見出しとラベル（Issue #236）', () => {
+  it('本棚の本の名前は見出しとして読み上げられる', () => {
+    expect(screen.getByRole('heading', { name: '白鯨（上）' })).toBeTruthy()
+  })
+
+  it('編集の入力欄は、ラベルとつながっている', () => {
+    fireEvent.click(screen.getByRole('button', { name: '『白鯨（上）』を開く' }))
+    fireEvent.click(screen.getByTitle('編集'))
+    expect(screen.getByLabelText('タイトル')).toHaveValue('白鯨（上）')
+    expect(screen.getByLabelText('著者名')).toHaveValue('メルヴィル')
+  })
+})
