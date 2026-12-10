@@ -19,6 +19,7 @@ import { withTimeout, TIMEOUT_MS } from '../lib/withTimeout'
 import { markFeedbackViewed, readFeedbackViewed } from '../lib/feedbackAlerts'
 import IssueMenu from './IssueMenu'
 import type { HelpItem } from './HelpModal'
+import { confirmAction } from '../lib/confirmFlow'
 
 const ADMIN_HELP: HelpItem[] = [
   {
@@ -167,7 +168,7 @@ export default function AdminTab({ initialSection = 'users' }: { initialSection?
   // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => { load() }, [load])
 
-  const confirm = (action: PendingAction) => setPending(action)
+  const confirm = (action: PendingAction) => { void confirmAction(action, setPending) }
   const handleCancel = () => setPending(null)
   const handleConfirm = async (reason: string) => {
     if (!pending) return
