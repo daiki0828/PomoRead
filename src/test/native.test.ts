@@ -1,0 +1,103 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+
+const env = vi.hoisted(() => ({ native: false }))
+const m = vi.hoisted(() => ({
+  notification: vi.fn(), impact: vi.fn(), selectionStart: vi.fn(), selectionChanged: vi.fn(), selectionEnd: vi.fn(),
+  confirm: vi.fn(), share: vi.fn(), writeFile: vi.fn(), setStyle: vi.fn(),
+}))
+
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => env.native } }))
+vi.mock('@capacitor/haptics', () => ({
+  Haptics: { notification: m.notification, impact: m.impact, selectionStart: m.selectionStart, selectionChanged: m.selectionChanged, selectionEnd: m.selectionEnd },
+  NotificationType: { Success: 'SUCCESS' },
+  ImpactStyle: { Light: 'LIGHT' },
+}))
+vi.mock('@capacitor/dialog', () => ({ Dialog: { confirm: m.confirm } }))
+vi.mock('@capacitor/share', () => ({ Share: { share: m.share } }))
+vi.mock('@capacitor/filesystem', () => ({ Filesystem: { writeFile: m.writeFile }, Directory: { Cache: 'CACHE' } }))
+vi.mock('@capacitor/status-bar', () => ({ StatusBar: { setStyle: m.setStyle }, Style: { Light: 'LIGHT', Dark: 'DARK', Default: 'DEFAULT' } }))
+
+import { haptic, nativeConfirm, shareImage } from '../lib/native'
+
+const blob = () => new Blob(['png'], { type: 'image/png' })
+
+beforeEach(() => {
+  env.native = false
+  for (const f of Object.values(m)) { f.mockReset(); f.mockResolvedValue(undefined) }
+})
+afterEach(() => { vi.unstubAllGlobals() })
+
+describe('haptic', () => {
+  it('アプリでないとき haptic は部品を呼ばない', () => {
+    haptic('success'); haptic('light'); haptic('selection')
+    expect(m.notification).not.toHaveBeenCalled()
+    expect(m.impact).not.toHaveBeenCalled()
+    expect(m.selectionStart).not.toHaveBeenCalled()
+  })
+  it('アプリで haptic("success") は notification(Success) を呼ぶ', () => {
+    env.native = true
+    haptic('success')
+    expect(m.notification).toHaveBeenCalledWith({ type: 'SUCCESS' })
+  })
+  it('haptic の部品が失敗しても例外を投げない', async () => {
+    env.native = true
+    m.impact.mockRejectedValue(new Error('x'))
+    expect(() => haptic('light')).not.toThrow()
+    await Promise.resolve()
+  })
+})
+
+describe('nativeConfirm', () => {
+  const opts = { message: '消しますか', okButtonTitle: '削除', cancelButtonTitle: 'キャンセル' }
+  it('アプリでないとき nativeConfirm は null', async () => {
+    expect(await nativeConfirm(opts)).toBeNull()
+    expect(m.confirm).not.toHaveBeenCalled()
+  })
+  it('アプリで nativeConfirm は Dialog.confirm の value を返す', async () => {
+    env.native = true
+    m.confirm.mockResolvedValue({ value: true })
+    expect(await nativeConfirm(opts)).toBe(true)
+    expect(m.confirm).toHaveBeenCalledWith(opts)
+  })
+  it('Dialog.confirm が失敗したら null', async () => {
+    env.native = true
+    m.confirm.mockRejectedValue(new Error('x'))
+    expect(await nativeConfirm(opts)).toBeNull()
+  })
+})
+
+describe('shareImage', () => {
+  it('アプリで shareImage は書き出したファイルの uri と文を Share.share に渡し、shared', async () => {
+    env.native = true
+    m.writeFile.mockResolvedValue({ uri: 'file:///cache/a.png' })
+    expect(await shareImage({ blob: blob(), text: 'ひとこと', fileName: 'a.png' })).toBe('shared')
+    expect(m.writeFile).toHaveBeenCalledWith(expect.objectContaining({ path: 'a.png', directory: 'CACHE' }))
+    expect(m.share).toHaveBeenCalledWith({ text: 'ひとこと', files: ['file:///cache/a.png'] })
+  })
+  it('アプリで共有を閉じたら cancelled（例外を投げない）', async () => {
+    env.native = true
+    m.writeFile.mockResolvedValue({ uri: 'file:///cache/a.png' })
+    m.share.mockRejectedValue(new Error('Share canceled'))
+    expect(await shareImage({ blob: blob(), text: 't', fileName: 'a.png' })).toBe('cancelled')
+  })
+  it('Web で canShare が true なら navigator.share、shared', async () => {
+    const share = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, canShare: () => true, share })
+    expect(await shareImage({ blob: blob(), text: 't', fileName: 'a.png' })).toBe('shared')
+    expect(share).toHaveBeenCalledWith(expect.objectContaining({ text: 't' }))
+  })
+  it('Web で navigator.share が AbortError なら cancelled', async () => {
+    const err = Object.assign(new Error('abort'), { name: 'AbortError' })
+    vi.stubGlobal('navigator', { ...navigator, canShare: () => true, share: vi.fn().mockRejectedValue(err) })
+    expect(await shareImage({ blob: blob(), text: 't', fileName: 'a.png' })).toBe('cancelled')
+  })
+  it('Web で canShare がないなら、ダウンロードして saved', async () => {
+    vi.stubGlobal('navigator', { ...navigator, canShare: undefined, share: undefined })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    expect(await shareImage({ blob: blob(), text: 't', fileName: 'a.png' })).toBe('saved')
+    expect(click).toHaveBeenCalled()
+    click.mockRestore()
+  })
+})
