@@ -203,8 +203,13 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
 - **本の候補は国立国会図書館サーチ（NDL サーチ）も使う**（Issue #234）。タイトルの欄で入力が 0.8 秒止まると、画面から直接 `ndlsearch.ndl.go.jp/api/opensearch` をたずねる（`src/lib/ndlClient.ts`・`src/hooks/useNdlSearch.ts`）。負担をかけないよう、同じ条件は覚えてたずね直さない。NDL サーチは全体の同時アクセス数が上限に達すると、だれの問い合わせも 429（Too Many Requests）で断る（よく起きる）。429 なら 3 秒待って 1 回だけたずね直し、だめなら 30 秒休んで、一覧の下に「混んでいるため、いまは探せません」と出す（つながらないときは「つながりませんでした」）。返事の読み方と「同じ本」の見分け方は `supabase/functions/_shared/ndlBook.ts`（アプリと Edge Function で共有）
   - ログインして本を登録すると、Edge Function `register-suggest-book` が ISBN で NDL と照らし合わせ、タイトル・著者・出版社・ページ数が同じなら承認済みで候補（`suggest_books`）に入れる。違えば承認待ち。関数を呼べないときは、いままでどおり直接入れる（承認待ち）
   - そのため、トリガー `suggest_books_before_insert` は、`service_role` で入れたときだけ送られた `status`・`created_by` をそのまま使う
-  - 候補の本（アプリに入っている本 `src/suggestBooks.ts` と表 `suggest_books`）のタイトル・出版社・ページ数・ISBN は、国立国会図書館サーチの情報に直してある（Issue #249。著者名は日本語のまま）。直す前のデータベースの値は表 `suggest_books_backup_249` にとってある。本を足したら `node scripts/build-suggest-readings.mjs` で読みの表を作り直す
+  - 候補の本（アプリに入っている本 `src/suggestBooks.ts` と表 `suggest_books`）のタイトル・出版社・ページ数・ISBN は、国立国会図書館サーチの情報に直してある（Issue #249。著者名は日本語のまま）。直す前のデータベースの値は表 `suggest_books_backup_249` にとってある。アプリに入っている本を変えたら `node scripts/build-suggest-readings.mjs` で読みの表を作り直す
   - 利用条件（CC BY 4.0）の出どころの表示は、設定の画面の「法的情報」と、候補の一覧の下の注記。プライバシーポリシーにも書いてある
+- **本の候補は、打った文字でサーバーに探す**（Issue #253。候補がこれから何万冊に増えても重くならないように）。アプリを開いたときに候補の表 `suggest_books` を全部読み込むのはやめた（管理の画面だけは全部を読む）
+  - 一覧の並び: 端末で前に選んだ本（`localStorage` の `pr_recent_picks`、30 冊まで）→ アプリに入っている本 → 自分が登録した本 → サーバーの本（入力が 0.3 秒止まったら）→ 国立国会図書館サーチの本（0.8 秒）。あとから届いた本は下に足すだけで、上の行は動かさない。合わせて 15 件まで
+  - サーバーで探すのは関数 `search_suggest_books`（ログインした人だけ。見える行は RLS のまま）。文字のそろえ方は SQL の `pr_normalize` と、アプリの `normalize`（`supabase/functions/_shared/ndlBook.ts`）を同じ結果にしてある。どちらかを変えるときは、もう片方と例 `src/test/fixtures/normalizeCases.json` も変え、`scripts/check-normalize-sql.sh`（使い捨ての PostgreSQL で確かめる。CI では動かさない）を流す。そろえた文字は列 `title_key`・`author_key`・`publisher_key`（自動で作られる）に入っていて、部分一致の索引（pg_trgm）を付けてある
+  - 本を登録すると、承認済みの同じ本の `pick_count`（選ばれた回数。だれが選んだかは残さない）を 1 増やす。アプリに入っている本も関数に送るが、関数を呼べないときに候補の表へ直接は入れない。`featured` は有名な本の印
+  - アプリに入っている本は `src/data/bundledBooks.json`。毎月 1 日に `bundled-books.yml` が、承認済みの本を `pick_count` の多い順 → `featured` → 古い順に 300 冊まで並べて作り直し、変わればドラフトの PR（ブランチ `bot/bundled-books-<年月>`）を出す。中身を見てからマージする（`GITHUB_TOKEN` の PR では CI が自動で動かないので、同じワークフローが CI を起こす）
 - 手元で `npm run build` した画面を開くと、Supabase の接続先（環境変数）がないので起動エラーになる。確かめるときは、公開用の URL とキーを環境変数で渡してビルドする
 
 ## 期限のあるもの
