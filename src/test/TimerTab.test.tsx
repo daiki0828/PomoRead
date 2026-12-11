@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import TimerTab from '../components/TimerTab'
 import type { Book } from '../types'
-import { setTimerDurations } from '../lib/timerSettings'
+import { DEFAULT_DURATIONS, setTimerDurations } from '../lib/timerSettings'
 
 const notify = vi.hoisted(() => ({
   requestTimerNotificationPermission: vi.fn(() => Promise.resolve()),
@@ -282,7 +282,7 @@ describe('覚えた長さを使う', () => {
   afterEach(() => { vi.useRealTimers() })
 
   it('覚えている長さで、タイマーを用意する', () => {
-    setTimerDurations({ focusMin: 40, breakMin: 10 })
+    setTimerDurations({ ...DEFAULT_DURATIONS, focusMin: 40, breakMin: 10 })
     render(<TimerTab books={[book]} sessions={[]} onSessionComplete={vi.fn()} onStatusChange={vi.fn()} />)
     expect(screen.getByText('40:00')).toBeInTheDocument()
   })
@@ -292,13 +292,13 @@ describe('覚えた長さを使う', () => {
     fireEvent.click(screen.getByRole('button', { name: '時間の設定' }))
     fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '30' } })
     fireEvent.click(screen.getByRole('button', { name: '適用' }))
-    expect(sync.changeTimerDurations).toHaveBeenCalledWith({ focusMin: 30, breakMin: 5 })
+    expect(sync.changeTimerDurations).toHaveBeenCalledWith({ ...DEFAULT_DURATIONS, focusMin: 30, breakMin: 5 })
     expect(screen.getByText('30:00')).toBeInTheDocument()
   })
 
   it('止まっているときに届いた長さは、すぐ使う', () => {
     render(<TimerTab books={[book]} sessions={[]} onSessionComplete={vi.fn()} onStatusChange={vi.fn()} />)
-    act(() => { setTimerDurations({ focusMin: 50, breakMin: 5 }) })
+    act(() => { setTimerDurations({ ...DEFAULT_DURATIONS, focusMin: 50, breakMin: 5 }) })
     expect(screen.getByText('50:00')).toBeInTheDocument()
   })
 
@@ -306,7 +306,7 @@ describe('覚えた長さを使う', () => {
     startWithBook()
     act(() => { vi.advanceTimersByTime(60 * 1000) })
     fireEvent.click(screen.getByRole('button', { name: /一時停止/ }))
-    act(() => { setTimerDurations({ focusMin: 50, breakMin: 5 }) })
+    act(() => { setTimerDurations({ ...DEFAULT_DURATIONS, focusMin: 50, breakMin: 5 }) })
     expect(screen.getByText('24:00')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '停止' }))
     expect(screen.getByText('50:00')).toBeInTheDocument()
@@ -316,7 +316,7 @@ describe('覚えた長さを使う', () => {
   it('一時停止中に届いた長さは、時間の設定を開いたときの入力にも出す', () => {
     startWithBook()
     fireEvent.click(screen.getByRole('button', { name: /一時停止/ }))
-    act(() => { setTimerDurations({ focusMin: 50, breakMin: 10 }) })
+    act(() => { setTimerDurations({ ...DEFAULT_DURATIONS, focusMin: 50, breakMin: 10 }) })
     fireEvent.click(screen.getByRole('button', { name: '時間の設定' }))
     const [focus, brk] = screen.getAllByRole('spinbutton') as HTMLInputElement[]
     expect(focus.value).toBe('50')

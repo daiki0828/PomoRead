@@ -441,7 +441,7 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
     setPhase('focus')
     setSecondsLeft(newFocus * 60)
     // タイマーを止めたあとに覚える（ほかの端末とそろえる）
-    void changeTimerDurations({ focusMin: newFocus, breakMin: newBreak })
+    void changeTimerDurations({ ...loadTimerDurations(), focusMin: newFocus, breakMin: newBreak })
   }
 
   const minutes = Math.floor(secondsLeft / 60).toString().padStart(2, '0')

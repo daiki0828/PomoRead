@@ -21,7 +21,7 @@ vi.mock('../lib/db', () => ({
     if (gate) await gate
     if (failSave) throw new Error('Failed to fetch')
     saved.push([userId, patch])
-    const cur = servers[userId] ?? { celebrate: true, focusMin: null, breakMin: null }
+    const cur = servers[userId] ?? { celebrate: true, focusMin: null, breakMin: null, longBreakEvery: null, longBreakMin: null, dailyGoal: null }
     servers[userId] = { ...cur, ...patch }
   }),
 }))
@@ -33,7 +33,10 @@ function gate(): { promise: Promise<void>; open: () => void } {
 }
 const flush = () => new Promise(r => setTimeout(r, 0))
 // 長さもそろっているサーバーの行（お祝いのテストで、長さの送り直しが混ざらないように）
-const row = (celebrate: boolean, focusMin: number | null = 25, breakMin: number | null = 5): RemoteSettings => ({ celebrate, focusMin, breakMin })
+const row = (celebrate: boolean, focusMin: number | null = 25, breakMin: number | null = 5): RemoteSettings =>
+  ({ celebrate, focusMin, breakMin, longBreakEvery: 4, longBreakMin: 15, dailyGoal: 0 })
+// 長い休憩まで・長い休憩の分・今日の目標の既定（#224）
+const NEW = { longBreakEvery: 4, longBreakMin: 15, dailyGoal: 0 }
 const celebrateOf = (id: string) => servers[id]?.celebrate
 
 import { syncSettingsOnLogin, forgetSettingsUser, changeCelebrate, changeTimerDurations } from '../lib/settingsSync'
@@ -68,7 +71,7 @@ describe('ログインしたとき、お祝いのオン・オフをサーバー�
   it('サーバーにまだ値がなければ、この端末の値を送る', async () => {
     setCelebrateEnabled(false)
     await syncSettingsOnLogin('u1')
-    expect(saved).toEqual([['u1', { celebrate: false, focusMin: 25, breakMin: 5 }]])
+    expect(saved).toEqual([['u1', { celebrate: false, focusMin: 25, breakMin: 5, ...NEW }]])
     expect(isCelebrateEnabled()).toBe(false)
   })
 
@@ -84,7 +87,7 @@ describe('設定の画面で切り替えたとき', () => {
   it('ログインしていれば、サーバーにも送る', async () => {
     await changeCelebrate(false, 'u1')
     expect(isCelebrateEnabled()).toBe(false)
-    expect(saved).toEqual([['u1', { celebrate: false, focusMin: 25, breakMin: 5 }]])
+    expect(saved).toEqual([['u1', { celebrate: false, focusMin: 25, breakMin: 5, ...NEW }]])
   })
 
   it('ログインしていなければ、この端末にだけ覚える', async () => {
@@ -176,32 +179,32 @@ describe('タイマーの長さもサーバーとそろえる', () => {
     servers.u1 = row(false, 40, 10)
     await syncSettingsOnLogin('u1')
     expect(isCelebrateEnabled()).toBe(false)
-    expect(loadTimerDurations()).toEqual({ focusMin: 40, breakMin: 10 })
+    expect(loadTimerDurations()).toEqual({ ...NEW, focusMin: 40, breakMin: 10 })
   })
 
   // お祝いだけを保存していた人（1.1.0 までの行）。お祝いはサーバーに合わせ、長さは端末の値を送る
   it('サーバーの長さが空なら、お祝いはサーバーに合わせ、端末の長さを送る', async () => {
     servers.u1 = row(false, null, null)
-    setTimerDurations({ focusMin: 30, breakMin: 5 })
+    setTimerDurations({ ...NEW, focusMin: 30, breakMin: 5 })
     await syncSettingsOnLogin('u1')
     expect(isCelebrateEnabled()).toBe(false)
-    expect(saved).toEqual([['u1', { celebrate: false, focusMin: 30, breakMin: 5 }]])
+    expect(saved).toEqual([['u1', { celebrate: false, focusMin: 30, breakMin: 5, ...NEW }]])
   })
 
-  it('ログインしているときに長さを変えると、3 つまとめてサーバーへ送る', async () => {
+  it('ログインしているときに長さを変えると、6 項目まとめてサーバーへ送る', async () => {
     servers.u1 = row(true)
     await syncSettingsOnLogin('u1')
-    await changeTimerDurations({ focusMin: 45, breakMin: 5 })
-    expect(loadTimerDurations()).toEqual({ focusMin: 45, breakMin: 5 })
-    expect(saved).toEqual([['u1', { celebrate: true, focusMin: 45, breakMin: 5 }]])
+    await changeTimerDurations({ ...NEW, focusMin: 45, breakMin: 5 })
+    expect(loadTimerDurations()).toEqual({ ...NEW, focusMin: 45, breakMin: 5 })
+    expect(saved).toEqual([['u1', { celebrate: true, focusMin: 45, breakMin: 5, ...NEW }]])
   })
 
   it('ログアウトしたあとに長さを変えると、端末にだけ覚える', async () => {
     servers.u1 = row(true)
     await syncSettingsOnLogin('u1')
     forgetSettingsUser()
-    await changeTimerDurations({ focusMin: 45, breakMin: 5 })
-    expect(loadTimerDurations()).toEqual({ focusMin: 45, breakMin: 5 })
+    await changeTimerDurations({ ...NEW, focusMin: 45, breakMin: 5 })
+    expect(loadTimerDurations()).toEqual({ ...NEW, focusMin: 45, breakMin: 5 })
     expect(saved).toEqual([])
   })
 
@@ -213,11 +216,35 @@ describe('タイマーの長さもサーバーとそろえる', () => {
     await flush()
 
     readGate = null
-    await changeTimerDurations({ focusMin: 50, breakMin: 5 })
+    await changeTimerDurations({ ...NEW, focusMin: 50, breakMin: 5 })
     g.open()
     await sync
 
-    expect(loadTimerDurations()).toEqual({ focusMin: 50, breakMin: 5 })
+    expect(loadTimerDurations()).toEqual({ ...NEW, focusMin: 50, breakMin: 5 })
+  })
+
+  it('サーバーに新しい 3 つがあれば、端末もそれにする（#224）', async () => {
+    servers.u1 = { ...row(true), longBreakEvery: 0, longBreakMin: 20, dailyGoal: 6 }
+    await syncSettingsOnLogin('u1')
+    expect(loadTimerDurations()).toEqual({ focusMin: 25, breakMin: 5, longBreakEvery: 0, longBreakMin: 20, dailyGoal: 6 })
+    expect(saved).toEqual([])
+  })
+
+  // 古いアプリが作った行（新しい列が空）。長さはサーバーに合わせ、新しい 3 つは端末の値を送って埋める
+  it('新しい列が空なら、端末の値を送る（#224）', async () => {
+    servers.u1 = { celebrate: true, focusMin: 40, breakMin: 10, longBreakEvery: null, longBreakMin: null, dailyGoal: null }
+    setTimerDurations({ focusMin: 25, breakMin: 5, longBreakEvery: 3, longBreakMin: 20, dailyGoal: 3 })
+    await syncSettingsOnLogin('u1')
+    expect(loadTimerDurations()).toEqual({ focusMin: 40, breakMin: 10, longBreakEvery: 3, longBreakMin: 20, dailyGoal: 3 })
+    expect(saved).toEqual([['u1', { celebrate: true, focusMin: 40, breakMin: 10, longBreakEvery: 3, longBreakMin: 20, dailyGoal: 3 }]])
+  })
+
+  it('サーバーの値が範囲の外なら、その項目は端末の値のまま送り直す（#224）', async () => {
+    servers.u1 = { ...row(true), longBreakEvery: 1, dailyGoal: 6 }
+    setTimerDurations({ focusMin: 25, breakMin: 5, longBreakEvery: 2, longBreakMin: 15, dailyGoal: 0 })
+    await syncSettingsOnLogin('u1')
+    expect(loadTimerDurations()).toMatchObject({ longBreakEvery: 2, dailyGoal: 6 })
+    expect(saved[0][1]).toMatchObject({ longBreakEvery: 2, dailyGoal: 6 })
   })
 
   // 1.1.0 までのアプリが残した、お祝いの送れなかった印も同じ意味として扱う
