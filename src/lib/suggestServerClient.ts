@@ -24,7 +24,9 @@ export async function fetchServerSuggestions(
   filter: BookFilter,
   signal?: AbortSignal,
 ): Promise<SuggestBookDB[]> {
-  if (normalize(q).length < SERVER_MIN_CHARS) return []
+  // 言葉が空でも、ほかの欄の文字（しぼり込み）があればたずねる。欄に入っただけで、その著者・出版社の本を出すため
+  const hasFilter = !!normalize(filter.author ?? '') || !!normalize(filter.publisher ?? '')
+  if (normalize(q).length < SERVER_MIN_CHARS && !hasFilter) return []
   const key = cacheKey(q, field, filter)
   const hit = cache.get(key)
   if (hit) return hit

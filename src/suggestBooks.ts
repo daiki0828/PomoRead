@@ -175,6 +175,23 @@ function searchNames(query: string, pick: (b: SuggestBook) => { name: string; re
   return results
 }
 
+/**
+ * 端末で見つけた名前のあとに、サーバーから届いた本の著者名・出版社名を足す（同じ名前は 1 つにする）。
+ * サーバーの本は、打った文字に合うものだけが届く。前は候補の表を全部読み込んで端末で名前を作っていたので、
+ * データベースにだけある著者・出版社の名前の行も出ていた（Issue #253 の直し）
+ */
+export function mergeNames(local: string[], books: { author: string; publisher?: string }[], field: 'author' | 'publisher'): string[] {
+  const seen = new Set(local.map(n => normalize(n)))
+  const result = [...local]
+  for (const b of books) {
+    const name = (field === 'author' ? b.author : b.publisher ?? '').trim()
+    if (!name || seen.has(normalize(name))) continue
+    seen.add(normalize(name))
+    result.push(name)
+  }
+  return result
+}
+
 /** 著者名の欄: 著者名（とその読み）で著者を探す */
 export function searchAuthors(query: string): string[] {
   return searchNames(query, b => ({ name: b.author, reading: readingOf(b.author, b.authorReading) }))

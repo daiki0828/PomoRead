@@ -102,6 +102,16 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.search_suggest_books('小川', 'author', '', '岩波')) THEN
     RAISE EXCEPTION 'NG: 出版社のしぼり込みが効いていない';
   END IF;
+  -- 欄が空でも、ほかの欄の文字があれば、その本を返す（欄に入っただけで候補を出すため。#253 の直し）
+  IF NOT EXISTS (SELECT 1 FROM public.search_suggest_books('', 'title', '小川', '')) THEN
+    RAISE EXCEPTION 'NG: タイトルが空で著者のしぼり込みだけのときに見つからない';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.search_suggest_books('', 'author', '', '新潮')) THEN
+    RAISE EXCEPTION 'NG: 著者名が空で出版社のしぼり込みだけのときに見つからない';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.search_suggest_books('', 'title', '岩波にない著者', '')) THEN
+    RAISE EXCEPTION 'NG: 空の言葉で、しぼり込みに合わない本が返った';
+  END IF;
 END $$;
 RESET ROLE;
 SQL
@@ -198,6 +208,31 @@ INSERT INTO public.suggest_books (title, author, genre, publisher, total_pages, 
 UPDATE public.suggest_books SET status = 'approved' WHERE title LIKE 'ダミー本%';
 ANALYZE public.suggest_books;
 SQL
+# 読みの入っていない行に、アプリの読みの表から読みを入れる（#253 の直し。前は端末で読みを作っていた）
+BACKFILL=$ROOT/supabase/migrations/20261219200000_suggest_books_backfill_readings.sql
+[ -f "$BACKFILL" ] || { echo "NG: 読みを入れるマイグレーションがない"; exit 1; }
+psql <<'SQL'
+INSERT INTO public.suggest_books (title, author, genre, publisher, total_pages, status, created_by)
+  VALUES ('白夜行', '東野圭吾', '小説', '集英社', 860, 'approved', '00000000-0000-0000-0000-000000000001');
+-- 利用者として入れた行は承認待ちになる（トリガー）ので、承認済みにする
+UPDATE public.suggest_books SET status = 'approved' WHERE title = '白夜行';
+SQL
+psql -f "$BACKFILL" >/dev/null
+psql -f "$BACKFILL" >/dev/null
+psql <<'SQL'
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.search_suggest_books('びゃくや') WHERE title = '白夜行') THEN
+    RAISE EXCEPTION 'NG: 読みを入れたあと、ひらがなで白夜行が見つからない';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.search_suggest_books('ひがしの', 'author') WHERE title = '白夜行') THEN
+    RAISE EXCEPTION 'NG: 読みを入れたあと、著者のひらがなで見つからない';
+  END IF;
+END $$;
+SQL
+echo "OK: 読みの入っていない行に読みを入れられる（2 回流しても失敗しない）"
 PLANS=$(psql 2>&1 <<'SQL'
 LOAD 'auto_explain';
 SET auto_explain.log_min_duration = 0;
@@ -210,6 +245,7 @@ SELECT count(*) FROM public.search_suggest_books('だみー本12345');
 SELECT count(*) FROM public.search_suggest_books('だみー著者123さん', 'author');
 SELECT count(*) FROM public.search_suggest_books('だみー出版123しゃ', 'publisher');
 SELECT count(*) FROM public.search_suggest_books('だみー本1234ご', 'title', 'だみー著者1234', 'だみー出版1234');
+SELECT count(*) FROM public.search_suggest_books('', 'title', 'だみー著者1234', '');
 SQL
 )
 if echo "$PLANS" | grep -q "Seq Scan on suggest_books"; then

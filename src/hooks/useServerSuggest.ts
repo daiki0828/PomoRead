@@ -17,7 +17,8 @@ export function useServerSuggest(q: string, field: SuggestField, filter: BookFil
   const text = q.trim()
   const author = (filter.author ?? '').trim()
   const publisher = (filter.publisher ?? '').trim()
-  const active = enabled && text.length >= SERVER_MIN_CHARS
+  // 言葉が空でも、しぼり込みがあればたずねる（欄に入っただけで、その著者・出版社の本を出すため）
+  const active = enabled && (text.length >= SERVER_MIN_CHARS || !!author || !!publisher)
   const key = active ? [field, text, author, publisher].join('\n') : ''
   const [result, setResult] = useState<{ key: string; books: SuggestBookDB[] }>({ key: '', books: EMPTY })
 
