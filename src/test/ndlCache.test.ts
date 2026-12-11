@@ -60,11 +60,47 @@ describe('searchWithCache', () => {
     expect(deps.write).toHaveBeenCalledWith(ndlCacheKey(q), expect.any(Array))
   })
 
-  it('RSS でない返事は貯めない', async () => {
+  it('RSS でない返事（止まっているときの案内の画面）は、つながらなかったのと同じ扱いにし、貯めない', async () => {
     const deps = makeDeps({ ask: vi.fn(async () => ({ status: 200, text: '<html>メンテナンス中</html>' })) })
-    const r = await searchWithCache(q, deps)
-    expect(r).toEqual({ status: 'ok', books: [], cached: false })
+    expect(await searchWithCache(q, deps)).toEqual({ status: 'failed' })
     expect(deps.write).not.toHaveBeenCalled()
+  })
+
+  it('RSS でない返事でも、古い答えがあれば古い答えを返す', async () => {
+    const deps = makeDeps({
+      read: vi.fn(async () => ({ books: [book('三四郎')], fetchedAt: new Date(NOW - 40 * DAY).toISOString() })),
+      ask: vi.fn(async () => ({ status: 200, text: '<html>メンテナンス中</html>' })),
+    })
+    expect(await searchWithCache(q, deps)).toEqual({ status: 'ok', books: [book('三四郎')], cached: true })
+  })
+
+  it('cacheOnly のときは国立国会図書館にたずねず、貯めた答え（古くても）か busy を返す', async () => {
+    const stale = makeDeps({ read: vi.fn(async () => ({ books: [book('三四郎')], fetchedAt: new Date(NOW - 40 * DAY).toISOString() })) })
+    expect(await searchWithCache(q, stale, { cacheOnly: true })).toEqual({ status: 'ok', books: [book('三四郎')], cached: true })
+    expect(stale.ask).not.toHaveBeenCalled()
+    const none = makeDeps()
+    expect(await searchWithCache(q, none, { cacheOnly: true })).toEqual({ status: 'busy' })
+    expect(none.ask).not.toHaveBeenCalled()
+  })
+
+  it('たずね直しの返事を待つ長さ（6 秒）まで含めて 15 秒を超えるなら、たずね直さない', async () => {
+    let clock = NOW
+    const deps = makeDeps({
+      now: () => clock,
+      ask: vi.fn(async () => { clock += 7000; return { status: 429, text: '' } }),
+      sleep: vi.fn(async (ms: number) => { clock += ms }),
+    })
+    await searchWithCache(q, deps)
+    // 7 秒 + 2 秒 + 6 秒 = 15 秒なのでもう 1 回はよい。2 回目のあと 16 秒 + 8 秒は超える
+    expect(deps.ask).toHaveBeenCalledTimes(2)
+    clock = NOW
+    const slow = makeDeps({
+      now: () => clock,
+      ask: vi.fn(async () => { clock += 12900; return { status: 429, text: '' } }),
+      sleep: vi.fn(async (ms: number) => { clock += ms }),
+    })
+    await searchWithCache(q, slow)
+    expect(slow.ask).toHaveBeenCalledTimes(1)
   })
 
   it('429 なら 2 秒あけて 3 回までたずね直す（合計 4 回）', async () => {

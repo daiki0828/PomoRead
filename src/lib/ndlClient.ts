@@ -60,12 +60,13 @@ async function askOnce(q: NdlQuery, signal?: AbortSignal): Promise<NdlResult & {
 }
 
 /** サーバーに貯めた答えで探す関数（Issue #256）。使えないときは null */
-export type NdlServerSearch = (q: NdlQuery, signal?: AbortSignal) => Promise<NdlResult | null>
+export type NdlServerSearch = (q: NdlQuery, signal?: AbortSignal, opts?: { cacheOnly: boolean }) => Promise<NdlResult | null>
 
 /**
  * 国立国会図書館サーチで本を探す。例外は外に出さない。
  * server（ログインしているときだけ渡す）があれば先にそれを使う。「混んでいる」ならそのまま返し、直接はたずねない
- * （サーバーがもうたずね直しているため）。使えない・つながらないときは、直接たずねる形に戻る。
+ * （サーバーがもうたずね直しているため）。そのあと 30 秒は、サーバーにも貯めた答えだけを聞く（cacheOnly）。
+ * 使えない・つながらないときは、直接たずねる形に戻る。
  * 直接たずねて混んでいる（429）と言われたら、少し待って 1 回だけたずね直す。それでもだめなら 30 秒は直接問い合わせずに 'busy' を返す
  * （国立国会図書館サーチは、全体の同時アクセス数が上限に達すると、だれの問い合わせも断る）
  */
@@ -74,13 +75,16 @@ export async function fetchNdlBooks(q: NdlQuery, signal?: AbortSignal, server?: 
   const hit = cache.get(key)
   if (hit) return { status: 'ok', books: hit }
   if (server) {
-    const s = await server(q, signal)
+    const s = await server(q, signal, { cacheOnly: Date.now() < cooldownUntil })
     if (signal?.aborted) return { status: 'failed' }
     if (s?.status === 'ok') {
       cache.set(key, s.books)
       return s
     }
-    if (s?.status === 'busy') return s
+    if (s?.status === 'busy') {
+      cooldownUntil = Math.max(cooldownUntil, Date.now() + NDL_COOLDOWN_MS)
+      return s
+    }
   }
   if (Date.now() < cooldownUntil) return { status: 'busy' }
   let r = await askOnce(q, signal)

@@ -3,11 +3,12 @@
 // 判断は _shared/ndlCache.ts。この関数は表（ndl_cache）と国立国会図書館をつなぐだけ。
 //
 // 呼び方: POST、Authorization: Bearer <利用者のトークン>、本文は { title, author }
+// 本文の cacheOnly が true なら、国立国会図書館にはたずねず貯めた答えだけを返す（アプリが混んでいると知っているとき）
 // 返す値: { status: 'ok', books, cached } | { status: 'busy' } | { status: 'failed' }
 // deploy.yml は --no-verify-jwt で反映するので、利用者の確認はこの関数の中で行う。
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { ndlSearchUrl, type NdlBook } from '../_shared/ndlBook.ts'
-import { searchWithCache, validateNdlQuery } from '../_shared/ndlCache.ts'
+import { createAskLimiter, NDL_SERVER_ASK_TIMEOUT_MS, searchWithCache, validateNdlQuery } from '../_shared/ndlCache.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -15,12 +16,13 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
-/** 1 回の問い合わせを打ち切る長さ */
-const ASK_TIMEOUT_MS = 6_000
 /** これより古い行は消す */
 const PURGE_AFTER_DAYS = 90
 /** 古い行を消しにいく割合 */
 const PURGE_RATE = 0.02
+
+// 1 人あたりの回数と、混んでいるときの休み（この実行環境の中だけで数える）
+const limiter = createAskLimiter()
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -55,7 +57,8 @@ Deno.serve(async (req) => {
   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
   if (!token) return json({ error: 'Unauthorized' }, 401)
   const { data: userData, error: userError } = await admin.auth.getUser(token)
-  if (userError || !userData?.user) return json({ error: 'Unauthorized' }, 401)
+  const userId = userData?.user?.id
+  if (userError || !userId) return json({ error: 'Unauthorized' }, 401)
 
   let body: unknown
   try {
@@ -65,6 +68,7 @@ Deno.serve(async (req) => {
   }
   const q = validateNdlQuery(body)
   if (!q) return json({ error: 'Bad request' }, 400)
+  const cacheOnly = (body as Record<string, unknown>).cacheOnly === true
 
   const result = await searchWithCache(q, {
     async read(key) {
@@ -78,7 +82,7 @@ Deno.serve(async (req) => {
     },
     async ask(query) {
       try {
-        const res = await fetch(ndlSearchUrl({ title: query.title, author: query.author }), { signal: AbortSignal.timeout(ASK_TIMEOUT_MS) })
+        const res = await fetch(ndlSearchUrl({ title: query.title, author: query.author }), { signal: AbortSignal.timeout(NDL_SERVER_ASK_TIMEOUT_MS) })
         return { status: res.status, text: res.status === 200 ? await res.text() : '' }
       } catch {
         return null
@@ -86,7 +90,9 @@ Deno.serve(async (req) => {
     },
     sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
     now: () => Date.now(),
-  })
+    allowAsk: () => limiter.mayAsk(userId, Date.now()),
+    onBusy: () => limiter.markBusy(Date.now()),
+  }, { cacheOnly })
 
   if (Math.random() < PURGE_RATE) {
     const before = new Date(Date.now() - PURGE_AFTER_DAYS * 24 * 60 * 60 * 1000).toISOString()

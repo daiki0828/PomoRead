@@ -372,7 +372,9 @@ describe('searchNdlViaServer（Issue #256）', () => {
     invokeMock.mockResolvedValue({ data: { status: 'ok', books, cached: true }, error: null })
     const ac = new AbortController()
     expect(await searchNdlViaServer(q, ac.signal)).toEqual({ status: 'ok', books })
-    expect(invokeMock).toHaveBeenCalledWith('ndl-search', { body: q, signal: ac.signal, timeout: 18000 })
+    expect(invokeMock).toHaveBeenCalledWith('ndl-search', { body: { ...q, cacheOnly: false }, signal: ac.signal, timeout: 18000 })
+    await searchNdlViaServer(q, undefined, { cacheOnly: true })
+    expect(invokeMock).toHaveBeenLastCalledWith('ndl-search', expect.objectContaining({ body: { ...q, cacheOnly: true } }))
   })
 
   it('「混んでいる」「つながらない」はそのまま返す', async () => {

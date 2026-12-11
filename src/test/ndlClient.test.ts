@@ -111,9 +111,13 @@ describe('fetchNdlBooks — サーバーで貯めた答えを使う（Issue #256
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('サーバーが「混んでいる」と返したら、直接はたずねない', async () => {
+  it('サーバーが「混んでいる」と返したら、直接はたずねない。30 秒はサーバーにも貯めた答えだけを聞く', async () => {
     const server = vi.fn(async () => ({ status: 'busy' as const }))
     expect(await fetchNdlBooks(q, undefined, server)).toEqual({ status: 'busy' })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(server).toHaveBeenLastCalledWith(q, undefined, { cacheOnly: false })
+    await fetchNdlBooks({ title: 'こころ', author: '' }, undefined, server)
+    expect(server).toHaveBeenLastCalledWith({ title: 'こころ', author: '' }, undefined, { cacheOnly: true })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

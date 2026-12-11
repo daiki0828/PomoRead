@@ -804,11 +804,13 @@ function toNdlBooks(value: unknown): NdlBook[] | null {
 
 /**
  * サーバーに貯めた国立国会図書館サーチの答えを使って探す（Issue #256）。ログインしているときだけ使う。
+ * cacheOnly のときは、国立国会図書館にはたずねず貯めた答えだけを聞く。
  * 関数を使えない・返事の形が違うときは null（呼んだ側が直接たずねる形に戻る）
  */
-export async function searchNdlViaServer(q: NdlQuery, signal?: AbortSignal): Promise<NdlResult | null> {
+export async function searchNdlViaServer(q: NdlQuery, signal?: AbortSignal, opts: { cacheOnly: boolean } = { cacheOnly: false }): Promise<NdlResult | null> {
   try {
-    const { data, error } = await supabase.functions.invoke('ndl-search', { body: { title: q.title, author: q.author }, signal, timeout: 18000 })
+    const body = { title: q.title, author: q.author, cacheOnly: opts.cacheOnly }
+    const { data, error } = await supabase.functions.invoke('ndl-search', { body, signal, timeout: 18000 })
     if (error || !data || typeof data !== 'object') return null
     const d = data as Record<string, unknown>
     if (d.status === 'busy' || d.status === 'failed') return { status: d.status }
