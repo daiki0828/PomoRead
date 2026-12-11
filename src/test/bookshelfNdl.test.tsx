@@ -126,7 +126,7 @@ describe('最終レビューの指摘（Issue #234）', () => {
     expect(screen.queryByText('探しています…')).toBeNull()
   })
 
-  it('文字が入った欄に戻っただけでは探さない', async () => {
+  it('文字が入った欄に戻ると、その文字で探す。同じ文字なら、覚えた答えを使ってたずね直さない（Issue #262）', async () => {
     renderTab()
     const input = titleInput()
     fireEvent.focus(input)
@@ -136,7 +136,13 @@ describe('最終レビューの指摘（Issue #234）', () => {
     fireEvent.focus(input)
     act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS * 2) })
     await flush()
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    fireEvent.blur(input)
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS * 2) })
+    fireEvent.focus(input)
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS * 2) })
+    await flush()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('選んだあとでも、打ち直せばまた探す', async () => {

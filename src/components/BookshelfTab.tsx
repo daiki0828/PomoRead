@@ -200,9 +200,11 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
   const authorItems = (q: string) => nameOrBookItems(searchAuthors(q).slice(0, NAME_LIMIT), searchBooksBy('author', q, { publisher: details.publisher }))
   const publisherItems = (q: string) => nameOrBookItems(searchPublishers(q).slice(0, NAME_LIMIT), searchBooksBy('publisher', q, { author: details.author }))
   const detailsFromSuggestion = useRef(false)
-  // 空の欄を選んだら、ほかの欄に入力済みの著者名・出版社の本を候補に出す（文字を打たなくても選べるように）。
-  // 候補から本を選んで全部の欄が埋まった直後は出さない
-  const showOnFocus = (value: string) => !value.trim() && !detailsFromSuggestion.current
+  // 本を追加したあと、タイトルの欄に戻すときは候補を出さない（追加した本の文字で一覧が開かないように）
+  const skipFocusSuggest = useRef(false)
+  // 欄を選んだら候補を出す。空の欄なら、ほかの欄に入力済みの著者名・出版社の本を出し（文字を打たなくても選べるように）、
+  // 文字の入った欄に戻ったときは、その文字で出す（Issue #262）。候補から本を選んで全部の欄が埋まった直後は出さない
+  const showOnFocus = () => !detailsFromSuggestion.current && !skipFocusSuggest.current
   const inputRef = useRef<HTMLInputElement>(null)
 
   // 読み方の辞書の読み込みが入力より遅れて終わったときも、入力中の文字でサジェストを出し直す（Issue #164）
@@ -363,7 +365,9 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     setShowDetails(false)
     titleSuggest.clear()
     authorSuggest.clear()
+    skipFocusSuggest.current = true
     inputRef.current?.focus()
+    skipFocusSuggest.current = false
   }
 
   const handlePageSlider = (book: Book, value: number) => {
@@ -539,7 +543,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 onChange={e => handleTitleChange(e.target.value)}
                 onCompositionEnd={e => titleSuggest.show(titleWithFetched((e.target as HTMLInputElement).value))}
                 onKeyDown={handleKeyDown}
-                onFocus={() => { if (showOnFocus(quickTitle)) { setNdlActive(true); titleSuggest.show(titleItems('')) } }}
+                onFocus={() => { if (showOnFocus()) { setNdlActive(true); titleSuggest.show(quickTitle.trim() ? titleWithFetched(quickTitle) : titleItems('')) } }}
                 onBlur={() => { setNdlActive(false); setTimeout(titleSuggest.clear, 150) }}
                 placeholder="タイトル *"
                 autoComplete="off"
@@ -562,7 +566,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 if ((e.key === 'Escape' || e.key === 'Enter') && !e.nativeEvent.isComposing) setAuthorServerOn(false)
                 if (!authorSuggest.handleKey(e, applyAuthor, handleSubmit) && e.key === 'Enter') handleSubmit()
               }}
-              onFocus={() => { if (showOnFocus(details.author)) { setAuthorServerOn(true); authorSuggest.show(authorItems('')) } }}
+              onFocus={() => { if (showOnFocus()) { setAuthorServerOn(true); authorSuggest.show(details.author.trim() ? authorWithFetched(details.author) : authorItems('')) } }}
               onBlur={() => { setAuthorServerOn(false); setTimeout(authorSuggest.clear, 150) }}
               placeholder="著者名 *"
               autoComplete="off"
@@ -598,7 +602,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                   if ((e.key === 'Escape' || e.key === 'Enter') && !e.nativeEvent.isComposing) setPublisherServerOn(false)
                   publisherSuggest.handleKey(e, applyPublisher)
                 }}
-                onFocus={() => { if (showOnFocus(details.publisher)) { setPublisherServerOn(true); publisherSuggest.show(publisherItems('')) } }}
+                onFocus={() => { if (showOnFocus()) { setPublisherServerOn(true); publisherSuggest.show(details.publisher.trim() ? publisherWithFetched(details.publisher) : publisherItems('')) } }}
                 onBlur={() => { setPublisherServerOn(false); setTimeout(publisherSuggest.clear, 150) }}
                 placeholder="出版社名"
                 autoComplete="off"
