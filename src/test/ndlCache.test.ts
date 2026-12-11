@@ -1,0 +1,126 @@
+import { describe, it, expect, vi } from 'vitest'
+import { searchWithCache, validateNdlQuery, ndlCacheKey, isFresh, type NdlCacheDeps } from '../../supabase/functions/_shared/ndlCache'
+import type { NdlBook } from '../../supabase/functions/_shared/ndlBook'
+
+const DAY = 24 * 60 * 60 * 1000
+const NOW = Date.parse('2026-12-11T00:00:00Z')
+const rss = (title: string) => `<?xml version="1.0"?><rss version="2.0"><channel><item><title>${title}</title><dc:publisher xmlns:dc="http://purl.org/dc/elements/1.1/">新潮社</dc:publisher></item></channel></rss>`
+const book = (title: string): NdlBook => ({ title, author: '', publisher: '新潮社' })
+
+function makeDeps(over: Partial<NdlCacheDeps> = {}) {
+  let clock = NOW
+  const deps: NdlCacheDeps = {
+    read: vi.fn(async () => null),
+    write: vi.fn(async () => {}),
+    ask: vi.fn(async () => ({ status: 200, text: rss('三四郎') })),
+    sleep: vi.fn(async (ms: number) => { clock += ms }),
+    now: () => clock,
+    ...over,
+  }
+  return deps
+}
+
+describe('validateNdlQuery', () => {
+  it('タイトルは前後の空白を除いて 2〜100 文字、著者名は 100 文字まで', () => {
+    expect(validateNdlQuery({ title: ' 三四郎 ', author: ' 夏目 ' })).toEqual({ title: '三四郎', author: '夏目' })
+    expect(validateNdlQuery({ title: '門' })).toBeNull()
+    expect(validateNdlQuery({ title: 'あ'.repeat(101) })).toBeNull()
+    expect(validateNdlQuery({ title: '三四郎', author: 'あ'.repeat(101) })).toBeNull()
+    expect(validateNdlQuery({ title: 3 })).toBeNull()
+    expect(validateNdlQuery(null)).toBeNull()
+    expect(validateNdlQuery({ title: '三四郎', author: 5 })).toBeNull()
+  })
+})
+
+describe('ndlCacheKey・isFresh', () => {
+  it('言葉はアプリと同じそろえ方', () => {
+    expect(ndlCacheKey({ title: 'サンシロウ', author: '' })).toBe(ndlCacheKey({ title: 'さんしろう', author: '' }))
+  })
+  it('30 日より新しければ新しい', () => {
+    expect(isFresh(new Date(NOW - 29 * DAY).toISOString(), NOW)).toBe(true)
+    expect(isFresh(new Date(NOW - 31 * DAY).toISOString(), NOW)).toBe(false)
+  })
+})
+
+describe('searchWithCache', () => {
+  const q = { title: '三四郎', author: '' }
+
+  it('新しい答えが貯めてあれば、たずねずに返す', async () => {
+    const deps = makeDeps({ read: vi.fn(async () => ({ books: [book('三四郎')], fetchedAt: new Date(NOW - DAY).toISOString() })) })
+    const r = await searchWithCache(q, deps)
+    expect(r).toEqual({ status: 'ok', books: [book('三四郎')], cached: true })
+    expect(deps.ask).not.toHaveBeenCalled()
+  })
+
+  it('なければたずねて、答えを貯めてから返す', async () => {
+    const deps = makeDeps()
+    const r = await searchWithCache(q, deps)
+    expect(r.status).toBe('ok')
+    if (r.status === 'ok') { expect(r.cached).toBe(false); expect(r.books[0].title).toBe('三四郎') }
+    expect(deps.write).toHaveBeenCalledWith(ndlCacheKey(q), expect.any(Array))
+  })
+
+  it('RSS でない返事は貯めない', async () => {
+    const deps = makeDeps({ ask: vi.fn(async () => ({ status: 200, text: '<html>メンテナンス中</html>' })) })
+    const r = await searchWithCache(q, deps)
+    expect(r).toEqual({ status: 'ok', books: [], cached: false })
+    expect(deps.write).not.toHaveBeenCalled()
+  })
+
+  it('429 なら 2 秒あけて 3 回までたずね直す（合計 4 回）', async () => {
+    const deps = makeDeps({ ask: vi.fn(async () => ({ status: 429, text: '' })) })
+    const r = await searchWithCache(q, deps)
+    expect(r).toEqual({ status: 'busy' })
+    expect(deps.ask).toHaveBeenCalledTimes(4)
+    expect(deps.sleep).toHaveBeenCalledWith(2000)
+  })
+
+  it('たずね直して取れたら、それを返す', async () => {
+    const ask = vi.fn().mockResolvedValueOnce({ status: 429, text: '' }).mockResolvedValueOnce({ status: 200, text: rss('三四郎') })
+    const deps = makeDeps({ ask })
+    const r = await searchWithCache(q, deps)
+    expect(r.status).toBe('ok')
+    expect(ask).toHaveBeenCalledTimes(2)
+  })
+
+  it('全体で 15 秒を過ぎるならたずね直さない', async () => {
+    let clock = NOW
+    const deps = makeDeps({
+      now: () => clock,
+      ask: vi.fn(async () => { clock += 6000; return { status: 429, text: '' } }),
+      sleep: vi.fn(async (ms: number) => { clock += ms }),
+    })
+    await searchWithCache(q, deps)
+    // 0→6s（1 回目）, 8→14s（2 回目）, 16s > 15s なので 3 回目はしない
+    expect(deps.ask).toHaveBeenCalledTimes(2)
+  })
+
+  it('混んでいて古い答えがあれば、古い答えを返す', async () => {
+    const deps = makeDeps({
+      read: vi.fn(async () => ({ books: [book('三四郎')], fetchedAt: new Date(NOW - 40 * DAY).toISOString() })),
+      ask: vi.fn(async () => ({ status: 429, text: '' })),
+    })
+    const r = await searchWithCache(q, deps)
+    expect(r).toEqual({ status: 'ok', books: [book('三四郎')], cached: true })
+  })
+
+  it('つながらず古い答えもなければ failed。たずね直さない', async () => {
+    const deps = makeDeps({ ask: vi.fn(async () => null) })
+    expect(await searchWithCache(q, deps)).toEqual({ status: 'failed' })
+    expect(deps.ask).toHaveBeenCalledTimes(1)
+  })
+
+  it('429 以外のエラー（500 など）も failed', async () => {
+    const deps = makeDeps({ ask: vi.fn(async () => ({ status: 500, text: '' })) })
+    expect(await searchWithCache(q, deps)).toEqual({ status: 'failed' })
+  })
+
+  it('表を読めなくても、たずねて返す。貯めるのに失敗しても答えは返す', async () => {
+    const deps = makeDeps({
+      read: vi.fn(async () => { throw new Error('db') }),
+      write: vi.fn(async () => { throw new Error('db') }),
+    })
+    const r = await searchWithCache(q, deps)
+    expect(r.status).toBe('ok')
+  })
+})
