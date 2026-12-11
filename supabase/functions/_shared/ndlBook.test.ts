@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { mainTitle, ndlAuthor, ndlPages, isbnKey, sameBook, parseNdlRss, ndlSearchUrl, normalize } from './ndlBook.ts'
+import { mainTitle, ndlAuthor, ndlAuthorReading, ndlPages, isbnKey, sameBook, parseNdlRss, ndlSearchUrl, normalize } from './ndlBook.ts'
 
 const item = (fields: string) => `
     <item>
@@ -18,6 +18,7 @@ export const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
       <dc:title>博士の愛した数式</dc:title>
       <dcndl:titleTranscription>ハカセ ノ アイシタ スウシキ</dcndl:titleTranscription>
       <dc:creator>小川, 洋子, 1962-</dc:creator>
+      <dcndl:creatorTranscription>オガワ, ヨウコ, 1962-</dcndl:creatorTranscription>
       <dc:creator>だれか, 別の人</dc:creator>
       <dc:publisher>新潮社</dc:publisher>
       <dcterms:issued>2003.8</dcterms:issued>
@@ -27,6 +28,7 @@ export const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
     ${item(`
       <dc:title>AT&amp;T の話 : 副題</dc:title>
       <dc:creator>ロスリング, ハンス, 1948-2017</dc:creator>
+      <dcndl:creatorTranscription>ロスリング, ハンス, 1948-2017</dcndl:creatorTranscription>
       <dc:publisher>日経BP</dc:publisher>
       <dcterms:issued>[2019]</dcterms:issued>
       <dc:extent>400p ; 19cm</dc:extent>`)}
@@ -119,6 +121,7 @@ describe('parseNdlRss', () => {
       title: '博士の愛した数式',
       titleReading: 'はかせのあいしたすうしき',
       author: '小川洋子',
+      authorReading: 'おがわようこ',
       publisher: '新潮社',
       totalPages: 253,
       isbn: '4-10-401303-X',
@@ -164,5 +167,23 @@ describe('ndlSearchUrl', () => {
 describe('normalize', () => {
   it('アプリと同じ揺れの消し方', () => {
     expect(normalize('ＡＢＣ　ハカセ・の')).toBe('abcはかせの')
+  })
+})
+
+describe('著者名の読み（Issue #261）', () => {
+  it('日本の人は姓・名の順で、ひらがなにして生年を除く', () => {
+    expect(ndlAuthorReading('オガワ, ヨウコ, 1962-', '小川, 洋子, 1962-')).toBe('おがわようこ')
+  })
+  it('カタカナの名前は、表示と同じく名・姓の順にする', () => {
+    expect(ndlAuthorReading('ロスリング, ハンス, 1948-2017', 'ロスリング, ハンス, 1948-2017')).toBe('はんすろすりんぐ')
+  })
+  it('名がなければ姓だけ。読みが空なら undefined', () => {
+    expect(ndlAuthorReading('シンチョウシャ', '新潮社')).toBe('しんちょうしゃ')
+    expect(ndlAuthorReading('', '小川, 洋子')).toBeUndefined()
+  })
+  it('返事の本に、最初の著者の読みを入れる。読みがない本には入れない', () => {
+    const books = parseNdlRss(SAMPLE_RSS)
+    expect(books[1].authorReading).toBe('はんすろすりんぐ')
+    expect(books[2].authorReading).toBeUndefined()
   })
 })

@@ -87,11 +87,30 @@ describe('最終レビューの指摘（Issue #234）', () => {
   })
 
   it('承認済みに上げるときも、国立国会図書館の書き方に直し、確かめていない項目を消す', () => {
-    expect(buildPromoteUpdate(ndl)).toEqual({ status: 'approved', title: '博士の本棚', author: '小川洋子', publisher: '新潮社', total_pages: 253, isbn: '9784104013050', ccode: null, catalog_number: null, ndc: null })
+    expect(buildPromoteUpdate(ndl)).toEqual({ status: 'approved', title: '博士の本棚', author: '小川洋子', publisher: '新潮社', total_pages: 253, isbn: '9784104013050', ccode: null, catalog_number: null, ndc: null, title_reading: 'はかせのほんだな' })
   })
 
   it('読みは 200 文字まで受け取る', () => {
     expect(validateInput({ ...input, titleReading: 'あ'.repeat(201) })).toBeNull()
     expect(validateInput({ ...input, titleReading: 'はかせ', authorReading: 'おがわ' })).toMatchObject({ titleReading: 'はかせ', authorReading: 'おがわ' })
+  })
+})
+
+describe('著者名の読み（Issue #261）', () => {
+  it('アプリが読みを送れなかったら、国立国会図書館の読みを入れる', () => {
+    const r = buildInsertRow({ ...input, titleReading: undefined, authorReading: undefined }, { ...ndl, authorReading: 'おがわようこ' }, 'approved', 'u1')
+    expect(r).toMatchObject({ title_reading: 'はかせのほんだな', author_reading: 'おがわようこ' })
+  })
+  it('アプリの読みがあれば、著者名はそちらを使う', () => {
+    const r = buildInsertRow({ ...input, authorReading: 'おがわ ようこ' }, { ...ndl, authorReading: 'おがわようこ' }, 'approved', 'u1')
+    expect(r.author_reading).toBe('おがわ ようこ')
+  })
+  it('承認待ちから上げるとき、国立国会図書館の読みがあれば入れる', () => {
+    expect(buildPromoteUpdate({ ...ndl, authorReading: 'おがわようこ' })).toMatchObject({ title_reading: 'はかせのほんだな', author_reading: 'おがわようこ' })
+  })
+  it('承認待ちから上げるとき、読みがなければ読みの列は変えない', () => {
+    const u = buildPromoteUpdate({ ...ndl, titleReading: undefined })
+    expect('title_reading' in u).toBe(false)
+    expect('author_reading' in u).toBe(false)
   })
 })

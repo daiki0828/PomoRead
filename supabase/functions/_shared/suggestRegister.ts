@@ -123,7 +123,8 @@ export function buildInsertRow(input: RegisterInput, record: NdlBook | undefined
     created_by: userId,
   }
   if (record) {
-    return { ...base, ...canonical(record), ccode: null, catalog_number: null, ndc: null, title_reading: record.titleReading ?? input.titleReading ?? null }
+    // 読み: タイトルは国立国会図書館の読み、著者名はアプリの読みを先に使い、なければ国立国会図書館の読み（Issue #261）
+    return { ...base, ...canonical(record), ccode: null, catalog_number: null, ndc: null, title_reading: record.titleReading ?? input.titleReading ?? null, author_reading: input.authorReading ?? record.authorReading ?? null }
   }
   return {
     ...base,
@@ -141,5 +142,10 @@ export function buildInsertRow(input: RegisterInput, record: NdlBook | undefined
 
 /** 承認待ちの行を承認済みに上げるときの変更。中身も国立国会図書館の書き方に直し、確かめていない項目を消す */
 export function buildPromoteUpdate(record: NdlBook): Record<string, unknown> {
-  return { status: 'approved', ...canonical(record), ccode: null, catalog_number: null, ndc: null }
+  // 国立国会図書館の読みがあれば入れる。なければ読みの列は変えない（Issue #261）
+  return {
+    status: 'approved', ...canonical(record), ccode: null, catalog_number: null, ndc: null,
+    ...(record.titleReading ? { title_reading: record.titleReading } : {}),
+    ...(record.authorReading ? { author_reading: record.authorReading } : {}),
+  }
 }
