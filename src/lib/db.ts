@@ -336,19 +336,46 @@ export interface RemoteSettings {
   celebrate: boolean
   focusMin: number | null
   breakMin: number | null
+  /** 長い休憩まで（何回の集中ごと。0 はなし）。null はサーバーにまだ値がない */
+  longBreakEvery: number | null
+  /** 長い休憩の長さ（分） */
+  longBreakMin: number | null
+  /** 今日の目標（集中の回数。0 はなし） */
+  dailyGoal: number | null
 }
 
-export type SettingsPatch = { celebrate?: boolean; focusMin?: number; breakMin?: number }
+export type SettingsPatch = {
+  celebrate?: boolean
+  focusMin?: number
+  breakMin?: number
+  longBreakEvery?: number
+  longBreakMin?: number
+  dailyGoal?: number
+}
 
-interface UserSettingsRow { celebrate: boolean; focus_min: number | null; break_min: number | null }
+interface UserSettingsRow {
+  celebrate: boolean
+  focus_min: number | null
+  break_min: number | null
+  long_break_every?: number | null
+  long_break_min?: number | null
+  daily_goal?: number | null
+}
 
 /** 端末をまたいでそろえる設定。行がなければ null */
 export async function getUserSettings(userId: string): Promise<RemoteSettings | null> {
-  const { data, error } = await supabase.from('user_settings').select('celebrate, focus_min, break_min').eq('user_id', userId)
+  const { data, error } = await supabase.from('user_settings').select('celebrate, focus_min, break_min, long_break_every, long_break_min, daily_goal').eq('user_id', userId)
   if (error) throw new Error(error.message)
   const row = (data as UserSettingsRow[] | null)?.[0]
   if (!row) return null
-  return { celebrate: row.celebrate, focusMin: row.focus_min ?? null, breakMin: row.break_min ?? null }
+  return {
+    celebrate: row.celebrate,
+    focusMin: row.focus_min ?? null,
+    breakMin: row.break_min ?? null,
+    longBreakEvery: row.long_break_every ?? null,
+    longBreakMin: row.long_break_min ?? null,
+    dailyGoal: row.daily_goal ?? null,
+  }
 }
 
 /** 渡した項目だけを書き換える（行がなければ作る）。渡していない列は送らない */
@@ -357,6 +384,9 @@ export async function saveUserSettings(userId: string, patch: SettingsPatch): Pr
   if (patch.celebrate !== undefined) row.celebrate = patch.celebrate
   if (patch.focusMin !== undefined) row.focus_min = patch.focusMin
   if (patch.breakMin !== undefined) row.break_min = patch.breakMin
+  if (patch.longBreakEvery !== undefined) row.long_break_every = patch.longBreakEvery
+  if (patch.longBreakMin !== undefined) row.long_break_min = patch.longBreakMin
+  if (patch.dailyGoal !== undefined) row.daily_goal = patch.dailyGoal
   const { error } = await supabase.from('user_settings').upsert(row, { onConflict: 'user_id' })
   if (error) throw new Error(error.message)
 }
