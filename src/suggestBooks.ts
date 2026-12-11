@@ -153,11 +153,6 @@ export function setAdminBooksCache(books: SuggestBookDB[], userId?: string | nul
   buildReadingIndex(_adminBooks.flatMap(b => [b.title, b.author]))
 }
 
-export function addToAdminBooksCache(book: SuggestBook): void {
-  if (isDuplicate(book.title, book.author, book.publisher)) return
-  _adminBooks = [..._adminBooks, { ...book, id: crypto.randomUUID() }]
-  buildReadingIndex([book.title, book.author])
-}
 
 
 export function getUserSuggestions(): SuggestBook[] {

@@ -28,7 +28,12 @@ export async function fetchServerSuggestions(
   const key = cacheKey(q, field, filter)
   const hit = cache.get(key)
   if (hit) return hit
-  const books = await searchSuggestBooksServer(q, field, filter, signal)
+  let books: SuggestBookDB[] | null
+  try {
+    books = await searchSuggestBooksServer(q, field, filter, signal)
+  } catch {
+    books = null
+  }
   if (!books || signal?.aborted) return []
   cache.set(key, books)
   if (cache.size > CACHE_MAX) {

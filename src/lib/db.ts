@@ -611,7 +611,11 @@ export async function addSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<v
  * 中身が同じなら承認済み、違えば承認待ちで入れる。関数を呼べないとき（まだ反映されていないプレビューなど）は、
  * これまでどおり承認待ちで直接入れる。中身がだめ（400）と言われたら何もしない
  */
-export async function registerSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<void> {
+/**
+ * 本を登録したとき、候補に残す（照らし合わせる関数 register-suggest-book を呼ぶ）。
+ * builtin: アプリに入っている本。選ばれた回数を数えるために関数は呼ぶが、関数を呼べないときに候補の表へ直接入れない（Issue #253）
+ */
+export async function registerSuggestBook(book: Omit<SuggestBookDB, 'id'>, opts: { builtin?: boolean } = {}): Promise<void> {
   // iPhone のアプリは読み方の辞書を使わず、保存した読みで探すので、読みも一緒に送る（Issue #164）
   const [titleReading, authorReading] = await Promise.all([readingFor(book.title), readingFor(book.author)])
   const body = {
@@ -630,7 +634,7 @@ export async function registerSuggestBook(book: Omit<SuggestBookDB, 'id'>): Prom
   const { error } = await supabase.functions.invoke('register-suggest-book', { body })
   if (!error) return
   const status = (error as { context?: unknown }).context instanceof Response ? ((error as { context: Response }).context.status) : undefined
-  if (status === 400) return
+  if (status === 400 || opts.builtin) return
   await addSuggestBook(book)
 }
 

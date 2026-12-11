@@ -19,10 +19,12 @@ import {
   IconSearch,
 } from '@tabler/icons-react'
 import type { Book, BookStatus, Genre, ReadingNote, Session } from '../types'
-import { searchSuggestions, searchAuthors, searchPublishers, searchBooksBy, addUserSuggestion, addToAdminBooksCache, readingOf, isBuiltinBook, type SuggestBook } from '../suggestBooks'
+import { searchSuggestions, searchAuthors, searchPublishers, searchBooksBy, addUserSuggestion, readingOf, isBuiltinBook, SUGGEST_TOTAL_LIMIT, type SuggestBook } from '../suggestBooks'
 import { SuggestList, useSuggest, nameOrBookItems, type NameOrBook } from './SuggestList'
 import { useNdlSearch } from '../hooks/useNdlSearch'
-import { mergeWithNdl, rankNdlBooks } from '../lib/ndlSuggest'
+import { mergeWithNdl, rankNdlBooks, appendSuggestions } from '../lib/ndlSuggest'
+import { useServerSuggest } from '../hooks/useServerSuggest'
+import { rememberPick } from '../lib/recentPicks'
 import { registerSuggestBook } from '../lib/db'
 import { useAuth } from '../auth/AuthContext'
 import { validateBookFields, hasErrors, formatCcode } from '../lib/validate'
@@ -215,13 +217,36 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
   // 欄から離れた・Escape で閉じた・候補を選んだ・追加したら止める（打ち直せばまた探す）
   const [ndlActive, setNdlActive] = useState(false)
   const ndl = useNdlSearch(quickTitle, details.author, ndlActive)
+  // 本の候補の表（サーバー、Issue #253）: 入力が 0.3 秒止まったら探す。ログインしている人だけ（ほかの人は表を読めない）。
+  // 届いた本は、端末の候補の下に足す（上の行は動かさない）。国立国会図書館サーチの本は、さらにその下
+  const loggedIn = !!user
+  const titleServer = useServerSuggest(quickTitle, 'title', { author: details.author, publisher: details.publisher }, ndlActive && loggedIn)
+  const [authorServerOn, setAuthorServerOn] = useState(false)
+  const [publisherServerOn, setPublisherServerOn] = useState(false)
+  const authorServer = useServerSuggest(details.author, 'author', { publisher: details.publisher }, authorServerOn && loggedIn)
+  const publisherServer = useServerSuggest(details.publisher, 'publisher', { author: details.author }, publisherServerOn && loggedIn)
   const replaceTitleSuggest = titleSuggest.replace
   useEffect(() => {
-    if (ndl.books.length === 0) return
+    if (titleServer.books.length === 0 && ndl.books.length === 0) return
     const d = detailsRef.current
     const q = quickTitleRef.current
-    replaceTitleSuggest(mergeWithNdl(searchSuggestions(q, { author: d.author, publisher: d.publisher }), rankNdlBooks(q, ndl.books)))
-  }, [ndl.books, replaceTitleSuggest])
+    const local = searchSuggestions(q, { author: d.author, publisher: d.publisher })
+    replaceTitleSuggest(mergeWithNdl(appendSuggestions(local, titleServer.books), rankNdlBooks(q, ndl.books)))
+  }, [titleServer.books, ndl.books, replaceTitleSuggest])
+  const replaceAuthorSuggest = authorSuggest.replace
+  useEffect(() => {
+    if (authorServer.books.length === 0) return
+    const d = detailsRef.current
+    const books = appendSuggestions(searchBooksBy('author', d.author, { publisher: d.publisher }), authorServer.books, SUGGEST_TOTAL_LIMIT)
+    replaceAuthorSuggest(nameOrBookItems(searchAuthors(d.author).slice(0, NAME_LIMIT), books))
+  }, [authorServer.books, replaceAuthorSuggest])
+  const replacePublisherSuggest = publisherSuggest.replace
+  useEffect(() => {
+    if (publisherServer.books.length === 0) return
+    const d = detailsRef.current
+    const books = appendSuggestions(searchBooksBy('publisher', d.publisher, { author: d.author }), publisherServer.books, SUGGEST_TOTAL_LIMIT)
+    replacePublisherSuggest(nameOrBookItems(searchPublishers(d.publisher).slice(0, NAME_LIMIT), books))
+  }, [publisherServer.books, replacePublisherSuggest])
   const titleFooter = ndl.status === 'loading' ? '探しています…'
     : ndl.status === 'busy' ? '国立国会図書館サーチが混んでいるため、いまは探せません。少し待ってから打ち直してください'
     : ndl.status === 'failed' ? '国立国会図書館サーチにつながりませんでした'
@@ -241,8 +266,11 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
   }
 
   const applySuggestion = (s: SuggestBook) => {
+    rememberPick(s)
     setQuickTitle(s.title)
     setNdlActive(false)
+    setAuthorServerOn(false)
+    setPublisherServerOn(false)
     setDetails(prev => ({ ...prev, author: s.author, publisher: s.publisher ?? '', genre: s.genre as Genre, totalPages: s.totalPages ?? prev.totalPages, isbn: s.isbn ?? prev.isbn, ccode: s.ccode ?? prev.ccode, catalogNumber: s.catalogNumber ?? prev.catalogNumber, ndc: s.ndc ?? prev.ndc }))
     setShowDetails(true)
     detailsFromSuggestion.current = true
@@ -259,20 +287,24 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
 
   const handleAuthorChange = (value: string) => {
     setDetails(d => ({ ...d, author: value }))
+    setAuthorServerOn(true)
     authorSuggest.show(authorItems(value))
   }
   const applyAuthor = (item: NameOrBook<SuggestBook>) => {
     authorSuggest.clear()
+    setAuthorServerOn(false)
     if (item.kind === 'book') applySuggestion(item.book)
     else setDetails(d => ({ ...d, author: item.name }))
   }
 
   const handlePublisherChange = (value: string) => {
     setDetails(d => ({ ...d, publisher: value }))
+    setPublisherServerOn(true)
     publisherSuggest.show(publisherItems(value))
   }
   const applyPublisher = (item: NameOrBook<SuggestBook>) => {
     publisherSuggest.clear()
+    setPublisherServerOn(false)
     if (item.kind === 'book') applySuggestion(item.book)
     else setDetails(d => ({ ...d, publisher: item.name }))
   }
@@ -293,12 +325,11 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     }
     if (book.publisher && book.totalPages > 0) {
       const suggestion = { title: book.title, author: book.author, genre: book.genre, publisher: book.publisher, totalPages: book.totalPages, isbn: book.isbn, ccode: book.ccode, catalogNumber: book.catalogNumber, ndc: book.ndc }
+      // 次に打ったとき、いちばん上に出す（Issue #253）
+      rememberPick(suggestion)
       if (user) {
-        // アプリに入っている本は、サーバーの候補に送らない（Issue #234）
-        if (!isBuiltinBook(suggestion)) {
-          addToAdminBooksCache(suggestion)
-          registerSuggestBook(suggestion).catch(() => {})
-        }
+        // アプリに入っている本も関数に送り、選ばれた回数を数える。関数を呼べないときは候補の表に入れない（Issue #253）
+        registerSuggestBook(suggestion, { builtin: isBuiltinBook(suggestion) }).catch(() => {})
       } else {
         addUserSuggestion(suggestion)
       }
@@ -306,6 +337,8 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     onAdd(book)
     setQuickTitle('')
     setNdlActive(false)
+    setAuthorServerOn(false)
+    setPublisherServerOn(false)
     setAddErrors({})
     setDetails(emptyDetails)
     setShowDetails(false)
@@ -507,7 +540,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
               onCompositionEnd={e => authorSuggest.show(authorItems((e.target as HTMLInputElement).value))}
               onKeyDown={e => { if (!authorSuggest.handleKey(e, applyAuthor, handleSubmit) && e.key === 'Enter') handleSubmit() }}
               onFocus={() => { if (showOnFocus(details.author)) authorSuggest.show(authorItems('')) }}
-              onBlur={() => setTimeout(authorSuggest.clear, 150)}
+              onBlur={() => { setAuthorServerOn(false); setTimeout(authorSuggest.clear, 150) }}
               placeholder="著者名 *"
               autoComplete="off"
             />
@@ -540,7 +573,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 onCompositionEnd={e => publisherSuggest.show(publisherItems((e.target as HTMLInputElement).value))}
                 onKeyDown={e => { publisherSuggest.handleKey(e, applyPublisher) }}
                 onFocus={() => { if (showOnFocus(details.publisher)) publisherSuggest.show(publisherItems('')) }}
-                onBlur={() => setTimeout(publisherSuggest.clear, 150)}
+                onBlur={() => { setPublisherServerOn(false); setTimeout(publisherSuggest.clear, 150) }}
                 placeholder="出版社名"
                 autoComplete="off"
               />

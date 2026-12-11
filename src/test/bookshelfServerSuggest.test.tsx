@@ -1,0 +1,158 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, within, act } from '@testing-library/react'
+import appSource from '../App.tsx?raw'
+import adminSource from '../components/AdminTab.tsx?raw'
+import type { SuggestBookDB } from '../types'
+
+const server = vi.hoisted(() => ({ byQ: {} as Record<string, SuggestBookDB[]>, calls: [] as { q: string; field: string }[] }))
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
+vi.mock('../lib/suggestServerClient', () => ({
+  SERVER_DEBOUNCE_MS: 300,
+  SERVER_MIN_CHARS: 1,
+  fetchServerSuggestions: (q: string, field: string) => {
+    server.calls.push({ q, field })
+    return Promise.resolve(server.byQ[`${field}:${q}`] ?? [])
+  },
+}))
+const registerSuggestBook = vi.hoisted(() => vi.fn((..._a: unknown[]) => Promise.resolve()))
+const addSuggestBook = vi.hoisted(() => vi.fn(() => Promise.resolve()))
+vi.mock('../lib/db', () => ({ addSuggestBook, registerSuggestBook }))
+
+import BookshelfTab from '../components/BookshelfTab'
+import { resetNdlClientForTest } from '../lib/ndlClient'
+import { NDL_RSS_HAKASE_SHELF, xmlResponse } from './fixtures/ndlRss'
+import { getRecentPicks } from '../lib/recentPicks'
+
+const fetchMock = vi.fn()
+const dbBook = (title: string, o: Partial<SuggestBookDB> = {}): SuggestBookDB =>
+  ({ id: title, title, author: '小川洋子', genre: '小説', publisher: 'サーバー社', totalPages: 200, status: 'approved', ...o })
+const renderTab = (onAdd = vi.fn()) => render(<BookshelfTab books={[]} onAdd={onAdd} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+const titleInput = () => screen.getByPlaceholderText('タイトル *')
+const options = () => within(screen.getByRole('listbox')).getAllByRole('option').map(o => o.textContent ?? '')
+const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve() })
+const advance = async (ms: number) => { act(() => { vi.advanceTimersByTime(ms) }); await flush() }
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  localStorage.clear()
+  resetNdlClientForTest()
+  server.byQ = {}
+  server.calls.length = 0
+  registerSuggestBook.mockClear()
+  addSuggestBook.mockClear()
+  fetchMock.mockReset()
+  fetchMock.mockImplementation(() => Promise.resolve(xmlResponse(NDL_RSS_HAKASE_SHELF)))
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe('本棚のタイトルの欄 — サーバーの候補（Issue #253）', () => {
+  it('端末の候補がすぐ出て、0.3 秒後にサーバーの本、0.8 秒後に国立国会図書館の本が下に足される。上の行は動かない', async () => {
+    server.byQ['title:博士の'] = [dbBook('博士のサーバー本')]
+    renderTab()
+    fireEvent.focus(titleInput())
+    fireEvent.change(titleInput(), { target: { value: '博士の' } })
+    const first = options()
+    expect(first[0]).toContain('博士の愛した数式')
+    expect(first.some(t => t.includes('博士のサーバー本'))).toBe(false)
+
+    await advance(300)
+    const second = options()
+    expect(second.slice(0, first.length)).toEqual(first)
+    expect(second[first.length]).toContain('博士のサーバー本')
+
+    await advance(500)
+    const third = options()
+    expect(third.slice(0, second.length).map(t => t.replace(/\d+ ページ/, ''))).toEqual(second.map(t => t.replace(/\d+ ページ/, '')))
+    expect(third[third.length - 1]).toContain('博士の本棚')
+  })
+
+  it('サーバーが何も返さないときは端末の候補だけで、国立国会図書館の結果のあとに「探しています…」が残らない', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(xmlResponse('<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>')))
+    renderTab()
+    fireEvent.focus(titleInput())
+    fireEvent.change(titleInput(), { target: { value: '博士の' } })
+    const first = options()
+    await advance(300)
+    expect(options()).toEqual(first)
+    await advance(500)
+    expect(options()).toEqual(first)
+    expect(screen.queryByText('探しています…')).toBeNull()
+  })
+
+  it('候補を選ぶと端末に覚え、次に同じ文字を打つといちばん上に出る', async () => {
+    server.byQ['title:博士の'] = [dbBook('博士のサーバー本')]
+    renderTab()
+    fireEvent.focus(titleInput())
+    fireEvent.change(titleInput(), { target: { value: '博士の' } })
+    await advance(300)
+    fireEvent.mouseDown(within(screen.getByRole('listbox')).getByText('博士のサーバー本'))
+    expect(getRecentPicks()[0].title).toBe('博士のサーバー本')
+    fireEvent.change(titleInput(), { target: { value: '博士' } })
+    expect(options()[0]).toContain('博士のサーバー本')
+  })
+})
+
+describe('本棚の著者名・出版社の欄 — サーバーの候補（Issue #253）', () => {
+  it('著者名の欄でも、サーバーの本が下に足される', async () => {
+    server.byQ['author:村上'] = [dbBook('ねじまき鳥クロニクル 第1部', { author: '村上春樹' })]
+    renderTab()
+    fireEvent.click(screen.getByText(/詳細設定/))
+    const author = screen.getByPlaceholderText('著者名 *')
+    fireEvent.focus(author)
+    fireEvent.change(author, { target: { value: '村上' } })
+    const first = options()
+    await advance(300)
+    const second = options()
+    expect(second.slice(0, first.length)).toEqual(first)
+    expect(second.some(t => t.includes('ねじまき鳥クロニクル'))).toBe(true)
+  })
+
+  it('出版社の欄でも、サーバーに出版社でたずねる', async () => {
+    renderTab()
+    fireEvent.click(screen.getByText(/詳細設定/))
+    const pub = screen.getByPlaceholderText('出版社名')
+    fireEvent.focus(pub)
+    fireEvent.change(pub, { target: { value: '講談' } })
+    await advance(300)
+    expect(server.calls).toContainEqual({ q: '講談', field: 'publisher' })
+  })
+})
+
+describe('本を登録したとき（Issue #253）', () => {
+  function addBook(title: string, author: string, publisher: string, pages: string) {
+    renderTab()
+    fireEvent.change(titleInput(), { target: { value: title } })
+    fireEvent.change(screen.getByPlaceholderText('著者名 *'), { target: { value: author } })
+    fireEvent.click(screen.getByText(/詳細設定/))
+    fireEvent.change(screen.getByPlaceholderText('出版社名'), { target: { value: publisher } })
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: pages } })
+    fireEvent.keyDown(titleInput(), { key: 'Escape' })
+    fireEvent.keyDown(titleInput(), { key: 'Enter' })
+  }
+
+  it('端末に覚える', () => {
+    addBook('博士の本棚', '小川洋子', '新潮社', '253')
+    expect(getRecentPicks()[0].title).toBe('博士の本棚')
+  })
+
+  it('アプリに入っている本でも関数を呼ぶ（選ばれた回数を数えるため）。アプリの本だと伝える', () => {
+    addBook('こころ', '夏目漱石', '岩波書店', '256')
+    expect(registerSuggestBook).toHaveBeenCalledWith(expect.objectContaining({ title: 'こころ' }), { builtin: true })
+  })
+
+  it('アプリにない本は、アプリの本ではないと伝える', () => {
+    addBook('博士の本棚', '小川洋子', '新潮社', '253')
+    expect(registerSuggestBook).toHaveBeenCalledWith(expect.objectContaining({ title: '博士の本棚' }), { builtin: false })
+  })
+})
+
+describe('アプリを開いたとき（Issue #253）', () => {
+  it('候補の表の全件を読み込まない（管理の画面を開いたときだけ読む）', () => {
+    expect(appSource).not.toContain('getSuggestBooks')
+    expect(adminSource).toContain('getSuggestBooks()')
+  })
+})
