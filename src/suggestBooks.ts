@@ -19,6 +19,8 @@ export interface SuggestBook {
   /** 読み（ひらがな）。データベースに保存されているもの */
   titleReading?: string
   authorReading?: string
+  /** 国立国会図書館サーチから来た本、またはその情報で欄を埋めた本（ページ数も出す） */
+  fromNdl?: boolean
 }
 
 /**
@@ -187,6 +189,9 @@ export function addUserSuggestion(book: SuggestBook): void {
 
 /** 1 つの入力欄に出すサジェストの件数の上限 */
 export const SUGGEST_LIMIT = 6
+
+/** タイトルの欄で、いまの候補と国立国会図書館サーチの本を合わせた件数の上限 */
+export const SUGGEST_TOTAL_LIMIT = 15
 
 const allSuggestBooks = (): SuggestBook[] => [...SUGGEST_BOOKS, ...getUserSuggestions(), ..._adminBooks]
 
