@@ -1,0 +1,36 @@
+name: Move PR to 作業中
+
+# PR を開いたとき（ドラフトも含む）・開き直したとき・説明を書き直したときに、
+# GitHub Projects「PomoRead」で、その PR と、説明の「Closes #番号」で結び付いた開いている Issue を「作業中」に移す。
+# 「未着手」か、列が空のものだけを移す（.github/scripts/move-opened-to-in-progress.sh）。
+# トークンは deploy.yml の project ジョブと同じ PROJECT_TOKEN。Dependabot の PR などでは Secrets が渡らないので何もしない
+on:
+  pull_request:
+    types: [opened, reopened, edited]
+
+concurrency:
+  group: project-in-progress-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Move PR and linked issues to 作業中
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::PROJECT_TOKEN secret is not set. プロジェクトの列は移さない"
+            exit 0
+          fi
+          .github/scripts/move-opened-to-in-progress.sh
+        env:
+          GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+          PROJECT_OWNER: daiki0828
+          PROJECT_TITLE: PomoRead
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
