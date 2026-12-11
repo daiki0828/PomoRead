@@ -14,13 +14,33 @@ export const NDL_TIMEOUT_MS = 8_000
 /** 混んでいると言われてから、たずね直すまでの時間 */
 export const NDL_RETRY_MS = 3_000
 
+/** 覚えておく結果の数。超えたら、いちばん長く使っていないものから忘れる（Issue #250） */
+export const NDL_CACHE_LIMIT = 200
+
 const cache = new Map<string, NdlBook[]>()
 let cooldownUntil = 0
+
+function remember(key: string, books: NdlBook[]): void {
+  cache.delete(key)
+  cache.set(key, books)
+  while (cache.size > NDL_CACHE_LIMIT) cache.delete(cache.keys().next().value as string)
+}
+
+function recall(key: string): NdlBook[] | undefined {
+  const hit = cache.get(key)
+  if (hit) remember(key, hit)
+  return hit
+}
 
 export interface NdlQuery { title: string; author: string }
 
 function cacheKey(q: NdlQuery): string {
   return `${normalize(q.title)}|${normalize(q.author)}`
+}
+
+/** 前に探して覚えている結果。たずねずに、すぐ出すために使う（Issue #250）。使った印も付ける（画面に出ている言葉を忘れにくくする） */
+export function peekNdlCache(q: NdlQuery): NdlBook[] | undefined {
+  return recall(cacheKey(q))
 }
 
 /** 問い合わせの結果。ok: 見つかった本（0 冊もある）、busy: 混んでいて断られた、failed: つながらない・時間切れ・取り消し */
@@ -72,13 +92,13 @@ export type NdlServerSearch = (q: NdlQuery, signal?: AbortSignal, opts?: { cache
  */
 export async function fetchNdlBooks(q: NdlQuery, signal?: AbortSignal, server?: NdlServerSearch): Promise<NdlResult> {
   const key = cacheKey(q)
-  const hit = cache.get(key)
+  const hit = recall(key)
   if (hit) return { status: 'ok', books: hit }
   if (server) {
     const s = await server(q, signal, { cacheOnly: Date.now() < cooldownUntil })
     if (signal?.aborted) return { status: 'failed' }
     if (s?.status === 'ok') {
-      cache.set(key, s.books)
+      remember(key, s.books)
       return s
     }
     if (s?.status === 'busy') {
@@ -97,7 +117,7 @@ export async function fetchNdlBooks(q: NdlQuery, signal?: AbortSignal, server?: 
     }
   }
   if (r.status !== 'ok') return r
-  if (r.cacheable) cache.set(key, r.books)
+  if (r.cacheable) remember(key, r.books)
   return { status: 'ok', books: r.books }
 }
 

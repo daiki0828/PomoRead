@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useNdlSearch } from '../hooks/useNdlSearch'
-import { resetNdlClientForTest, NDL_DEBOUNCE_MS } from '../lib/ndlClient'
+import { resetNdlClientForTest, NDL_DEBOUNCE_MS, fetchNdlBooks } from '../lib/ndlClient'
 import { NDL_RSS_HAKASE, xmlResponse } from './fixtures/ndlRss'
 
 const fetchMock = vi.fn()
@@ -110,5 +110,18 @@ describe('useNdlSearch — ログインしているときはサーバーにた�
     expect(serverMock).not.toHaveBeenCalled()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     r2.unmount()
+  })
+})
+
+describe('useNdlSearch — 覚えた結果はすぐ出す（Issue #250）', () => {
+  it('前に探した言葉は、0.8 秒待たずに、すぐ結果を返す（「探しています…」を出さない）', async () => {
+    await fetchNdlBooks({ title: 'はかせ', author: '' })
+    fetchMock.mockClear()
+    const { result } = renderHook(() => useNdlSearch('はかせ', '', true))
+    expect(result.current.status).toBe('ok')
+    expect(result.current.books[0].title).toBe('博士の愛した数式')
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS * 2) })
+    await flush()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

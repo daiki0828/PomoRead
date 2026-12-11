@@ -21,14 +21,19 @@ export function useServerSuggest(q: string, field: SuggestField, filter: BookFil
   const active = enabled && (text.length >= SERVER_MIN_CHARS || !!author || !!publisher)
   const key = active ? [field, text, author, publisher].join('\n') : ''
   const [result, setResult] = useState<{ key: string; books: SuggestBookDB[] }>({ key: '', books: EMPTY })
+  // 止めたら前の答えを消す（同じ言葉でまた探したとき、古い答えを一瞬出さないように。Issue #254）
+  if (!key && result.key) setResult({ key: '', books: EMPTY })
 
   useEffect(() => {
     if (!key) return
     const ac = new AbortController()
     const timer = setTimeout(() => {
-      void fetchServerSuggestions(text, field, { author, publisher }, ac.signal).then(books => {
-        if (!ac.signal.aborted) setResult({ key, books })
-      })
+      // 失敗したら何も出さない（いまの作りでは投げないが、念のため。Issue #254）
+      void fetchServerSuggestions(text, field, { author, publisher }, ac.signal)
+        .catch(() => EMPTY)
+        .then(books => {
+          if (!ac.signal.aborted) setResult({ key, books })
+        })
     }, SERVER_DEBOUNCE_MS)
     return () => {
       clearTimeout(timer)

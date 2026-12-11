@@ -6,6 +6,8 @@ import { normalize, parseNdlRss, type NdlBook } from './ndlBook.ts'
 export const NDL_CACHE_FRESH_MS = 30 * 24 * 60 * 60 * 1000
 /** 混んでいると言われてから、たずね直すまでの時間 */
 export const NDL_SERVER_RETRY_MS = 2_000
+/** 1 つの言葉で貯めて返す本の数（問い合わせの件数と同じ。表の 1 行が大きくなりすぎないように。Issue #257） */
+export const NDL_CACHE_MAX_BOOKS = 30
 /** たずね直す回数 */
 export const NDL_SERVER_RETRIES = 3
 /** 全体でこれを過ぎるなら、たずね直さない */
@@ -92,7 +94,7 @@ export async function searchWithCache(q: NdlCacheQuery, deps: NdlCacheDeps, opts
     }
     const res = await deps.ask(q)
     if (res && res.status === 200 && /<rss[\s>]/.test(res.text)) {
-      const books = parseNdlRss(res.text)
+      const books = parseNdlRss(res.text).slice(0, NDL_CACHE_MAX_BOOKS)
       await deps.write(key, books).catch(() => {})
       return { status: 'ok', books, cached: false }
     }

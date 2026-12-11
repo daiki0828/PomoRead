@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { NdlBook } from '../../supabase/functions/_shared/ndlBook.ts'
-import { fetchNdlBooks, NDL_DEBOUNCE_MS, NDL_MIN_CHARS } from '../lib/ndlClient'
+import { fetchNdlBooks, peekNdlCache, NDL_DEBOUNCE_MS, NDL_MIN_CHARS } from '../lib/ndlClient'
 import { searchNdlViaServer } from '../lib/db'
 
 /** idle: 探していない、loading: 探している、ok: 見つかった（0 冊もある）、busy: 混んでいて断られた、failed: つながらない */
@@ -23,9 +23,13 @@ export function useNdlSearch(title: string, author: string, enabled: boolean, vi
 
   useEffect(() => {
     if (!key) return
+    // t・a・viaServer は key に含まれるので、key と一緒にしか変わらない
+    const q = { title: t, author: a }
+    // 前に探して覚えている言葉は、たずねない（下で、すぐ結果を返す。Issue #250）
+    if (peekNdlCache(q)) return
     const ac = new AbortController()
     const timer = setTimeout(() => {
-      void fetchNdlBooks({ title: t, author: a }, ac.signal, viaServer ? searchNdlViaServer : undefined).then(r => {
+      void fetchNdlBooks(q, ac.signal, viaServer ? searchNdlViaServer : undefined).then(r => {
         if (!ac.signal.aborted) setResult({ key, books: r.status === 'ok' ? r.books : EMPTY, status: r.status })
       })
     }, NDL_DEBOUNCE_MS)
@@ -33,11 +37,13 @@ export function useNdlSearch(title: string, author: string, enabled: boolean, vi
       clearTimeout(timer)
       ac.abort()
     }
-    // t・a・viaServer は key に含まれる
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
+  }, [key, t, a, viaServer])
 
   if (!key) return { books: EMPTY, loading: false, status: 'idle' }
-  if (result.key !== key) return { books: EMPTY, loading: true, status: 'loading' }
+  if (result.key !== key) {
+    const cached = peekNdlCache({ title: t, author: a })
+    if (cached) return { books: cached, loading: false, status: 'ok' }
+    return { books: EMPTY, loading: true, status: 'loading' }
+  }
   return { books: result.books, loading: false, status: result.status }
 }

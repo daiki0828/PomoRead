@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { searchWithCache, validateNdlQuery, ndlCacheKey, isFresh, type NdlCacheDeps } from '../../supabase/functions/_shared/ndlCache'
+import { searchWithCache, validateNdlQuery, ndlCacheKey, isFresh, NDL_CACHE_MAX_BOOKS, type NdlCacheDeps } from '../../supabase/functions/_shared/ndlCache'
 import type { NdlBook } from '../../supabase/functions/_shared/ndlBook'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -158,5 +158,16 @@ describe('searchWithCache', () => {
     })
     const r = await searchWithCache(q, deps)
     expect(r.status).toBe('ok')
+  })
+})
+
+describe('searchWithCache — 貯める本の数の上限（Issue #257）', () => {
+  it('返事の本が多くても、貯めて返すのは NDL_CACHE_MAX_BOOKS 冊まで', async () => {
+    const items = Array.from({ length: NDL_CACHE_MAX_BOOKS + 10 }, (_, i) => `<item><title>本${i}</title></item>`).join('')
+    const deps = makeDeps({ ask: vi.fn(async () => ({ status: 200, text: `<?xml version="1.0"?><rss version="2.0"><channel>${items}</channel></rss>` })) })
+    const r = await searchWithCache({ title: '本', author: '' }, deps)
+    expect(r.status === 'ok' && r.books.length).toBe(NDL_CACHE_MAX_BOOKS)
+    const written = (deps.write as ReturnType<typeof vi.fn>).mock.calls[0][1] as NdlBook[]
+    expect(written).toHaveLength(NDL_CACHE_MAX_BOOKS)
   })
 })

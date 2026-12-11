@@ -3,12 +3,12 @@ import { renderHook, act } from '@testing-library/react'
 import type { SuggestBookDB } from '../types'
 
 // 答えを返す時期をテストが決められる偽物
-const calls = vi.hoisted(() => [] as { q: string; field: string; resolve: (b: SuggestBookDB[]) => void; signal?: AbortSignal }[])
+const calls = vi.hoisted(() => [] as { q: string; field: string; resolve: (b: SuggestBookDB[]) => void; reject: (e: unknown) => void; signal?: AbortSignal }[])
 vi.mock('../lib/suggestServerClient', () => ({
   SERVER_DEBOUNCE_MS: 300,
   SERVER_MIN_CHARS: 1,
   fetchServerSuggestions: (q: string, field: string, _f: unknown, signal?: AbortSignal) =>
-    new Promise<SuggestBookDB[]>(resolve => { calls.push({ q, field, resolve, signal }) }),
+    new Promise<SuggestBookDB[]>((resolve, reject) => { calls.push({ q, field, resolve, reject, signal }) }),
 }))
 
 import { useServerSuggest } from '../hooks/useServerSuggest'
@@ -77,5 +77,27 @@ describe('useServerSuggest（Issue #253）', () => {
     act(() => { vi.advanceTimersByTime(300) })
     expect(calls).toHaveLength(1)
     expect(calls[0].signal?.aborted).toBe(false)
+  })
+})
+
+describe('useServerSuggest — 止めたら前の答えを消す（Issue #254）', () => {
+  it('止めてから同じ言葉でまた探すと、前の答えを一瞬出さずに、探している状態から始める', async () => {
+    const { result, rerender } = renderHook(({ on }) => useServerSuggest('はかせ', 'title', {}, on), { initialProps: { on: true } })
+    act(() => { vi.advanceTimersByTime(300) })
+    calls[0].resolve([book('古い答え')])
+    await flush()
+    expect(result.current.books[0].title).toBe('古い答え')
+    rerender({ on: false })
+    rerender({ on: true })
+    expect(result.current.books).toHaveLength(0)
+    expect(result.current.loading).toBe(true)
+  })
+  it('問い合わせが失敗（例外）しても、探している状態のまま残らない', async () => {
+    const { result } = renderHook(() => useServerSuggest('はかせ', 'title', {}, true))
+    act(() => { vi.advanceTimersByTime(300) })
+    calls[0].reject(new Error('network'))
+    await flush()
+    expect(result.current.loading).toBe(false)
+    expect(result.current.books).toHaveLength(0)
   })
 })
