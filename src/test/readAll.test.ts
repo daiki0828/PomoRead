@@ -11,6 +11,7 @@ function builder(table: string) {
   const q = {
     select: () => q,
     eq: () => q,
+    is: () => q,
     order: () => q,
     range: (from: number, to: number) => {
       ranges.push([table, from, to])

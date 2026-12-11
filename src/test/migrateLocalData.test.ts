@@ -135,7 +135,8 @@ describe('migrateLocalDataToSupabase（読書メモ）', () => {
     await migrateLocalDataToSupabase('u1')
     expect(supabase.from).toHaveBeenCalledWith('reading_notes')
     const call = upsert.mock.calls.find(c => Array.isArray(c[0]) && c[0][0]?.body === 'a')
-    expect(call?.[0][0]).toMatchObject({ id: 'n1', user_id: 'u1', book_id: 'b1', session_id: null, body: 'a' })
+    // 端末で書いた時刻をそのまま送り、ほかの端末で消したメモかどうかはサーバーに比べさせる（Issue #242）
+    expect(call?.[0][0]).toMatchObject({ id: 'n1', user_id: 'u1', book_id: 'b1', session_id: null, body: 'a', updated_at: 'u', deleted_at: null })
     expect(call?.[1]).toEqual({ onConflict: 'id' })
     expect(getReadingNotes()).toEqual([])
   })
