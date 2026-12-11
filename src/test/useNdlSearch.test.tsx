@@ -1,0 +1,74 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { renderHook, act } from '@testing-library/react'
+import { useNdlSearch } from '../hooks/useNdlSearch'
+import { resetNdlClientForTest, NDL_DEBOUNCE_MS } from '../lib/ndlClient'
+import { NDL_RSS_HAKASE, xmlResponse } from './fixtures/ndlRss'
+
+const fetchMock = vi.fn()
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  resetNdlClientForTest()
+  fetchMock.mockReset()
+  fetchMock.mockImplementation(() => Promise.resolve(xmlResponse(NDL_RSS_HAKASE)))
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve() })
+
+describe('useNdlSearch', () => {
+  it('打ち終わってから 0.8 秒後に 1 回だけたずね、結果を返す', async () => {
+    const { result, rerender } = renderHook(({ t }) => useNdlSearch(t, '', true), { initialProps: { t: 'は' } })
+    for (const t of ['はか', 'はかせ']) {
+      act(() => { vi.advanceTimersByTime(100) })
+      rerender({ t })
+    }
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS - 1) })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(result.current.loading).toBe(true)
+    act(() => { vi.advanceTimersByTime(1) })
+    await flush()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(decodeURIComponent(String(fetchMock.mock.calls[0][0]))).toContain('title=はかせ')
+    expect(result.current.loading).toBe(false)
+    expect(result.current.books[0].title).toBe('博士の愛した数式')
+  })
+
+  it('1 文字・空白だけ・止めているときはたずねない', async () => {
+    const { rerender } = renderHook(({ t, on }) => useNdlSearch(t, '', on), { initialProps: { t: 'は', on: true } })
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS * 2) })
+    rerender({ t: '   ', on: true })
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS * 2) })
+    rerender({ t: '博士の', on: false })
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS * 2) })
+    await flush()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('たずねている間に入力が変わると、前の問い合わせを取り消す', async () => {
+    const signals: AbortSignal[] = []
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => {
+      if (init?.signal) signals.push(init.signal)
+      return new Promise(() => {})
+    })
+    const { rerender } = renderHook(({ t }) => useNdlSearch(t, '', true), { initialProps: { t: '博士の' } })
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS) })
+    await flush()
+    expect(signals).toHaveLength(1)
+    rerender({ t: '博士の愛' })
+    expect(signals[0].aborted).toBe(true)
+  })
+
+  it('条件が変わったら、前の結果を消す', async () => {
+    const { result, rerender } = renderHook(({ t }) => useNdlSearch(t, '', true), { initialProps: { t: '博士の' } })
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS) })
+    await flush()
+    expect(result.current.books).toHaveLength(1)
+    rerender({ t: '博士の愛' })
+    expect(result.current.books).toHaveLength(0)
+  })
+})
