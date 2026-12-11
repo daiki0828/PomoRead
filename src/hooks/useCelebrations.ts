@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react'
 import type { Book, Session } from '../types'
-import { bookDoneCelebration, streakCelebration, markCelebrated, type Celebration } from '../lib/celebrations'
+import { bookDoneCelebration, goalCelebration, streakCelebration, markCelebrated, type Celebration } from '../lib/celebrations'
+import { loadTimerDurations } from '../lib/timerSettings'
 
-/** 読了と連続日数の節目のお祝いを、起きた順に 1 つずつ出すための待ち行列 */
+/** 読了・連続日数の節目・今日の目標のお祝いを、起きた順に 1 つずつ出すための待ち行列 */
 export function useCelebrations() {
   const [queue, setQueue] = useState<Celebration[]>([])
 
@@ -20,6 +21,8 @@ export function useCelebrations() {
 
   const sessionAdded = useCallback((before: Session[], session: Session) => {
     push(streakCelebration(before, session))
+    // 目標は、この端末に覚えている今日の目標で判定する（#224）
+    push(goalCelebration(before, session, loadTimerDurations().dailyGoal))
   }, [push])
 
   const dismiss = useCallback(() => setQueue(q => q.slice(1)), [])

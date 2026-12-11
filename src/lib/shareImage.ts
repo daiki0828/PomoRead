@@ -340,7 +340,7 @@ const MILESTONE_NEXT: Record<number, number | null> = { 7: 30, 30: 100, 100: 365
 export async function drawCelebrationImage(c: Celebration): Promise<Blob> {
   const { canvas, ctx } = newCanvas(W, H)
   brand(ctx, PAD, 107)
-  pill(ctx, c.kind === 'book' ? '読了' : '連続記録', W - PAD, 105, 26, C.accent, C.accentDim)
+  pill(ctx, c.kind === 'book' ? '読了' : c.kind === 'goal' ? '今日の目標' : '連続記録', W - PAD, 105, 26, C.accent, C.accentDim)
 
   const gap = 24
   const boxH = 150
@@ -362,6 +362,18 @@ export async function drawCelebrationImage(c: Celebration): Promise<Blob> {
     lines.forEach((line, i) => text(ctx, line, PAD + IN - 6, startY + i * lineH, 76, 800, '#FFFFFF'))
     y += heroH + gap
     boxes(ctx, [[formatMinutes(c.totalMin), '集中した時間'], [`${c.sessionCount}回`, '集中の回数']], PAD, y, CARD_W, boxH, gap)
+  } else if (c.kind === 'goal') {
+    // 今日の目標（#224）。連続日数の画像と同じ配置で、大きく今日の回数を出す
+    text(ctx, '今日の目標を達成', PAD, y + 68, 64, 800, C.text)
+    y += 108
+    purpleCard(ctx, PAD, y, CARD_W, heroH)
+    text(ctx, '今日の集中', PAD + IN, y + 66, 28, 600, 'rgba(255,255,255,0.85)')
+    const value = `${c.count}回`
+    const w = measureMixed(ctx, value, 300, 110)
+    drawMixed(ctx, value, PAD + (CARD_W - w) / 2, y + heroH / 2 + 130, 300, 110, '#FFFFFF')
+    text(ctx, 'おめでとうございます', PAD + CARD_W / 2, y + heroH - 56, 36, 700, 'rgba(255,255,255,0.9)', 'center')
+    y += heroH + gap
+    boxes(ctx, [[`${c.goal}回`, '今日の目標'], [formatMinutes(c.totalMin), '集中した時間']], PAD, y, CARD_W, boxH, gap)
   } else {
     text(ctx, '連続読書の記録', PAD, y + 68, 64, 800, C.text)
     y += 108

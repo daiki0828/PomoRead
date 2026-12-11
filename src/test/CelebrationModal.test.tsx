@@ -25,6 +25,18 @@ describe('お祝いの画面', () => {
     render(<CelebrationModal celebration={{ kind: 'streak', days: 30, startDate: '2026-11-10' }} onClose={vi.fn()} />)
     expect(screen.getByRole('dialog')).toHaveTextContent('30日連続')
   })
+  it('goal のお祝い: 「今日の目標を達成しました」と、回数が出て、共有できる（#224）', async () => {
+    render(<CelebrationModal celebration={{ kind: 'goal', date: '2026-12-11', goal: 6, count: 6, totalMin: 150 }} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('今日の目標を達成しました')
+    expect(dialog).toHaveTextContent('今日 6 回集中しました')
+    expect(dialog).toHaveTextContent('目標 6 回')
+    expect(dialog).toHaveTextContent('2時間30分')
+    await waitFor(() => expect(screen.getByRole('button', { name: '共有する' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: '共有する' }))
+    await waitFor(() => expect(shareImage).toHaveBeenCalledTimes(1))
+    expect(shareImage.mock.calls[0][0].text).toBe('今日の読書の目標（6 回）を達成しました #PomoRead #読書 #読書記録')
+  })
   it('「共有する」で shareImage、「閉じる」で onClose', async () => {
     const onClose = vi.fn()
     render(<CelebrationModal celebration={{ kind: 'streak', days: 7, startDate: '2026-12-01' }} onClose={onClose} />)

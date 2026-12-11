@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { IconBook, IconFlame, IconShare } from '@tabler/icons-react'
+import { IconBook, IconFlame, IconShare, IconTarget } from '@tabler/icons-react'
 import { celebrationText, type Celebration } from '../lib/celebrations'
 import { formatMinutes } from '../lib/shareStats'
 import { drawCelebrationImage } from '../lib/shareImage'
@@ -44,16 +44,22 @@ export default function CelebrationModal({ celebration: c, onClose }: Props) {
     }
   }
 
-  const title = c.kind === 'book' ? '読了おめでとうございます' : `${c.days}日連続！`
+  const title = c.kind === 'book' ? '読了おめでとうございます' : c.kind === 'goal' ? '今日の目標を達成しました' : `${c.days}日連続！`
+  const icon = c.kind === 'book' ? <IconBook size={30} /> : c.kind === 'goal' ? <IconTarget size={30} /> : <IconFlame size={30} />
   return createPortal(
     <div className="confirm-overlay" onClick={onClose}>
       <div className="confirm-dialog celebration" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
-        <div className="celebration-icon">{c.kind === 'book' ? <IconBook size={30} /> : <IconFlame size={30} />}</div>
+        <div className="celebration-icon">{icon}</div>
         <h2 className="celebration-title">{title}</h2>
         {c.kind === 'book' ? (
           <>
             <p className="celebration-main">『{c.title}』を読了しました</p>
             <p className="celebration-sub">集中した時間 {formatMinutes(c.totalMin)}・{c.sessionCount}回</p>
+          </>
+        ) : c.kind === 'goal' ? (
+          <>
+            <p className="celebration-main">今日 {c.count} 回集中しました</p>
+            <p className="celebration-sub">目標 {c.goal} 回・{formatMinutes(c.totalMin)}</p>
           </>
         ) : (
           <p className="celebration-main">{c.days}日連続で読書しています</p>
