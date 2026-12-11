@@ -518,32 +518,61 @@ export async function revertAdminAction(action: AdminAction): Promise<void> {
 
 // ---- suggest books ----
 
+/** 候補の表の 1 行を、アプリの形に直す */
+function rowToSuggestBook(r: unknown): SuggestBookDB {
+  const row = r as SuggestBookRow
+  return {
+    id: row.id,
+    title: row.title,
+    author: row.author,
+    genre: row.genre,
+    publisher: row.publisher,
+    totalPages: row.total_pages,
+    isbn: row.isbn || undefined,
+    ccode: row.ccode || undefined,
+    catalogNumber: row.catalog_number || undefined,
+    ndc: row.ndc || undefined,
+    titleReading: row.title_reading || undefined,
+    authorReading: row.author_reading || undefined,
+    status: (row.status as SuggestStatus | undefined) ?? 'approved',
+    createdBy: row.created_by ?? null,
+    createdAt: row.created_at,
+  }
+}
+
 export async function getSuggestBooks(): Promise<SuggestBookDB[]> {
   const { data, error } = await supabase
     .from('suggest_books')
     .select('*')
     .order('created_at', { ascending: true })
   if (error) return []
-  return (data ?? []).map((r: unknown) => {
-    const row = r as SuggestBookRow
-    return {
-      id: row.id,
-      title: row.title,
-      author: row.author,
-      genre: row.genre,
-      publisher: row.publisher,
-      totalPages: row.total_pages,
-      isbn: row.isbn || undefined,
-      ccode: row.ccode || undefined,
-      catalogNumber: row.catalog_number || undefined,
-      ndc: row.ndc || undefined,
-      titleReading: row.title_reading || undefined,
-      authorReading: row.author_reading || undefined,
-      status: (row.status as SuggestStatus | undefined) ?? 'approved',
-      createdBy: row.created_by ?? null,
-      createdAt: row.created_at,
-    }
+  return (data ?? []).map(rowToSuggestBook)
+}
+
+/** どの欄で探すか */
+export type SuggestField = 'title' | 'author' | 'publisher'
+
+/**
+ * 本の候補をサーバーで探し、上位 15 件を返す（Issue #253）。
+ * 失敗（つながらない・取り消し・ログインしていない）は null。呼ぶ側が失敗を覚えないように、空の結果（[]）と分ける。
+ */
+export async function searchSuggestBooksServer(
+  q: string,
+  field: SuggestField,
+  filter: { author?: string; publisher?: string },
+  signal?: AbortSignal,
+): Promise<SuggestBookDB[] | null> {
+  let req = supabase.rpc('search_suggest_books', {
+    q, field, author_filter: filter.author ?? '', publisher_filter: filter.publisher ?? '', lim: 15,
   })
+  if (signal) req = req.abortSignal(signal)
+  try {
+    const { data, error } = await req
+    if (error || signal?.aborted) return null
+    return ((data ?? []) as unknown[]).map(rowToSuggestBook)
+  } catch {
+    return null
+  }
 }
 
 export async function updateSuggestStatus(id: string, status: SuggestStatus): Promise<void> {
