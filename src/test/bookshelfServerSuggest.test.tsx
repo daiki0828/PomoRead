@@ -156,3 +156,66 @@ describe('アプリを開いたとき（Issue #253）', () => {
     expect(adminSource).toContain('getSuggestBooks()')
   })
 })
+
+describe('閉じた一覧は、あとから届いた候補で開き直さない（Issue #253 の見直し）', () => {
+  it('著者名の欄で Escape を押して閉じたら、0.3 秒後の答えで開かない', async () => {
+    server.byQ['author:村上'] = [dbBook('ねじまき鳥クロニクル 第1部', { author: '村上春樹' })]
+    renderTab()
+    fireEvent.click(screen.getByText(/詳細設定/))
+    const author = screen.getByPlaceholderText('著者名 *')
+    fireEvent.focus(author)
+    fireEvent.change(author, { target: { value: '村上' } })
+    fireEvent.keyDown(author, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await advance(300)
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('出版社の欄で Escape を押して閉じたら、0.3 秒後の答えで開かない', async () => {
+    server.byQ['publisher:講談'] = [dbBook('講談社の本', { publisher: '講談社' })]
+    renderTab()
+    fireEvent.click(screen.getByText(/詳細設定/))
+    const pub = screen.getByPlaceholderText('出版社名')
+    fireEvent.focus(pub)
+    fireEvent.change(pub, { target: { value: '講談' } })
+    fireEvent.keyDown(pub, { key: 'Escape' })
+    await advance(300)
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('タイトルの欄で Enter を押して閉じたら（追加できなくても）、あとの答えで開かない', async () => {
+    server.byQ['title:博士の'] = [dbBook('博士のサーバー本')]
+    renderTab()
+    fireEvent.focus(titleInput())
+    fireEvent.change(titleInput(), { target: { value: '博士の' } })
+    fireEvent.keyDown(titleInput(), { key: 'Enter' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await advance(800)
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+})
+
+describe('変換を確定しても、届いた候補は消えない（Issue #253 の見直し）', () => {
+  it('タイトルの欄', async () => {
+    server.byQ['title:博士の'] = [dbBook('博士のサーバー本')]
+    renderTab()
+    fireEvent.focus(titleInput())
+    fireEvent.change(titleInput(), { target: { value: '博士の' } })
+    await advance(300)
+    expect(options().some(t => t.includes('博士のサーバー本'))).toBe(true)
+    fireEvent.compositionEnd(titleInput(), { target: { value: '博士の' } })
+    expect(options().some(t => t.includes('博士のサーバー本'))).toBe(true)
+  })
+
+  it('著者名の欄', async () => {
+    server.byQ['author:村上'] = [dbBook('ねじまき鳥クロニクル 第1部', { author: '村上春樹' })]
+    renderTab()
+    fireEvent.click(screen.getByText(/詳細設定/))
+    const author = screen.getByPlaceholderText('著者名 *')
+    fireEvent.focus(author)
+    fireEvent.change(author, { target: { value: '村上' } })
+    await advance(300)
+    fireEvent.compositionEnd(author, { target: { value: '村上' } })
+    expect(options().some(t => t.includes('ねじまき鳥クロニクル'))).toBe(true)
+  })
+})
