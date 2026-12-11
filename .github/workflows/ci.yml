@@ -7,6 +7,8 @@ on:
     branches: [ "master" ]
   pull_request:
     branches: [ "master" ]
+  # 本の一覧を作り直す自動の PR（bundled-books.yml）から起こすため
+  workflow_dispatch:
 
 # 同じ PR に新しい push があったら、古い方の実行は止める（結果を待つ意味がないため）
 concurrency:

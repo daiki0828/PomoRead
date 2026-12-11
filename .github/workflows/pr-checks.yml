@@ -5,6 +5,8 @@ on:
     branches:
       - master
       - main
+  # 本の一覧を作り直す自動の PR（bundled-books.yml）から起こすため
+  workflow_dispatch:
 
 jobs:
   migrate:
