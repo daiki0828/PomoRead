@@ -1,0 +1,102 @@
+name: Bundled Books
+
+# アプリに入れる本の一覧（src/data/bundledBooks.json）を、候補の表でよく選ばれる本から作り直す（Issue #253）。
+# 変わったときだけ、ブランチ bot/bundled-books-<年月> に push してドラフトの PR を出す。中身を見てからマージする。
+on:
+  schedule:
+    - cron: '17 3 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: bundled-books
+  cancel-in-progress: false
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Use Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Read approved books
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ltsdsjrzfvbguissmxxw
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN secret is not set"
+            exit 1
+          fi
+          QUERY="select title, author, genre, publisher, total_pages, isbn, title_reading, author_reading, status, pick_count, featured, created_at from public.suggest_books where status = 'approved'"
+          jq -n --arg q "$QUERY" '{query: $q}' > "$RUNNER_TEMP/query.json"
+          curl -fsS --retry 3 --retry-delay 10 \
+            -X POST "https://api.supabase.com/v1/projects/${PROJECT_REF}/database/query" \
+            -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data @"$RUNNER_TEMP/query.json" > "$RUNNER_TEMP/rows.json"
+          echo "rows: $(jq length "$RUNNER_TEMP/rows.json")"
+
+      - name: Rebuild the list and readings
+        run: |
+          node scripts/build-bundled-books.ts "$RUNNER_TEMP/rows.json"
+          node scripts/build-suggest-readings.mjs
+
+      - name: Open a draft PR when changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- src/data; then
+            echo "変わっていないので PR は出さない"
+            exit 0
+          fi
+          BRANCH="bot/bundled-books-$(date -u +%Y%m)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -B "$BRANCH"
+          git add src/data/bundledBooks.json src/data/suggestReadings.ts
+          git commit -m "アプリに入れる本の一覧を、よく選ばれる本から作り直す（#253）"
+          git push -f origin "$BRANCH"
+          NUM=$(gh api "repos/${GITHUB_REPOSITORY}/pulls?head=${GITHUB_REPOSITORY_OWNER}:${BRANCH}&state=open" --jq '.[0].number // empty')
+          if [ -z "$NUM" ]; then
+            BODY=$(printf '%s\n' \
+              '## 概要' \
+              'アプリに入れる本の一覧（`src/data/bundledBooks.json`）を、候補の表で選ばれた回数の多い本から作り直しました（毎月 1 日の自動の作業）。' \
+              '' \
+              '## 関連タスク' \
+              '- #253' \
+              '' \
+              '## やったこと' \
+              '- 承認済みの本を、選ばれた回数が多い順 → 有名な本の印 → 古い順に 300 冊まで並べた' \
+              '- 読みの表（`src/data/suggestReadings.ts`）も作り直した' \
+              '' \
+              '## 確かめること' \
+              '- 差分の本に、おかしなもの（いたずらの登録など）が入っていないか' \
+              '- CI が通ったら Ready for review にしてマージする' \
+              '' \
+              '## 備考' \
+              "- 作った実行: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}")
+            NUM=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/pulls" \
+              -f title='アプリに入れる本の一覧を作り直す' \
+              -f head="$BRANCH" -f base=master -F draft=true -f body="$BODY" --jq .number)
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${NUM}/labels" -f 'labels[]=setup' > /dev/null
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/${NUM}" -F milestone=3 > /dev/null
+          fi
+          echo "PR #${NUM}"
+          # GITHUB_TOKEN で push した変更では、CI が自動では動かないので、ここから起こす
+          gh workflow run ci.yml --ref "$BRANCH"
+          gh workflow run pr-checks.yml --ref "$BRANCH"

@@ -64,3 +64,16 @@ export function mergeWithNdl(local: SuggestBook[], ndl: NdlBook[], limit = SUGGE
   const rest = ndl.filter(b => !used.has(b)).map(ndlToSuggest)
   return [...merged, ...rest].slice(0, limit)
 }
+
+/**
+ * 上の候補（base）の順と中身は変えずに、同じ本でないもの（more）を下に足して limit 件までにする（Issue #253）。
+ * あとから届いた候補で、上の行が動いて押し間違えないようにするため
+ */
+export function appendSuggestions(base: SuggestBook[], more: SuggestBook[], limit = SUGGEST_TOTAL_LIMIT): SuggestBook[] {
+  const out = [...base]
+  for (const b of more) {
+    if (out.length >= limit) break
+    if (!out.some(o => sameBook(o, b))) out.push(b)
+  }
+  return out
+}

@@ -3,7 +3,7 @@
 // よく使う本の読みはアプリに同梱しておき、辞書がなくてもひらがなで探せるようにする。
 //
 // 使い方: node scripts/build-suggest-readings.mjs
-//   - src/suggestBooks.ts の組み込みの本（SUGGEST_BOOKS）
+//   - アプリに入っている本（src/data/bundledBooks.json。Issue #253）
 //   - scripts/suggest-reading-texts.json（データベースの suggest_books のタイトル・著者の控え）
 //   の両方から読みを作る。管理画面で追加した本は、データベースの title_reading・author_reading に保存される
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -12,10 +12,9 @@ import { dirname, join } from 'node:path'
 import kuromoji from 'kuromoji'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const src = readFileSync(join(root, 'src/suggestBooks.ts'), 'utf8')
 const texts = new Set()
-for (const m of src.matchAll(/\{\s*title:\s*'([^']+)',\s*author:\s*'([^']+)'/g)) {
-  texts.add(m[1]); texts.add(m[2])
+for (const b of JSON.parse(readFileSync(join(root, 'src/data/bundledBooks.json'), 'utf8'))) {
+  texts.add(b.title); texts.add(b.author)
 }
 for (const t of JSON.parse(readFileSync(join(root, 'scripts/suggest-reading-texts.json'), 'utf8'))) texts.add(t)
 

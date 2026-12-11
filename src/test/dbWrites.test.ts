@@ -351,3 +351,14 @@ describe('registerSuggestBook（Issue #234）', () => {
     expect(calls.some(([t, op]) => t === 'suggest_books' && op === 'insert')).toBe(false)
   })
 })
+
+describe('registerSuggestBook — アプリに入っている本（Issue #253）', () => {
+  const book = { title: 'こころ', author: '夏目漱石', publisher: '岩波書店', totalPages: 256, genre: '小説' }
+  beforeEach(() => { calls.length = 0; failOn = null; rows = {}; invokeMock.mockReset() })
+
+  it('関数を呼べないとき、アプリに入っている本は候補の表に入れない', async () => {
+    invokeMock.mockResolvedValue({ data: null, error: { name: 'FunctionsFetchError', message: 'Failed to send a request', context: undefined } })
+    await registerSuggestBook(book, { builtin: true })
+    expect(calls.some(([t, op]) => t === 'suggest_books' && op === 'insert')).toBe(false)
+  })
+})

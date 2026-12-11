@@ -95,7 +95,14 @@ Deno.serve(async (req) => {
   const existing = [...(byTitle.data ?? []), ...(byIsbn.data ?? [])] as ExistingRow[]
 
   const decision = decideRegistration(input, verified, existing, records, isAdmin)
-  if (decision.action === 'none') return json({ result: 'exists' })
+  if (decision.action === 'none') {
+    // 承認済みの同じ本が選ばれたら、回数を 1 増やす（だれが選んだかは残さない。失敗しても登録の結果は変えない。Issue #253）
+    if (decision.pickedId) {
+      const { error } = await admin.rpc('bump_suggest_pick', { p_id: decision.pickedId })
+      if (error) console.error('bump_suggest_pick failed', error.message)
+    }
+    return json({ result: 'exists' })
+  }
   if (decision.action === 'promote') {
     const row = existing.find(r => r.id === decision.id)!
     const rowRecord = matchingRecord({ title: row.title, author: row.author, publisher: row.publisher ?? '', totalPages: row.total_pages ?? 0, isbn: row.isbn ?? undefined }, records)!

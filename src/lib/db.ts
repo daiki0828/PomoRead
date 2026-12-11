@@ -518,32 +518,61 @@ export async function revertAdminAction(action: AdminAction): Promise<void> {
 
 // ---- suggest books ----
 
+/** 候補の表の 1 行を、アプリの形に直す */
+function rowToSuggestBook(r: unknown): SuggestBookDB {
+  const row = r as SuggestBookRow
+  return {
+    id: row.id,
+    title: row.title,
+    author: row.author,
+    genre: row.genre,
+    publisher: row.publisher,
+    totalPages: row.total_pages,
+    isbn: row.isbn || undefined,
+    ccode: row.ccode || undefined,
+    catalogNumber: row.catalog_number || undefined,
+    ndc: row.ndc || undefined,
+    titleReading: row.title_reading || undefined,
+    authorReading: row.author_reading || undefined,
+    status: (row.status as SuggestStatus | undefined) ?? 'approved',
+    createdBy: row.created_by ?? null,
+    createdAt: row.created_at,
+  }
+}
+
 export async function getSuggestBooks(): Promise<SuggestBookDB[]> {
   const { data, error } = await supabase
     .from('suggest_books')
     .select('*')
     .order('created_at', { ascending: true })
   if (error) return []
-  return (data ?? []).map((r: unknown) => {
-    const row = r as SuggestBookRow
-    return {
-      id: row.id,
-      title: row.title,
-      author: row.author,
-      genre: row.genre,
-      publisher: row.publisher,
-      totalPages: row.total_pages,
-      isbn: row.isbn || undefined,
-      ccode: row.ccode || undefined,
-      catalogNumber: row.catalog_number || undefined,
-      ndc: row.ndc || undefined,
-      titleReading: row.title_reading || undefined,
-      authorReading: row.author_reading || undefined,
-      status: (row.status as SuggestStatus | undefined) ?? 'approved',
-      createdBy: row.created_by ?? null,
-      createdAt: row.created_at,
-    }
+  return (data ?? []).map(rowToSuggestBook)
+}
+
+/** どの欄で探すか */
+export type SuggestField = 'title' | 'author' | 'publisher'
+
+/**
+ * 本の候補をサーバーで探し、上位 15 件を返す（Issue #253）。
+ * 失敗（つながらない・取り消し・ログインしていない）は null。呼ぶ側が失敗を覚えないように、空の結果（[]）と分ける。
+ */
+export async function searchSuggestBooksServer(
+  q: string,
+  field: SuggestField,
+  filter: { author?: string; publisher?: string },
+  signal?: AbortSignal,
+): Promise<SuggestBookDB[] | null> {
+  let req = supabase.rpc('search_suggest_books', {
+    q, field, author_filter: filter.author ?? '', publisher_filter: filter.publisher ?? '', lim: 15,
   })
+  if (signal) req = req.abortSignal(signal)
+  try {
+    const { data, error } = await req
+    if (error || signal?.aborted) return null
+    return ((data ?? []) as unknown[]).map(rowToSuggestBook)
+  } catch {
+    return null
+  }
 }
 
 export async function updateSuggestStatus(id: string, status: SuggestStatus): Promise<void> {
@@ -582,7 +611,11 @@ export async function addSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<v
  * 中身が同じなら承認済み、違えば承認待ちで入れる。関数を呼べないとき（まだ反映されていないプレビューなど）は、
  * これまでどおり承認待ちで直接入れる。中身がだめ（400）と言われたら何もしない
  */
-export async function registerSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<void> {
+/**
+ * 本を登録したとき、候補に残す（照らし合わせる関数 register-suggest-book を呼ぶ）。
+ * builtin: アプリに入っている本。選ばれた回数を数えるために関数は呼ぶが、関数を呼べないときに候補の表へ直接入れない（Issue #253）
+ */
+export async function registerSuggestBook(book: Omit<SuggestBookDB, 'id'>, opts: { builtin?: boolean } = {}): Promise<void> {
   // iPhone のアプリは読み方の辞書を使わず、保存した読みで探すので、読みも一緒に送る（Issue #164）
   const [titleReading, authorReading] = await Promise.all([readingFor(book.title), readingFor(book.author)])
   const body = {
@@ -601,7 +634,7 @@ export async function registerSuggestBook(book: Omit<SuggestBookDB, 'id'>): Prom
   const { error } = await supabase.functions.invoke('register-suggest-book', { body })
   if (!error) return
   const status = (error as { context?: unknown }).context instanceof Response ? ((error as { context: Response }).context.status) : undefined
-  if (status === 400) return
+  if (status === 400 || opts.builtin) return
   await addSuggestBook(book)
 }
 

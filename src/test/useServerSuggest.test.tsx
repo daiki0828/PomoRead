@@ -1,0 +1,74 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { renderHook, act } from '@testing-library/react'
+import type { SuggestBookDB } from '../types'
+
+// 答えを返す時期をテストが決められる偽物
+const calls = vi.hoisted(() => [] as { q: string; field: string; resolve: (b: SuggestBookDB[]) => void; signal?: AbortSignal }[])
+vi.mock('../lib/suggestServerClient', () => ({
+  SERVER_DEBOUNCE_MS: 300,
+  SERVER_MIN_CHARS: 1,
+  fetchServerSuggestions: (q: string, field: string, _f: unknown, signal?: AbortSignal) =>
+    new Promise<SuggestBookDB[]>(resolve => { calls.push({ q, field, resolve, signal }) }),
+}))
+
+import { useServerSuggest } from '../hooks/useServerSuggest'
+
+const book = (title: string): SuggestBookDB => ({ id: title, title, author: 'a', genre: '小説', publisher: 'p', totalPages: 100 })
+const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve() })
+
+beforeEach(() => { vi.useFakeTimers(); calls.length = 0 })
+afterEach(() => { vi.useRealTimers() })
+
+describe('useServerSuggest（Issue #253）', () => {
+  it('0.3 秒たつまでたずねず、たったら結果を返す', async () => {
+    const { result } = renderHook(() => useServerSuggest('はかせ', 'title', {}, true))
+    act(() => { vi.advanceTimersByTime(299) })
+    expect(calls).toHaveLength(0)
+    expect(result.current.loading).toBe(true)
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(calls).toHaveLength(1)
+    expect(calls[0].q).toBe('はかせ')
+    calls[0].resolve([book('博士の愛した数式')])
+    await flush()
+    expect(result.current).toEqual({ books: [book('博士の愛した数式')], loading: false })
+  })
+
+  it('古い答えは捨てる（答えの前に入力が変わったとき）', async () => {
+    const { result, rerender } = renderHook(({ q }) => useServerSuggest(q, 'title', {}, true), { initialProps: { q: 'は' } })
+    act(() => { vi.advanceTimersByTime(300) })
+    rerender({ q: 'はかせ' })
+    expect(calls[0].signal?.aborted).toBe(true)
+    act(() => { vi.advanceTimersByTime(300) })
+    calls[1].resolve([book('新しい')])
+    calls[0].resolve([book('古い')])
+    await flush()
+    expect(result.current.books.map(b => b.title)).toEqual(['新しい'])
+  })
+
+  it('止めているとき・空の言葉ではたずねず、探していない', async () => {
+    const { result, rerender } = renderHook(({ q, on }) => useServerSuggest(q, 'title', {}, on), { initialProps: { q: 'はかせ', on: false } })
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(result.current).toEqual({ books: [], loading: false })
+    rerender({ q: '  ', on: true })
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(result.current).toEqual({ books: [], loading: false })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('失敗（[]）なら何も出さず、探していない', async () => {
+    const { result } = renderHook(() => useServerSuggest('はかせ', 'title', {}, true))
+    act(() => { vi.advanceTimersByTime(300) })
+    calls[0].resolve([])
+    await flush()
+    expect(result.current).toEqual({ books: [], loading: false })
+  })
+
+  it('しぼり込みの値が同じなら、毎回の新しいオブジェクトでもたずね直さない', async () => {
+    const { rerender } = renderHook(({ a }) => useServerSuggest('はかせ', 'title', { author: a }, true), { initialProps: { a: '小川' } })
+    act(() => { vi.advanceTimersByTime(300) })
+    rerender({ a: '小川' })
+    act(() => { vi.advanceTimersByTime(300) })
+    expect(calls).toHaveLength(1)
+    expect(calls[0].signal?.aborted).toBe(false)
+  })
+})

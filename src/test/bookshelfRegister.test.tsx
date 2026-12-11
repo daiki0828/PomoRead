@@ -21,13 +21,14 @@ function addBook(title: string, author: string, publisher: string, pages: string
 beforeEach(() => { registerSuggestBook.mockClear(); localStorage.clear() })
 
 describe('本を登録したとき、候補に残す（ログインしているとき）', () => {
-  it('アプリに入っている本と同じなら、関数を呼ばない', () => {
+  // アプリに入っている本も、選ばれた回数を数えるために関数を呼ぶ。アプリの本だと伝え、関数を呼べないときに候補の表へ入れないようにする（Issue #253）
+  it('アプリに入っている本と同じなら、アプリの本だと伝えて関数を呼ぶ', () => {
     addBook('こころ', '夏目漱石', '岩波書店', '256')
-    expect(registerSuggestBook).not.toHaveBeenCalled()
+    expect(registerSuggestBook).toHaveBeenCalledWith(expect.objectContaining({ title: 'こころ' }), { builtin: true })
   })
 
   it('アプリにない本なら、照らし合わせる関数を呼ぶ', () => {
     addBook('博士の本棚', '小川洋子', '新潮社', '253')
-    expect(registerSuggestBook).toHaveBeenCalledWith(expect.objectContaining({ title: '博士の本棚', author: '小川洋子', publisher: '新潮社', totalPages: 253 }))
+    expect(registerSuggestBook).toHaveBeenCalledWith(expect.objectContaining({ title: '博士の本棚', author: '小川洋子', publisher: '新潮社', totalPages: 253 }), { builtin: false })
   })
 })

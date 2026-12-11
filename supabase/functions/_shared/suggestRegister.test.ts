@@ -47,9 +47,13 @@ describe('decideRegistration', () => {
     expect(decideRegistration(input, true, [], [ndl])).toEqual({ action: 'insert', status: 'approved' })
     expect(decideRegistration(input, false, [], [])).toEqual({ action: 'insert', status: 'pending' })
   })
-  it('同じ本が承認済み・非表示なら何もしない', () => {
-    expect(decideRegistration(input, true, [row({ status: 'approved' })], [ndl])).toEqual({ action: 'none' })
+  it('同じ本が承認済み・非表示なら何もしない。承認済みなら、選ばれた回数を数える行を返す（Issue #253）', () => {
+    expect(decideRegistration(input, true, [row({ id: 'a1', status: 'approved' })], [ndl])).toEqual({ action: 'none', pickedId: 'a1' })
     expect(decideRegistration(input, true, [row({ status: 'hidden' })], [ndl])).toEqual({ action: 'none' })
+  })
+  it('承認待ち・非表示しかなければ、回数は数えない（Issue #253）', () => {
+    expect(decideRegistration(input, true, [row({ id: 'p1', status: 'pending', total_pages: 999 })], [ndl])).toEqual({ action: 'none' })
+    expect(decideRegistration(input, true, [row({ id: 'h1', status: 'hidden' }), row({ id: 'a2', status: 'approved' })], [ndl])).toEqual({ action: 'none', pickedId: 'a2' })
   })
   it('同じ本が承認待ちで、その行の中身も合えば承認済みに上げ、違えば何もしない', () => {
     expect(decideRegistration(input, true, [row({ id: 'p1', status: 'pending' })], [ndl])).toEqual({ action: 'promote', id: 'p1' })

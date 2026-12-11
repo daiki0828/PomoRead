@@ -22,10 +22,11 @@ import TutorialOverlay, { shouldShowTutorial } from './components/TutorialOverla
 import AuthModal from './auth/AuthModal'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import type { Book, ReadingNote, Session } from './types'
-import { getBooks, saveBook, saveAllBooks, deleteBook, getSessions, saveSession, getSuggestBooks, getReadingNotes, saveReadingNote, deleteReadingNote, usedLocalFallback, resetLocalFallback } from './lib/db'
+import { getBooks, saveBook, saveAllBooks, deleteBook, getSessions, saveSession, getReadingNotes, saveReadingNote, deleteReadingNote, usedLocalFallback, resetLocalFallback } from './lib/db'
 import { recordProgress, setSessionPage } from './lib/progress'
 import { createSerialQueue, settleAll } from './lib/serialQueue'
-import { setAdminBooksCache, SUGGEST_BOOKS, getUserSuggestions } from './suggestBooks'
+import { SUGGEST_BOOKS, getUserSuggestions } from './suggestBooks'
+import { getRecentPicks } from './lib/recentPicks'
 import { buildReadingIndex } from './lib/japanese'
 import { useStatusBarStyle } from './hooks/useStatusBarStyle'
 import { useCelebrations } from './hooks/useCelebrations'
@@ -143,19 +144,19 @@ function AppInner() {
       setDataLoaded(true)
     }, 8000)
     resetLocalFallback()
-    Promise.all([getBooks(), getSessions(), getSuggestBooks(), getReadingNotes()])
-      .then(([b, s, sb, n]) => {
+    // 本の候補の表は全部を読み込まず、打った文字でサーバーに探す（Issue #253。管理の画面だけは全部を読む）
+    Promise.all([getBooks(), getSessions(), getReadingNotes()])
+      .then(([b, s, n]) => {
         clearTimeout(timeout)
         setBooks(b)
         setSessions(s)
         setNotes(n)
-        setAdminBooksCache(sb, user?.id)
         // サーバーに届かず端末の記録を出したときは「オフライン」にして、押すと読み込み直せるようにする
         setSyncState(usedLocalFallback() ? 'offline' : 'synced')
         setDataLoaded(true)
         if (shouldShowTutorial()) setShowTutorial(true)
         const allTexts = [
-          ...[...SUGGEST_BOOKS, ...getUserSuggestions(), ...sb].flatMap(x => [x.title, x.author]),
+          ...[...getRecentPicks(), ...SUGGEST_BOOKS, ...getUserSuggestions()].flatMap(x => [x.title, x.author]),
           ...b.flatMap(x => [x.title, x.author]),
         ]
         buildReadingIndex(allTexts)

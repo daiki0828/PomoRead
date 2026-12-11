@@ -32,7 +32,8 @@ export interface ExistingRow {
 export type Decision =
   | { action: 'insert'; status: 'approved' | 'pending' }
   | { action: 'promote'; id: string }
-  | { action: 'none' }
+  /** pickedId: 承認済みの同じ本。その行の「選ばれた回数」を 1 増やす（Issue #253） */
+  | { action: 'none'; pickedId?: string }
 
 function text(v: unknown, max: number, required: boolean): string | undefined | null {
   if (v === undefined || v === null || v === '') return required ? null : undefined
@@ -91,7 +92,10 @@ export function matchingRecord(input: Checked, records: NdlBook[]): NdlBook | un
 export function decideRegistration(input: RegisterInput, verified: boolean, existing: ExistingRow[], records: NdlBook[], isAdmin = false): Decision {
   const same = existing.filter(r => sameBook(input, { title: r.title, author: r.author, publisher: r.publisher ?? '', isbn: r.isbn ?? undefined }))
   if (same.length === 0) return { action: 'insert', status: verified || isAdmin ? 'approved' : 'pending' }
-  if (same.some(r => r.status !== 'pending')) return { action: 'none' }
+  if (same.some(r => r.status !== 'pending')) {
+    const approved = same.find(r => r.status === 'approved')
+    return approved ? { action: 'none', pickedId: approved.id } : { action: 'none' }
+  }
   const match = same.find(r => matchesNdl({ title: r.title, author: r.author, publisher: r.publisher ?? '', totalPages: r.total_pages ?? 0, isbn: r.isbn ?? undefined }, records))
   return match ? { action: 'promote', id: match.id } : { action: 'none' }
 }
