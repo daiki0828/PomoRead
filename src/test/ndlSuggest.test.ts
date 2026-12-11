@@ -102,3 +102,26 @@ describe('mergeWithNdl', () => {
     expect(out.slice(0, 6).map(b => b.title)).toEqual(locals.map(b => b.title))
   })
 })
+
+describe('appendSuggestions（Issue #253）', () => {
+  it('上の行は順も中身もそのままで、重ならない本だけ下に足す', async () => {
+    const { appendSuggestions } = await import('../lib/ndlSuggest')
+    const base = [local({ title: 'こころ', isbn: '9784007610042' }), local({ title: '坊っちゃん' })]
+    const more = [
+      local({ title: 'こころ', publisher: '別の表記', isbn: '978-4-00-761004-2' }),
+      local({ title: '坊っちゃん', totalPages: 300 }),
+      local({ title: '三四郎' }),
+    ]
+    const out = appendSuggestions(base, more)
+    expect(out[0]).toBe(base[0])
+    expect(out[1]).toBe(base[1])
+    expect(out.map(b => b.title)).toEqual(['こころ', '坊っちゃん', '三四郎'])
+  })
+
+  it('上限で切る（上の行は切らない）', async () => {
+    const { appendSuggestions } = await import('../lib/ndlSuggest')
+    const base = [local({ title: 'A' }), local({ title: 'B' })]
+    expect(appendSuggestions(base, [local({ title: 'C' }), local({ title: 'D' })], 3).map(b => b.title)).toEqual(['A', 'B', 'C'])
+    expect(appendSuggestions(base, [local({ title: 'C' })], 1).map(b => b.title)).toEqual(['A', 'B'])
+  })
+})

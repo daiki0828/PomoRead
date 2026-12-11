@@ -7,7 +7,7 @@ vi.mock('../lib/japanese', () => ({
   getReading: vi.fn().mockReturnValue(undefined),
 }))
 
-import { searchSuggestions, searchAuthors, setAdminBooksCache } from '../suggestBooks'
+import { searchSuggestions, searchAuthors, addUserSuggestion } from '../suggestBooks'
 
 describe('searchSuggestions — 辞書が使えないときも、前もって作った読みで探せる', () => {
   it('組み込みの本を、確定前のひらがなのタイトルで探せる（にんげんしっかく → 人間失格）', () => {
@@ -19,11 +19,14 @@ describe('searchSuggestions — 辞書が使えないときも、前もって作
     expect(searchAuthors('なつめ')).toContain('夏目漱石')
   })
 
-  it('データベースの本は、保存されている読みで探せる', () => {
-    setAdminBooksCache([{
-      id: 'x1', title: '架空の漢字本', author: '山田花子', genre: 'その他', publisher: '架空社', totalPages: 100,
-      titleReading: 'かくうのかんじぼん', authorReading: 'やまだはなこ', status: 'approved',
-    }])
+  // データベースの本は、サーバーで保存されている読みと照らす（Issue #253。scripts/check-normalize-sql.sh で確かめる）。
+  // 端末では、自分が登録した本の読みで探せることを確かめる
+  it('自分が登録した本は、保存されている読みで探せる', () => {
+    localStorage.clear()
+    addUserSuggestion({
+      title: '架空の漢字本', author: '山田花子', genre: 'その他', publisher: '架空社', totalPages: 100,
+      titleReading: 'かくうのかんじぼん', authorReading: 'やまだはなこ',
+    })
     expect(searchSuggestions('かくうの').some(r => r.title === '架空の漢字本')).toBe(true)
     expect(searchAuthors('やまだ')).toContain('山田花子')
   })

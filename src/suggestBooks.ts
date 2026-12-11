@@ -2,6 +2,7 @@ import type { SuggestBookDB } from './types'
 import { getReading, buildReadingIndex } from './lib/japanese'
 import { SUGGEST_READINGS } from './data/suggestReadings'
 import { normalize, sameBook, type BookLike } from '../supabase/functions/_shared/ndlBook.ts'
+import { getRecentPicks } from './lib/recentPicks'
 
 /** 表記揺れ正規化（サーバーの関数と同じものを使う） */
 export { normalize }
@@ -198,7 +199,11 @@ export const SUGGEST_LIMIT = 6
 /** タイトルの欄で、いまの候補と国立国会図書館サーチの本を合わせた件数の上限 */
 export const SUGGEST_TOTAL_LIMIT = 15
 
-const allSuggestBooks = (): SuggestBook[] => [...SUGGEST_BOOKS, ...getUserSuggestions(), ..._adminBooks]
+/**
+ * 端末で探す候補の並び: 端末で前に選んだ本 → アプリに入っている本 → 自分が登録した本（Issue #253）。
+ * データベースの本はサーバーで探す（useServerSuggest）ので、ここには入れない
+ */
+const allSuggestBooks = (): SuggestBook[] => [...getRecentPicks(), ...SUGGEST_BOOKS, ...getUserSuggestions()]
 
 const hits = (text: string, reading: string | undefined, q: string) =>
   normalize(text).includes(q) || (reading !== undefined && normalize(reading).includes(q))
@@ -221,12 +226,10 @@ const hasFilter = (f: BookFilter) => !!normalize(f.author ?? '') || !!normalize(
 export function searchSuggestions(query: string, filter: BookFilter = {}): SuggestBook[] {
   if (!query.trim() && !hasFilter(filter)) return []
   const q = normalize(query)
-  const seen = new Set<string>()
   const results: SuggestBook[] = []
   for (const b of allSuggestBooks()) {
-    const key = `${normalize(b.title)}|${normalize(b.author)}|${normalize(b.publisher ?? '')}`
-    if (seen.has(key)) continue
-    if (hits(b.title, readingOf(b.title, b.titleReading), q) && matchesFilter(b, filter)) { seen.add(key); results.push(b) }
+    if (results.some(r => sameBook(r, b))) continue
+    if (hits(b.title, readingOf(b.title, b.titleReading), q) && matchesFilter(b, filter)) results.push(b)
     if (results.length === SUGGEST_LIMIT) break
   }
   return results
@@ -239,15 +242,13 @@ export const SUGGEST_BOOK_LIMIT = 5
 export function searchBooksBy(field: 'author' | 'publisher', query: string, filter: BookFilter = {}): SuggestBook[] {
   if (!query.trim() && !hasFilter(filter)) return []
   const q = normalize(query)
-  const seen = new Set<string>()
   const results: SuggestBook[] = []
   for (const b of allSuggestBooks()) {
-    const key = `${normalize(b.title)}|${normalize(b.author)}|${normalize(b.publisher ?? '')}`
-    if (seen.has(key)) continue
+    if (results.some(r => sameBook(r, b))) continue
     const hit = field === 'author'
       ? hits(b.author, readingOf(b.author, b.authorReading), q)
       : !!b.publisher && hits(b.publisher, undefined, q)
-    if (hit && matchesFilter(b, filter)) { seen.add(key); results.push(b) }
+    if (hit && matchesFilter(b, filter)) results.push(b)
     if (results.length === SUGGEST_BOOK_LIMIT) break
   }
   return results
