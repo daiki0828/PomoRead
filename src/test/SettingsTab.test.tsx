@@ -228,3 +228,12 @@ describe('タイマーの設定', () => {
     expect(localStorage.getItem('pr_keep_awake')).toBe('0')
   })
 })
+
+describe('法的情報 — 国立国会図書館サーチの出どころ（Issue #234）', () => {
+  it('出どころの文と、ライセンスへのリンクがある', () => {
+    render(<SettingsTab {...defaultProps} />)
+    expect(screen.getByText(/国立国会図書館サーチの API から取得した国立国会図書館蔵書/)).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: /クリエイティブ・コモンズ 表示 4\.0 国際/ })
+    expect(link).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/deed.ja')
+  })
+})

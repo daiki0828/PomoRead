@@ -21,7 +21,8 @@ describe('本を追加 — 入力欄ごとのサジェスト', () => {
   it('タイトルの欄に著者名を打っても、タイトルの候補は出ない', () => {
     renderTab()
     fireEvent.change(screen.getByPlaceholderText('タイトル *'), { target: { value: '太宰' } })
-    expect(list()).toBeNull()
+    // 国立国会図書館サーチを探している間は「探しています…」だけが出る（Issue #234）。選べる行は出ない
+    expect(list() ? within(list()!).queryAllByRole('option') : []).toHaveLength(0)
   })
 
   it('著者名の欄では著者名の候補を出し、選ぶと著者名の欄に入る', () => {

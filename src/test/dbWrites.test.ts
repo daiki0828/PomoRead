@@ -7,13 +7,16 @@ const calls: [string, string, unknown[]][] = []
 let failOn: string | null = null // 'books.delete' のように、失敗させる操作
 let user: { id: string } | null = { id: 'u1' }
 let rows: Record<string, unknown[]> = {} // 読み込み（select）で返す行
+const invokeMock = vi.fn()
 
 function builder(table: string) {
   let op = 'select'
+  let single = false
   const b: Record<string, unknown> = {}
-  for (const name of ['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'is', 'order', 'range']) {
+  for (const name of ['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'is', 'order', 'range', 'maybeSingle']) {
     b[name] = (...args: unknown[]) => {
       if (['select', 'insert', 'upsert', 'update', 'delete'].includes(name)) op = name
+      if (name === 'maybeSingle') single = true
       calls.push([table, name, args])
       return b
     }
@@ -21,7 +24,7 @@ function builder(table: string) {
   // 本物と同じく await されたときに結果を返すため、わざと then を持たせる
   // oxlint-disable-next-line unicorn/no-thenable
   b.then = (resolve: (r: Result) => unknown) =>
-    resolve(failOn === `${table}.${op}` ? { data: null, error: { message: 'Failed to fetch' } } : { data: rows[table] ?? [], error: null })
+    resolve(failOn === `${table}.${op}` ? { data: null, error: { message: 'Failed to fetch' } } : { data: single ? ((rows[table] ?? [])[0] ?? null) : (rows[table] ?? []), error: null })
   return b
 }
 
@@ -31,11 +34,13 @@ vi.mock('../lib/supabase', () => ({
       getUser: () => Promise.resolve({ data: { user }, error: user ? null : { name: 'AuthSessionMissingError' } }),
     },
     from: (t: string) => builder(t),
+    functions: { invoke: (...args: unknown[]) => invokeMock(...args) },
   },
 }))
-vi.mock('../lib/japanese', () => ({ readingFor: () => Promise.resolve(undefined) }))
+const readingForMock = vi.hoisted(() => vi.fn((_s: string): Promise<string | undefined> => Promise.resolve(undefined)))
+vi.mock('../lib/japanese', () => ({ readingFor: (s: string) => readingForMock(s) }))
 
-import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getUserSettings, saveUserSettings, getReadingNotes, saveReadingNote, deleteReadingNote } from '../lib/db'
+import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getUserSettings, saveUserSettings, getReadingNotes, saveReadingNote, deleteReadingNote, registerSuggestBook } from '../lib/db'
 import type { AdminAction, ReadingNote, Session } from '../types'
 
 const session: Session = { id: 's1', bookId: 'b1', bookTitle: '本', date: '2026-12-09', duration: 1500 }
@@ -307,5 +312,42 @@ describe('読書メモと、集中の記録のページ・時刻（#223）', () 
     await saveReadingNote({ ...note, id: 'n2', bookId: 'b2', sessionId: undefined })
     await deleteBook('b1')
     expect(JSON.parse(localStorage.getItem('pr_reading_notes') ?? '[]').map((n: ReadingNote) => n.id)).toEqual(['n2'])
+  })
+})
+
+describe('registerSuggestBook（Issue #234）', () => {
+  const book = { title: '博士の本棚', author: '小川洋子', publisher: '新潮社', totalPages: 253, genre: 'その他', isbn: '978-4-10-401305-0' }
+  beforeEach(() => {
+    calls.length = 0
+    failOn = null
+    rows = {}
+    invokeMock.mockReset()
+  })
+
+  it('照らし合わせる関数を呼ぶ', async () => {
+    invokeMock.mockResolvedValue({ data: { result: 'approved' }, error: null })
+    await registerSuggestBook(book)
+    expect(invokeMock).toHaveBeenCalledWith('register-suggest-book', { body: expect.objectContaining(book) })
+    expect(calls.some(([t, op]) => t === 'suggest_books' && op === 'insert')).toBe(false)
+  })
+
+  it('タイトルと著者のひらがなの読みも送る', async () => {
+    invokeMock.mockResolvedValue({ data: { result: 'pending' }, error: null })
+    readingForMock.mockImplementation((s: string) => Promise.resolve(s === '小川洋子' ? 'おがわようこ' : 'はかせのほんだな'))
+    await registerSuggestBook(book)
+    readingForMock.mockImplementation(() => Promise.resolve(undefined))
+    expect(invokeMock).toHaveBeenCalledWith('register-suggest-book', { body: expect.objectContaining({ titleReading: 'はかせのほんだな', authorReading: 'おがわようこ' }) })
+  })
+
+  it('関数を呼べないときは、これまでどおり候補の表に入れる', async () => {
+    invokeMock.mockResolvedValue({ data: null, error: { name: 'FunctionsFetchError', message: 'Failed to send a request', context: undefined } })
+    await registerSuggestBook(book)
+    expect(calls.some(([t, op]) => t === 'suggest_books' && op === 'insert')).toBe(true)
+  })
+
+  it('中身がだめ（400）と言われたら、何もしない', async () => {
+    invokeMock.mockResolvedValue({ data: null, error: { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: new Response('{}', { status: 400 }) } })
+    await registerSuggestBook(book)
+    expect(calls.some(([t, op]) => t === 'suggest_books' && op === 'insert')).toBe(false)
   })
 })

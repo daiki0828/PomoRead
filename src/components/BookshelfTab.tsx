@@ -19,9 +19,11 @@ import {
   IconSearch,
 } from '@tabler/icons-react'
 import type { Book, BookStatus, Genre, ReadingNote, Session } from '../types'
-import { searchSuggestions, searchAuthors, searchPublishers, searchBooksBy, addUserSuggestion, addToAdminBooksCache, readingOf, type SuggestBook } from '../suggestBooks'
+import { searchSuggestions, searchAuthors, searchPublishers, searchBooksBy, addUserSuggestion, addToAdminBooksCache, readingOf, isBuiltinBook, type SuggestBook } from '../suggestBooks'
 import { SuggestList, useSuggest, nameOrBookItems, type NameOrBook } from './SuggestList'
-import { addSuggestBook } from '../lib/db'
+import { useNdlSearch } from '../hooks/useNdlSearch'
+import { mergeWithNdl, rankNdlBooks } from '../lib/ndlSuggest'
+import { registerSuggestBook } from '../lib/db'
 import { useAuth } from '../auth/AuthContext'
 import { validateBookFields, hasErrors, formatCcode } from '../lib/validate'
 import type { FieldErrors } from '../lib/validate'
@@ -36,7 +38,7 @@ const BOOKSHELF_HELP = [
     icon: <IconPlus size={18} />,
     title: '本の追加',
     desc: 'タイトルと著者名を入力して「＋」ボタンで登録。Enterキーでも追加できます',
-    detail: 'タイトルと著者名を入力して「＋」ボタン（またはEnterキー）で本を登録します。有名な作品はタイトル入力中に候補が自動表示されます。選択すると著者・ジャンルが自動入力されます。',
+    detail: 'タイトルと著者名を入力して「＋」ボタン（またはEnterキー）で本を登録します。有名な作品はタイトル入力中に候補が自動表示されます。選択すると著者・ジャンルが自動入力されます。入力が少し止まると、国立国会図書館サーチで見つかった本も候補の下に出ます（ページ数・ISBN も入ります）。',
     image: <img src="/help/bookshelf-add.svg" width="280" height="160" alt="" />,
   },
   {
@@ -153,7 +155,7 @@ function renderBook(s: SuggestBook) {
   return (
     <>
       <span className="suggest-title">{s.title}</span>
-      <span className="suggest-meta">{formatAuthor(s.author)}{s.publisher ? ` / ${s.publisher}` : ''}</span>
+      <span className="suggest-meta">{formatAuthor(s.author)}{s.publisher ? ` / ${s.publisher}` : ''}{s.fromNdl && s.totalPages ? ` / ${s.totalPages} ページ` : ''}</span>
     </>
   )
 }
@@ -209,7 +211,24 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     if (quickTitleRef.current.trim()) showTitleSuggest(searchSuggestions(quickTitleRef.current, { author: d.author, publisher: d.publisher }))
   }), [showTitleSuggest])
 
+  // 国立国会図書館サーチ（Issue #234）: タイトルの欄に打っている間だけ、入力が止まったら探す。
+  // 欄から離れた・Escape で閉じた・候補を選んだ・追加したら止める（打ち直せばまた探す）
+  const [ndlActive, setNdlActive] = useState(false)
+  const ndl = useNdlSearch(quickTitle, details.author, ndlActive)
+  const replaceTitleSuggest = titleSuggest.replace
+  useEffect(() => {
+    if (ndl.books.length === 0) return
+    const d = detailsRef.current
+    const q = quickTitleRef.current
+    replaceTitleSuggest(mergeWithNdl(searchSuggestions(q, { author: d.author, publisher: d.publisher }), rankNdlBooks(q, ndl.books)))
+  }, [ndl.books, replaceTitleSuggest])
+  const titleFooter = ndl.status === 'loading' ? '探しています…'
+    : ndl.status === 'busy' ? '国立国会図書館サーチが混んでいるため、いまは探せません。少し待ってから打ち直してください'
+    : ndl.status === 'failed' ? '国立国会図書館サーチにつながりませんでした'
+    : titleSuggest.items.some(b => b.fromNdl) ? '国立国会図書館サーチの情報を含みます' : undefined
+
   const handleTitleChange = (value: string) => {
+    setNdlActive(true)
     // 候補から入れた著者名などは、タイトルを打ち直したら消す（そのときは、しぼらずに探す）
     const fromSuggestion = detailsFromSuggestion.current
     if (fromSuggestion) {
@@ -223,6 +242,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
 
   const applySuggestion = (s: SuggestBook) => {
     setQuickTitle(s.title)
+    setNdlActive(false)
     setDetails(prev => ({ ...prev, author: s.author, publisher: s.publisher ?? '', genre: s.genre as Genre, totalPages: s.totalPages ?? prev.totalPages, isbn: s.isbn ?? prev.isbn, ccode: s.ccode ?? prev.ccode, catalogNumber: s.catalogNumber ?? prev.catalogNumber, ndc: s.ndc ?? prev.ndc }))
     setShowDetails(true)
     detailsFromSuggestion.current = true
@@ -231,6 +251,8 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Escape で閉じたら、探している途中の問い合わせもやめる（あとから届いた結果で開き直さないように）
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing) setNdlActive(false)
     if (titleSuggest.handleKey(e, applySuggestion, handleSubmit)) return
     if (e.key === 'Enter') handleSubmit()
   }
@@ -272,14 +294,18 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     if (book.publisher && book.totalPages > 0) {
       const suggestion = { title: book.title, author: book.author, genre: book.genre, publisher: book.publisher, totalPages: book.totalPages, isbn: book.isbn, ccode: book.ccode, catalogNumber: book.catalogNumber, ndc: book.ndc }
       if (user) {
-        addToAdminBooksCache(suggestion)
-        addSuggestBook(suggestion).catch(() => {})
+        // アプリに入っている本は、サーバーの候補に送らない（Issue #234）
+        if (!isBuiltinBook(suggestion)) {
+          addToAdminBooksCache(suggestion)
+          registerSuggestBook(suggestion).catch(() => {})
+        }
       } else {
         addUserSuggestion(suggestion)
       }
     }
     onAdd(book)
     setQuickTitle('')
+    setNdlActive(false)
     setAddErrors({})
     setDetails(emptyDetails)
     setShowDetails(false)
@@ -462,7 +488,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 onCompositionEnd={e => titleSuggest.show(titleItems((e.target as HTMLInputElement).value))}
                 onKeyDown={handleKeyDown}
                 onFocus={() => { if (showOnFocus(quickTitle)) titleSuggest.show(titleItems('')) }}
-                onBlur={() => setTimeout(titleSuggest.clear, 150)}
+                onBlur={() => { setNdlActive(false); setTimeout(titleSuggest.clear, 150) }}
                 placeholder="タイトル *"
                 autoComplete="off"
               />
@@ -471,6 +497,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 active={titleSuggest.active}
                 onPick={applySuggestion}
                 render={renderBook}
+                footer={titleFooter}
               />
             </div>
             <input

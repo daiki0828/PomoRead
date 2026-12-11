@@ -1,6 +1,10 @@
 import type { SuggestBookDB } from './types'
 import { getReading, buildReadingIndex } from './lib/japanese'
 import { SUGGEST_READINGS } from './data/suggestReadings'
+import { normalize, sameBook, type BookLike } from '../supabase/functions/_shared/ndlBook.ts'
+
+/** 表記揺れ正規化（サーバーの関数と同じものを使う） */
+export { normalize }
 
 export interface SuggestBook {
   title: string
@@ -15,6 +19,8 @@ export interface SuggestBook {
   /** 読み（ひらがな）。データベースに保存されているもの */
   titleReading?: string
   authorReading?: string
+  /** 国立国会図書館サーチから来た本、またはその情報で欄を埋めた本（ページ数も出す） */
+  fromNdl?: boolean
 }
 
 /**
@@ -152,37 +158,6 @@ export function addToAdminBooksCache(book: SuggestBook): void {
   buildReadingIndex([book.title, book.author])
 }
 
-/** 表記揺れ正規化 */
-export function normalize(s: string): string {
-  return s
-    // 全角英数字 → 半角
-    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
-    // 半角カタカナ（濁点結合）→ 全角カタカナ
-    .replace(/ｶﾞ/g,'ガ').replace(/ｷﾞ/g,'ギ').replace(/ｸﾞ/g,'グ').replace(/ｹﾞ/g,'ゲ').replace(/ｺﾞ/g,'ゴ')
-    .replace(/ｻﾞ/g,'ザ').replace(/ｼﾞ/g,'ジ').replace(/ｽﾞ/g,'ズ').replace(/ｾﾞ/g,'ゼ').replace(/ｿﾞ/g,'ゾ')
-    .replace(/ﾀﾞ/g,'ダ').replace(/ﾁﾞ/g,'ヂ').replace(/ﾂﾞ/g,'ヅ').replace(/ﾃﾞ/g,'デ').replace(/ﾄﾞ/g,'ド')
-    .replace(/ﾊﾞ/g,'バ').replace(/ﾋﾞ/g,'ビ').replace(/ﾌﾞ/g,'ブ').replace(/ﾍﾞ/g,'ベ').replace(/ﾎﾞ/g,'ボ')
-    .replace(/ﾊﾟ/g,'パ').replace(/ﾋﾟ/g,'ピ').replace(/ﾌﾟ/g,'プ').replace(/ﾍﾟ/g,'ペ').replace(/ﾎﾟ/g,'ポ')
-    .replace(/ｳﾞ/g,'ヴ')
-    .replace(/[ｦ-ﾟ]/g, c => {
-      const map = 'ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンﾞﾟ'
-      const i = c.charCodeAt(0) - 0xFF66
-      return i >= 0 && i < map.length ? map[i] : c
-    })
-    // ヴ → ブ行（カタカナ→ひらがな変換の前に処理）
-    .replace(/ヴァ/g,'バ').replace(/ヴィ/g,'ビ').replace(/ヴェ/g,'ベ').replace(/ヴォ/g,'ボ').replace(/ヴ/g,'ブ')
-    // カタカナ → ひらがな（ひらがな・カタカナ混在での検索を統一）
-    .replace(/[ァ-ン]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60))
-    // 括弧類を除去（全角・半角・各種ブラケット）
-    .replace(/[（）()「」『』【】〔〕[\]{}｛｝]/g, '')
-    // 全角感嘆符・疑問符 → 半角
-    .replace(/[！]/g, '!').replace(/[？]/g, '?')
-    // 波ダッシュ・チルダ統一
-    .replace(/[～〜]/g, '~')
-    // スペース・中点除去
-    .replace(/[\s　・･]/g, '')
-    .toLowerCase()
-}
 
 export function getUserSuggestions(): SuggestBook[] {
   try {
@@ -213,7 +188,15 @@ export function addUserSuggestion(book: SuggestBook): void {
 }
 
 /** 1 つの入力欄に出すサジェストの件数の上限 */
+/** アプリに入っている本（SUGGEST_BOOKS）と同じ本か。同じならサーバーの候補に送らない（Issue #234） */
+export function isBuiltinBook(b: BookLike): boolean {
+  return SUGGEST_BOOKS.some(s => sameBook(s, b))
+}
+
 export const SUGGEST_LIMIT = 6
+
+/** タイトルの欄で、いまの候補と国立国会図書館サーチの本を合わせた件数の上限 */
+export const SUGGEST_TOTAL_LIMIT = 15
 
 const allSuggestBooks = (): SuggestBook[] => [...SUGGEST_BOOKS, ...getUserSuggestions(), ..._adminBooks]
 

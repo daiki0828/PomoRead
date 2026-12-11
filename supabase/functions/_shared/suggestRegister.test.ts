@@ -1,0 +1,93 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest'
+import { validateInput, matchesNdl, decideRegistration, buildInsertRow, buildPromoteUpdate, type RegisterInput, type ExistingRow } from './suggestRegister.ts'
+import type { NdlBook } from './ndlBook.ts'
+
+const ndl: NdlBook = { title: '博士の本棚', titleReading: 'はかせのほんだな', author: '小川洋子', publisher: '新潮社', totalPages: 253, isbn: '978-4-10-401305-0', year: 2007 }
+const input: RegisterInput = { title: '博士の本棚', author: '小川洋子', publisher: '新潮社', totalPages: 253, genre: 'その他', isbn: '9784104013050' }
+const row = (over: Partial<ExistingRow>): ExistingRow => ({ id: 'r1', title: '博士の本棚', author: '小川洋子', publisher: '新潮社', total_pages: 253, isbn: '9784104013050', status: 'approved', ...over })
+
+describe('validateInput', () => {
+  it('前後の空白を落として受け取る', () => {
+    expect(validateInput({ ...input, title: '  博士の本棚 ', author: ' 小川洋子' })).toEqual(input)
+  })
+  it('決まったジャンル・1 以上のページ数・200 文字までのタイトルでなければ受け取らない', () => {
+    expect(validateInput({ ...input, genre: 'まんが' })).toBeNull()
+    expect(validateInput({ ...input, totalPages: 0 })).toBeNull()
+    expect(validateInput({ ...input, totalPages: 1.5 })).toBeNull()
+    expect(validateInput({ ...input, title: 'あ'.repeat(201) })).toBeNull()
+    expect(validateInput({ ...input, title: '   ' })).toBeNull()
+    expect(validateInput({ ...input, isbn: '1'.repeat(21) })).toBeNull()
+    expect(validateInput(null)).toBeNull()
+    expect(validateInput('x')).toBeNull()
+  })
+  it('ISBN などは空でもよい', () => {
+    const { isbn: _, ...noIsbn } = input
+    expect(validateInput({ ...noIsbn, isbn: '' })).toEqual(noIsbn)
+  })
+})
+
+describe('matchesNdl', () => {
+  it('国立国会図書館と同じ中身なら合う', () => {
+    expect(matchesNdl(input, [ndl])).toBe(true)
+  })
+  it('表記の揺れ（全角英数字・空白・副題）は同じとみなす', () => {
+    expect(matchesNdl({ ...input, title: '博士の本棚 ', author: '小川 洋子' }, [{ ...ndl, title: '博士の本棚 : 記録' }])).toBe(true)
+  })
+  it('ページ数だけ違う・ISBN がない・ISBN が違うなら合わない', () => {
+    expect(matchesNdl({ ...input, totalPages: 254 }, [ndl])).toBe(false)
+    const { isbn: _, ...noIsbn } = input
+    expect(matchesNdl(noIsbn, [ndl])).toBe(false)
+    expect(matchesNdl({ ...input, isbn: '9784101001234' }, [ndl])).toBe(false)
+  })
+})
+
+describe('decideRegistration', () => {
+  it('同じ本がなければ、確かめられたら承認済み、確かめられなければ承認待ちで入れる', () => {
+    expect(decideRegistration(input, true, [], [ndl])).toEqual({ action: 'insert', status: 'approved' })
+    expect(decideRegistration(input, false, [], [])).toEqual({ action: 'insert', status: 'pending' })
+  })
+  it('同じ本が承認済み・非表示なら何もしない', () => {
+    expect(decideRegistration(input, true, [row({ status: 'approved' })], [ndl])).toEqual({ action: 'none' })
+    expect(decideRegistration(input, true, [row({ status: 'hidden' })], [ndl])).toEqual({ action: 'none' })
+  })
+  it('同じ本が承認待ちで、その行の中身も合えば承認済みに上げ、違えば何もしない', () => {
+    expect(decideRegistration(input, true, [row({ id: 'p1', status: 'pending' })], [ndl])).toEqual({ action: 'promote', id: 'p1' })
+    expect(decideRegistration(input, true, [row({ id: 'p1', status: 'pending', total_pages: 999 })], [ndl])).toEqual({ action: 'none' })
+  })
+})
+
+describe('最終レビューの指摘（Issue #234）', () => {
+  it('同じ本が承認待ちと非表示の両方にあれば、承認済みに上げない', () => {
+    const existing = [row({ id: 'p1', status: 'pending' }), row({ id: 'h1', status: 'hidden' })]
+    expect(decideRegistration(input, true, existing, [ndl])).toEqual({ action: 'none' })
+  })
+
+  it('同じ本の承認待ちが複数あれば、中身が合う行を上げる', () => {
+    const existing = [row({ id: 'p1', status: 'pending', total_pages: 999 }), row({ id: 'p2', status: 'pending' })]
+    expect(decideRegistration(input, true, existing, [ndl])).toEqual({ action: 'promote', id: 'p2' })
+  })
+
+  it('管理者が登録した本は、確かめられなくても承認済みで入れる', () => {
+    expect(decideRegistration(input, false, [], [], true)).toEqual({ action: 'insert', status: 'approved' })
+  })
+
+  it('承認済みで入れるときは、国立国会図書館の書き方で保存し、確かめていない項目は入れない', () => {
+    const r = buildInsertRow({ ...input, title: '博士の本棚 : 宣伝の文', ccode: '0193', ndc: '913', titleReading: 'はかせ', authorReading: 'おがわようこ' }, ndl, 'approved', 'u1')
+    expect(r).toMatchObject({ title: '博士の本棚', author: '小川洋子', publisher: '新潮社', total_pages: 253, isbn: '9784104013050', ccode: null, ndc: null, catalog_number: null, title_reading: 'はかせのほんだな', author_reading: 'おがわようこ', status: 'approved', created_by: 'u1' })
+  })
+
+  it('承認待ちで入れるときは、送られた中身と読みをそのまま保存する', () => {
+    const r = buildInsertRow({ ...input, ccode: '0193', titleReading: 'はかせのほんだな', authorReading: 'おがわようこ' }, undefined, 'pending', 'u1')
+    expect(r).toMatchObject({ title: '博士の本棚', isbn: '9784104013050', ccode: '0193', title_reading: 'はかせのほんだな', author_reading: 'おがわようこ', status: 'pending' })
+  })
+
+  it('承認済みに上げるときも、国立国会図書館の書き方に直し、確かめていない項目を消す', () => {
+    expect(buildPromoteUpdate(ndl)).toEqual({ status: 'approved', title: '博士の本棚', author: '小川洋子', publisher: '新潮社', total_pages: 253, isbn: '9784104013050', ccode: null, catalog_number: null, ndc: null })
+  })
+
+  it('読みは 200 文字まで受け取る', () => {
+    expect(validateInput({ ...input, titleReading: 'あ'.repeat(201) })).toBeNull()
+    expect(validateInput({ ...input, titleReading: 'はかせ', authorReading: 'おがわ' })).toMatchObject({ titleReading: 'はかせ', authorReading: 'おがわ' })
+  })
+})
