@@ -287,6 +287,12 @@ export default function SettingsTab({ theme, onThemeChange, user, onOpenAuth, on
           <IconShieldLock size={16} />
           プライバシーポリシー
         </a>
+        {/* 国立国会図書館サーチの利用条件（CC BY 4.0）で求められている出どころの表示（Issue #234） */}
+        <p className="settings-credit">
+          本の候補のメタデータの一部は、国立国会図書館サーチの API から取得した国立国会図書館蔵書（国立国会図書館が運営）に由来します。ライセンスは
+          <a href="https://creativecommons.org/licenses/by/4.0/deed.ja" target="_blank" rel="noopener noreferrer">クリエイティブ・コモンズ 表示 4.0 国際</a>
+          です。
+        </p>
       </section>
 
       {feedbackOpen && createPortal(

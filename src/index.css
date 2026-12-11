@@ -1458,6 +1458,8 @@ label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-
 .feedback-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .feedback-btn:disabled:hover { color: var(--color-text-muted); background: none; }
 .privacy-link { display: inline-flex; align-items: center; gap: 6px; font-size: 0.88rem; text-decoration: none; }
+.settings-credit { margin-top: 12px; font-size: 0.75rem; line-height: 1.6; color: var(--color-text-muted); }
+.settings-credit a { color: var(--accent); }
 
 .feedback-overlay {
   position: fixed; inset: 0; z-index: 200;
