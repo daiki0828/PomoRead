@@ -53,6 +53,20 @@ export function ndlAuthor(creator: string): string {
   return `${last}${first}`
 }
 
+/**
+ * 著者名の読み（Issue #261）。国立国会図書館の「オガワ, ヨウコ, 1962-」を、ひらがなで空白なしにする。
+ * 生年などの数字は除く。カタカナの名前は ndlAuthor と同じく名・姓の順にする。読みが空なら undefined
+ */
+export function ndlAuthorReading(transcription: string, creator: string): string | undefined {
+  const parts = transcription.split(',').map(p => p.trim()).filter(p => p && !/^\[?\d/.test(p))
+  if (parts.length === 0) return undefined
+  const [last, first = ''] = parts
+  const names = creator.split(',').map(p => p.trim())
+  const reversed = !!first && isKatakanaName(names[0] ?? '') && isKatakanaName(names[1] ?? '')
+  const reading = toHiragana(reversed ? first + last : last + first).replace(/[\s・=＝]/g, '')
+  return reading || undefined
+}
+
 /** 「397,7p」「228 pages」などから最初のページ数を読む。ページ数でなければ undefined */
 export function ndlPages(extent: string): number | undefined {
   const m = extent.match(/(\d+)(?:\s*,\s*\d+)*\s*(?:pages?|p|ページ)(?![a-z])/i)
@@ -93,6 +107,8 @@ export interface NdlBook {
   /** タイトルの読み（ひらがな、空白なし） */
   titleReading?: string
   author: string
+  /** 最初の著者の読み（ひらがな、空白なし。Issue #261） */
+  authorReading?: string
   publisher: string
   totalPages?: number
   isbn?: string
@@ -136,6 +152,9 @@ export function parseNdlRss(xml: string): NdlBook[] {
       publisher: firstTag(it, 'dc:publisher') ?? '',
     }
     if (reading) book.titleReading = toHiragana(mainTitle(reading)).replace(/\s/g, '')
+    const creatorReading = firstTag(it, 'dcndl:creatorTranscription')
+    const authorReading = creatorReading ? ndlAuthorReading(creatorReading, firstTag(it, 'dc:creator') ?? '') : undefined
+    if (authorReading) book.authorReading = authorReading
     const pages = extent ? ndlPages(extent) : undefined
     if (pages) book.totalPages = pages
     if (isbn) book.isbn = decode(isbn[1])
