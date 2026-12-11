@@ -159,6 +159,52 @@ describe('欄が空でも、ほかの欄に文字があれば、欄に入った�
   })
 })
 
+describe('文字の入った欄に戻ったときも、候補を出す（Issue #262）', () => {
+  it('タイトル→著者名の順に入れてタイトルの欄に戻ると、その文字と著者でサーバーにたずねて候補を出す', async () => {
+    server.byQ['title:三四郎'] = [dbBook('三四郎', { author: '夏目漱石' })]
+    renderTab()
+    fireEvent.focus(titleInput())
+    fireEvent.change(titleInput(), { target: { value: '三四郎' } })
+    fireEvent.blur(titleInput())
+    await advance(200)
+    const author = screen.getByPlaceholderText('著者名 *')
+    fireEvent.focus(author)
+    fireEvent.change(author, { target: { value: '夏目漱石' } })
+    fireEvent.blur(author)
+    await advance(200)
+    server.calls.length = 0
+    fireEvent.focus(titleInput())
+    await advance(300)
+    expect(server.calls).toContainEqual({ q: '三四郎', field: 'title' })
+    expect(options().some(t => t.includes('三四郎'))).toBe(true)
+  })
+
+  it('著者名の欄に文字があるまま戻ると、その文字で候補を出す', async () => {
+    server.byQ['author:小川'] = [dbBook('ことり', { author: '小川洋子' })]
+    renderTab()
+    const author = screen.getByPlaceholderText('著者名 *')
+    fireEvent.focus(author)
+    fireEvent.change(author, { target: { value: '小川' } })
+    fireEvent.blur(author)
+    await advance(200)
+    fireEvent.focus(author)
+    await advance(300)
+    expect(options().some(t => t.includes('ことり'))).toBe(true)
+  })
+
+  it('候補から本を選んで欄が埋まった直後は、戻っても出さない', async () => {
+    renderTab()
+    fireEvent.focus(titleInput())
+    fireEvent.change(titleInput(), { target: { value: '博士の' } })
+    fireEvent.mouseDown(within(screen.getByRole('listbox')).getAllByRole('option')[0])
+    fireEvent.blur(titleInput())
+    await advance(200)
+    fireEvent.focus(titleInput())
+    await advance(300)
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+})
+
 describe('サーバーの本からも、著者名・出版社の名前の行を作る（#253 の直し）', () => {
   it('著者名の欄で、データベースにだけある著者の名前の行が出る', async () => {
     server.byQ['author:架空'] = [dbBook('架空の本', { author: '架空作家' })]
