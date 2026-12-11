@@ -5,7 +5,7 @@ vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ user: null }) }))
 vi.mock('../lib/db', () => ({ addSuggestBook: vi.fn(() => Promise.resolve()) }))
 
 import BookshelfTab from '../components/BookshelfTab'
-import { resetNdlClientForTest, NDL_DEBOUNCE_MS } from '../lib/ndlClient'
+import { resetNdlClientForTest, NDL_DEBOUNCE_MS, NDL_RETRY_MS } from '../lib/ndlClient'
 import { NDL_RSS_HAKASE_SHELF, NDL_ERROR_429, xmlResponse } from './fixtures/ndlRss'
 
 const fetchMock = vi.fn()
@@ -69,13 +69,23 @@ describe('本棚のタイトルの欄 — 国立国会図書館サーチの本',
     expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ title: '博士の本棚', totalPages: 253, isbn: '978-4-10-401305-0' }))
   })
 
-  it('混んでいて断られても、いまの候補は出たままで、注記は出ない', async () => {
+  it('混んでいて断られても、いまの候補は出たままで、混んでいることを一言出す', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(xmlResponse(NDL_ERROR_429, 429)))
     renderTab()
     await typeAndWait('博士の')
+    expect(screen.getByText('探しています…')).toBeInTheDocument()
+    await act(async () => { await vi.advanceTimersByTimeAsync(NDL_RETRY_MS) })
+    await flush()
     expect(within(list()!).getByText('博士の愛した数式')).toBeInTheDocument()
     expect(screen.queryByText('国立国会図書館サーチの情報を含みます')).toBeNull()
-    expect(screen.queryByText('探しています…')).toBeNull()
+    expect(screen.getByText('国立国会図書館サーチが混んでいるため、いまは探せません。少し待ってから打ち直してください')).toBeInTheDocument()
+  })
+
+  it('つながらないときは、そのことを一言出す', async () => {
+    fetchMock.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')))
+    renderTab()
+    await typeAndWait('博士の')
+    expect(screen.getByText('国立国会図書館サーチにつながりませんでした')).toBeInTheDocument()
   })
 
   it('ネットの本が届いても、上の行の並びと、矢印キーで選んでいた行は変わらない', async () => {

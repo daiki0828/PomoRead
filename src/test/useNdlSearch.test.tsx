@@ -72,3 +72,21 @@ describe('useNdlSearch', () => {
     expect(result.current.books).toHaveLength(0)
   })
 })
+
+describe('useNdlSearch — 断られたとき（Issue #234）', () => {
+  it('つながらなかったら status が failed になる', async () => {
+    fetchMock.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')))
+    const { result } = renderHook(() => useNdlSearch('博士の', '', true))
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS) })
+    await flush()
+    expect(result.current).toEqual({ books: [], loading: false, status: 'failed' })
+  })
+
+  it('見つかったら status が ok になる', async () => {
+    const { result } = renderHook(() => useNdlSearch('博士の', '', true))
+    expect(result.current.status).toBe('loading')
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS) })
+    await flush()
+    expect(result.current.status).toBe('ok')
+  })
+})

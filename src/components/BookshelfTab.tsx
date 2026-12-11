@@ -222,8 +222,9 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     const q = quickTitleRef.current
     replaceTitleSuggest(mergeWithNdl(searchSuggestions(q, { author: d.author, publisher: d.publisher }), rankNdlBooks(q, ndl.books)))
   }, [ndl.books, replaceTitleSuggest])
-  const titleFooter = ndl.loading
-    ? '探しています…'
+  const titleFooter = ndl.status === 'loading' ? '探しています…'
+    : ndl.status === 'busy' ? '国立国会図書館サーチが混んでいるため、いまは探せません。少し待ってから打ち直してください'
+    : ndl.status === 'failed' ? '国立国会図書館サーチにつながりませんでした'
     : titleSuggest.items.some(b => b.fromNdl) ? '国立国会図書館サーチの情報を含みます' : undefined
 
   const handleTitleChange = (value: string) => {
