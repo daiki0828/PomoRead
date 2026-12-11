@@ -155,6 +155,11 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   const focusCountRef = useRef(0)
   // この回の集中で延長した分（finishPhase から最新の値を読むため ref でも持つ）
   const extraMinRef = useRef(0)
+  // いま使っている長さ。ほかの端末から届いた長さと比べるため（届いたときの処理は登録し直さないので ref で読む）
+  const lengthsRef = useRef({ focusMin, breakMin, longBreakMin })
+  useEffect(() => {
+    lengthsRef.current = { focusMin, breakMin, longBreakMin }
+  }, [focusMin, breakMin, longBreakMin])
   // 集中のあとのカード（Issue #223）。出ていなければ null
   const [card, setCard] = useState<CardTarget | null>(null)
   // 今回の動き（スタートから停止まで）で作った集中の回。停止したとき、記録していない最後の回にカードを出すため
@@ -419,7 +424,8 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
 
   // ＋5分: 動いている集中の終わりを 5 分のばす。記録する長さにも足す（#224）
   const handleExtend = () => {
-    if (endAtRef.current === null || phaseRef.current !== 'focus') return
+    // 裏から戻った直後で、表示が変わる前に押されたときは、もう終わった集中をのばさない（このあとの更新で片付く）
+    if (endAtRef.current === null || phaseRef.current !== 'focus' || endAtRef.current <= Date.now()) return
     haptic('light')
     endAtRef.current += EXTEND_MIN * 60 * 1000
     setExtra(extraMinRef.current + EXTEND_MIN)
@@ -475,8 +481,8 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
           setSelectedBookId('')
         } else if (!active) {
           setSelectedBookId('')
-        } else if (phaseRef.current === 'break') {
-          // 休憩の終わりで止まり、次の集中は始まらないので、予約した通知（休憩の終わり・次の集中の終わり）を取り消す
+        } else if (phaseRef.current !== 'focus') {
+          // 休憩（長い休憩）の終わりで止まり、次の集中は始まらないので、予約した通知（休憩の終わり・次の集中の終わり）を取り消す
           void cancelTimerNotification()
         }
       }
@@ -492,7 +498,11 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
     setLongBreakEvery(d.longBreakEvery)
     setDailyGoal(d.dailyGoal)
     if (endAtRef.current !== null || pausedMsRef.current !== null) {
-      pendingDurationsRef.current = d
+      // いまと同じ長さ（この画面での適用や、ログインのそろえ）なら、停止を待つものはない。
+      // 残すと、次の「適用」で長さが変わったとみなしてタイマーを止めてしまうため
+      const cur = lengthsRef.current
+      const same = d.focusMin === cur.focusMin && d.breakMin === cur.breakMin && d.longBreakMin === cur.longBreakMin
+      pendingDurationsRef.current = same ? null : d
       return
     }
     pendingDurationsRef.current = null
@@ -527,11 +537,11 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
     // 長い休憩までと今日の目標は、タイマーを止めずにすぐ使う（長い休憩までは、いま数えている回数にも当てはめる）
     setLongBreakEvery(next.longBreakEvery)
     setDailyGoal(next.dailyGoal)
-    const lengthsChanged = pendingDurationsRef.current !== null || next.focusMin !== focusMin ||
-      next.breakMin !== breakMin || next.longBreakMin !== longBreakMin
+    // 入力には停止を待つ長さも出しているので、比べるのはいまの長さとだけ。選んだ値が停止待ちの長さより優先する
+    const lengthsChanged = next.focusMin !== focusMin || next.breakMin !== breakMin || next.longBreakMin !== longBreakMin
+    pendingDurationsRef.current = null
     if (lengthsChanged) {
       // 長さを変えたときは、今と同じく止めて最初からにする
-      pendingDurationsRef.current = null
       setFocusMin(next.focusMin)
       setBreakMin(next.breakMin)
       setLongBreakMin(next.longBreakMin)
@@ -602,16 +612,18 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
           <button className="btn-ghost" onClick={() => showSettings ? setShowSettings(false) : openSettings()} aria-label="時間の設定">
             <IconSettings size={20} />
           </button>
-          {/* ＋5分・休憩をとばす（#224）。狭い画面では、この 1 つだけが次の行に回る */}
-          {running && phase === 'focus' && (
-            <button className="btn-ghost timer-extra-btn" onClick={handleExtend} aria-label="集中を5分延長">
-              <IconPlus size={16} />5分
-            </button>
-          )}
-          {running && phase !== 'focus' && (
-            <button className="btn-ghost timer-extra-btn" onClick={handleSkipBreak}>
-              <IconPlayerSkipForward size={16} />休憩をとばす
-            </button>
+          {/* ＋5分・休憩をとばす（#224）。狭い画面では、この 1 つだけが次の行に回る。
+              種類が変わっても同じボタンのままにして、押したあとも選択（キーボードの位置）が外れないようにする */}
+          {running && (
+            phase === 'focus' ? (
+              <button className="btn-ghost timer-extra-btn" onClick={handleExtend} aria-label="集中を5分延長">
+                <IconPlus size={16} />5分
+              </button>
+            ) : (
+              <button className="btn-ghost timer-extra-btn" onClick={handleSkipBreak}>
+                <IconPlayerSkipForward size={16} />休憩をとばす
+              </button>
+            )
           )}
         </div>
 
