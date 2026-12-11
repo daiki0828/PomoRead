@@ -40,10 +40,10 @@ describe('searchSuggestions — 特殊な読み方（熟字訓・数字・英字
     expect(found('あるけよおとめ', '夜は短し歩けよ乙女')).toBe(true)
   })
 
-  it('数字の読み（ななつの → 7つの習慣、かしよんひゃく → 華氏451度、せんきゅうひゃく → 1984年）', () => {
+  it('数字の読み（ななつの → 7つの習慣、かしよんひゃく → 華氏451度、せんきゅうひゃく → 一九八四年）', () => {
     expect(found('ななつの', '7つの習慣')).toBe(true)
     expect(found('かしよんひゃく', '華氏451度')).toBe(true)
-    expect(found('せんきゅうひゃくはちじゅうよねん', '1984年')).toBe(true)
+    expect(found('せんきゅうひゃくはちじゅうよねん', '一九八四年')).toBe(true)
   })
 
   it('英字の読み（ようぎしゃえっくす → 容疑者Xの献身）', () => {
@@ -51,8 +51,8 @@ describe('searchSuggestions — 特殊な読み方（熟字訓・数字・英字
   })
 
   it('ヴ は、ヴ・ゔ・ビ のどれで打っても見つかる（ダ・ヴィンチ・コード）', () => {
-    expect(found('ダヴィンチ', 'ダ・ヴィンチ・コード（上巻）')).toBe(true)
-    expect(found('だゔぃんち', 'ダ・ヴィンチ・コード（上巻）')).toBe(true)
-    expect(found('だびんち', 'ダ・ヴィンチ・コード（上巻）')).toBe(true)
+    expect(found('ダヴィンチ', 'ダ・ヴィンチ・コード 上')).toBe(true)
+    expect(found('だゔぃんち', 'ダ・ヴィンチ・コード 上')).toBe(true)
+    expect(found('だびんち', 'ダ・ヴィンチ・コード 上')).toBe(true)
   })
 })
