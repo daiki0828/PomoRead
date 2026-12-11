@@ -203,6 +203,7 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
 - **本の候補は国立国会図書館サーチ（NDL サーチ）も使う**（Issue #234）。タイトルの欄で入力が 0.8 秒止まると、画面から直接 `ndlsearch.ndl.go.jp/api/opensearch` をたずねる（`src/lib/ndlClient.ts`・`src/hooks/useNdlSearch.ts`）。負担をかけないよう、同じ条件は覚えてたずね直さない。NDL サーチは全体の同時アクセス数が上限に達すると、だれの問い合わせも 429（Too Many Requests）で断る（よく起きる）。429 なら 3 秒待って 1 回だけたずね直し、だめなら 30 秒休んで、一覧の下に「混んでいるため、いまは探せません」と出す（つながらないときは「つながりませんでした」）。返事の読み方と「同じ本」の見分け方は `supabase/functions/_shared/ndlBook.ts`（アプリと Edge Function で共有）
   - ログインして本を登録すると、Edge Function `register-suggest-book` が ISBN で NDL と照らし合わせ、タイトル・著者・出版社・ページ数が同じなら承認済みで候補（`suggest_books`）に入れる。違えば承認待ち。関数を呼べないときは、いままでどおり直接入れる（承認待ち）
   - そのため、トリガー `suggest_books_before_insert` は、`service_role` で入れたときだけ送られた `status`・`created_by` をそのまま使う
+  - 候補の本（アプリに入っている本 `src/suggestBooks.ts` と表 `suggest_books`）のタイトル・出版社・ページ数・ISBN は、国立国会図書館サーチの情報に直してある（Issue #249。著者名は日本語のまま）。直す前のデータベースの値は表 `suggest_books_backup_249` にとってある。本を足したら `node scripts/build-suggest-readings.mjs` で読みの表を作り直す
   - 利用条件（CC BY 4.0）の出どころの表示は、設定の画面の「法的情報」と、候補の一覧の下の注記。プライバシーポリシーにも書いてある
 - 手元で `npm run build` した画面を開くと、Supabase の接続先（環境変数）がないので起動エラーになる。確かめるときは、公開用の URL とキーを環境変数で渡してビルドする
 
