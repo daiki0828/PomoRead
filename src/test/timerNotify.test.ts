@@ -36,6 +36,26 @@ describe('timerNotify（アプリ）', () => {
     })
   })
 
+  it('集中の終わりと、そのあとの長い休憩の終わりを予約する（#224）', async () => {
+    const focusEnd = new Date(2026, 10, 26, 10, 25).getTime()
+    const longEnd = new Date(2026, 10, 26, 10, 40).getTime()
+    await scheduleTimerNotification('focus', focusEnd, longEnd, 'longBreak')
+    expect(ln.schedule).toHaveBeenCalledWith({
+      notifications: [
+        expect.objectContaining({ id: 1001, title: '集中時間が終わりました' }),
+        expect.objectContaining({ id: 1002, title: '長い休憩が終わりました', schedule: expect.objectContaining({ at: new Date(longEnd) }) }),
+      ],
+    })
+  })
+
+  it('長い休憩の終わりを予約する（#224）', async () => {
+    const at = new Date(2026, 10, 26, 10, 40).getTime()
+    await scheduleTimerNotification('longBreak', at)
+    expect(ln.schedule).toHaveBeenCalledWith({
+      notifications: [expect.objectContaining({ title: '長い休憩が終わりました', body: '次の集中を始めましょう。' })],
+    })
+  })
+
   it('許可されていなければ予約しない', async () => {
     ln.checkPermissions.mockResolvedValueOnce({ display: 'denied' })
     await scheduleTimerNotification('break', Date.now() + 1000)
@@ -66,6 +86,11 @@ describe('timerNotify（Web）', () => {
     hidden = false
     showTimerNotificationIfHidden('break')
     expect(ctor).toHaveBeenCalledTimes(1)
+  })
+
+  it('長い休憩が終わったときも、裏にあれば通知を出す（#224）', () => {
+    showTimerNotificationIfHidden('longBreak')
+    expect(ctor).toHaveBeenCalledWith('長い休憩が終わりました', expect.objectContaining({ body: '次の集中を始めましょう。' }))
   })
 
   it('Web ではローカル通知の予約はしない', async () => {

@@ -4,7 +4,7 @@
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 
-export type TimerPhase = 'focus' | 'break'
+export type TimerPhase = 'focus' | 'break' | 'longBreak'
 
 const NOTIFICATION_ID = 1001
 // 集中の終わりと一緒に予約する、そのあとの休憩の終わりの通知
@@ -15,6 +15,8 @@ const MESSAGES: Record<TimerPhase, { title: string; body: string }> = {
   focus: { title: '集中時間が終わりました', body: '休憩が始まりました。少し目を休めましょう。' },
   // アプリが裏にいる間に休憩が終わったときは、アプリに戻った時刻から次の集中が始まる
   break: { title: '休憩が終わりました', body: '次の集中を始めましょう。' },
+  // 何回かの集中ごとに入れる、長めの休憩（#224）
+  longBreak: { title: '長い休憩が終わりました', body: '次の集中を始めましょう。' },
 }
 
 const isNative = () => Capacitor.isNativePlatform()
@@ -35,10 +37,15 @@ export async function requestTimerNotificationPermission(): Promise<void> {
 
 /**
  * endingPhase が endAt に終わることを予約する（アプリのみ。前の予約は置き換える）。
- * followingBreakEndAt を渡すと、そのあとの休憩の終わりも予約する。
+ * followingBreakEndAt を渡すと、そのあとの休憩の終わりも予約する（followingBreak が 'longBreak' なら長い休憩の文で）。
  * アプリが裏にいる間は JavaScript が止まり、集中の終わりで休憩の終わりを予約し直せないため。
  */
-export async function scheduleTimerNotification(endingPhase: TimerPhase, endAt: number, followingBreakEndAt?: number): Promise<void> {
+export async function scheduleTimerNotification(
+  endingPhase: TimerPhase,
+  endAt: number,
+  followingBreakEndAt?: number,
+  followingBreak: 'break' | 'longBreak' = 'break',
+): Promise<void> {
   if (!isNative()) return
   try {
     await LocalNotifications.cancel({ notifications: ALL_IDS })
@@ -52,7 +59,7 @@ export async function scheduleTimerNotification(endingPhase: TimerPhase, endAt: 
     if (followingBreakEndAt !== undefined) {
       notifications.push({
         id: FOLLOWING_BREAK_ID,
-        ...MESSAGES.break,
+        ...MESSAGES[followingBreak],
         schedule: { at: new Date(followingBreakEndAt), allowWhileIdle: true },
       })
     }
