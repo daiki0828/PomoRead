@@ -19,11 +19,11 @@ import {
   IconSearch,
 } from '@tabler/icons-react'
 import type { Book, BookStatus, Genre, ReadingNote, Session } from '../types'
-import { searchSuggestions, searchAuthors, searchPublishers, searchBooksBy, addUserSuggestion, addToAdminBooksCache, readingOf, type SuggestBook } from '../suggestBooks'
+import { searchSuggestions, searchAuthors, searchPublishers, searchBooksBy, addUserSuggestion, addToAdminBooksCache, readingOf, isBuiltinBook, type SuggestBook } from '../suggestBooks'
 import { SuggestList, useSuggest, nameOrBookItems, type NameOrBook } from './SuggestList'
 import { useNdlSearch } from '../hooks/useNdlSearch'
 import { mergeWithNdl, rankNdlBooks } from '../lib/ndlSuggest'
-import { addSuggestBook } from '../lib/db'
+import { registerSuggestBook } from '../lib/db'
 import { useAuth } from '../auth/AuthContext'
 import { validateBookFields, hasErrors, formatCcode } from '../lib/validate'
 import type { FieldErrors } from '../lib/validate'
@@ -290,8 +290,11 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     if (book.publisher && book.totalPages > 0) {
       const suggestion = { title: book.title, author: book.author, genre: book.genre, publisher: book.publisher, totalPages: book.totalPages, isbn: book.isbn, ccode: book.ccode, catalogNumber: book.catalogNumber, ndc: book.ndc }
       if (user) {
-        addToAdminBooksCache(suggestion)
-        addSuggestBook(suggestion).catch(() => {})
+        // アプリに入っている本は、サーバーの候補に送らない（Issue #234）
+        if (!isBuiltinBook(suggestion)) {
+          addToAdminBooksCache(suggestion)
+          registerSuggestBook(suggestion).catch(() => {})
+        }
       } else {
         addUserSuggestion(suggestion)
       }

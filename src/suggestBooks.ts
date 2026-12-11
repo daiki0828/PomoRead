@@ -1,7 +1,7 @@
 import type { SuggestBookDB } from './types'
 import { getReading, buildReadingIndex } from './lib/japanese'
 import { SUGGEST_READINGS } from './data/suggestReadings'
-import { normalize } from '../supabase/functions/_shared/ndlBook.ts'
+import { normalize, sameBook, type BookLike } from '../supabase/functions/_shared/ndlBook.ts'
 
 /** 表記揺れ正規化（サーバーの関数と同じものを使う） */
 export { normalize }
@@ -188,6 +188,11 @@ export function addUserSuggestion(book: SuggestBook): void {
 }
 
 /** 1 つの入力欄に出すサジェストの件数の上限 */
+/** アプリに入っている本（SUGGEST_BOOKS）と同じ本か。同じならサーバーの候補に送らない（Issue #234） */
+export function isBuiltinBook(b: BookLike): boolean {
+  return SUGGEST_BOOKS.some(s => sameBook(s, b))
+}
+
 export const SUGGEST_LIMIT = 6
 
 /** タイトルの欄で、いまの候補と国立国会図書館サーチの本を合わせた件数の上限 */

@@ -577,6 +577,30 @@ export async function addSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<v
   if (error) throw new Error(error.message)
 }
 
+/**
+ * 本棚に登録した本を、本の候補に残す（Issue #234）。サーバーの関数が国立国会図書館の情報と照らし合わせ、
+ * 中身が同じなら承認済み、違えば承認待ちで入れる。関数を呼べないとき（まだ反映されていないプレビューなど）は、
+ * これまでどおり承認待ちで直接入れる。中身がだめ（400）と言われたら何もしない
+ */
+export async function registerSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<void> {
+  const body = {
+    title: book.title,
+    author: book.author,
+    publisher: book.publisher,
+    totalPages: book.totalPages,
+    genre: book.genre,
+    isbn: book.isbn || undefined,
+    ccode: book.ccode || undefined,
+    catalogNumber: book.catalogNumber || undefined,
+    ndc: book.ndc || undefined,
+  }
+  const { error } = await supabase.functions.invoke('register-suggest-book', { body })
+  if (!error) return
+  const status = (error as { context?: unknown }).context instanceof Response ? ((error as { context: Response }).context.status) : undefined
+  if (status === 400) return
+  await addSuggestBook(book)
+}
+
 export async function updateSuggestBook(book: SuggestBookDB): Promise<void> {
   const [titleReading, authorReading] = await Promise.all([readingFor(book.title), readingFor(book.author)])
   const { error } = await supabase.from('suggest_books').update({
