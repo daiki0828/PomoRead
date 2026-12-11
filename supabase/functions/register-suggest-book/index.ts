@@ -8,7 +8,7 @@
 // deploy.yml は --no-verify-jwt で反映するので、利用者の確認はこの関数の中で行う。
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { isbnKey, mainTitle, ndlSearchUrl, parseNdlRss, type NdlBook } from '../_shared/ndlBook.ts'
-import { decideRegistration, matchesNdl, validateInput, type ExistingRow } from '../_shared/suggestRegister.ts'
+import { buildInsertRow, buildPromoteUpdate, decideRegistration, matchingRecord, validateInput, type ExistingRow } from '../_shared/suggestRegister.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -78,7 +78,12 @@ Deno.serve(async (req) => {
   if (!input) return json({ error: 'Bad request' }, 400)
 
   const records = input.isbn && isbnKey(input.isbn) ? await lookupByIsbn(input.isbn) : []
-  const verified = matchesNdl(input, records)
+  const record = matchingRecord(input, records)
+  const verified = record !== undefined
+
+  // 管理者が登録した本は、これまでどおり承認済みで入れる
+  const { data: profile } = await admin.from('profiles').select('role').eq('id', user.id).maybeSingle()
+  const isAdmin = profile?.role === 'admin'
 
   const columns = 'id, title, author, publisher, total_pages, isbn, status'
   const isbns = [...new Set([input.isbn, isbnKey(input.isbn)].filter((v): v is string => !!v))]
@@ -89,29 +94,17 @@ Deno.serve(async (req) => {
   if (byTitle.error || byIsbn.error) return json({ error: 'Lookup failed' }, 500)
   const existing = [...(byTitle.data ?? []), ...(byIsbn.data ?? [])] as ExistingRow[]
 
-  const decision = decideRegistration(input, verified, existing, records)
+  const decision = decideRegistration(input, verified, existing, records, isAdmin)
   if (decision.action === 'none') return json({ result: 'exists' })
   if (decision.action === 'promote') {
-    const { error } = await admin.from('suggest_books').update({ status: 'approved' }).eq('id', decision.id).eq('status', 'pending')
+    const row = existing.find(r => r.id === decision.id)!
+    const rowRecord = matchingRecord({ title: row.title, author: row.author, publisher: row.publisher ?? '', totalPages: row.total_pages ?? 0, isbn: row.isbn ?? undefined }, records)!
+    const { error } = await admin.from('suggest_books').update(buildPromoteUpdate(rowRecord)).eq('id', decision.id).eq('status', 'pending')
     if (error) return json({ error: 'Update failed' }, 500)
     return json({ result: 'promoted' })
   }
 
-  const reading = verified ? records.find(r => isbnKey(r.isbn) === isbnKey(input.isbn))?.titleReading : undefined
-  const { error } = await admin.from('suggest_books').insert({
-    title: input.title,
-    author: input.author,
-    publisher: input.publisher,
-    genre: input.genre,
-    total_pages: input.totalPages,
-    isbn: input.isbn ?? null,
-    ccode: input.ccode ?? null,
-    catalog_number: input.catalogNumber ?? null,
-    ndc: input.ndc ?? null,
-    title_reading: reading ?? null,
-    status: decision.status,
-    created_by: user.id,
-  })
+  const { error } = await admin.from('suggest_books').insert(buildInsertRow(input, verified ? record : undefined, decision.status, user.id))
   if (error) return json({ error: 'Insert failed' }, 500)
   return json({ result: decision.status })
 })

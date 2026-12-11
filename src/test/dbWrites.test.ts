@@ -37,7 +37,8 @@ vi.mock('../lib/supabase', () => ({
     functions: { invoke: (...args: unknown[]) => invokeMock(...args) },
   },
 }))
-vi.mock('../lib/japanese', () => ({ readingFor: () => Promise.resolve(undefined) }))
+const readingForMock = vi.hoisted(() => vi.fn((_s: string): Promise<string | undefined> => Promise.resolve(undefined)))
+vi.mock('../lib/japanese', () => ({ readingFor: (s: string) => readingForMock(s) }))
 
 import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getUserSettings, saveUserSettings, getReadingNotes, saveReadingNote, deleteReadingNote, registerSuggestBook } from '../lib/db'
 import type { AdminAction, ReadingNote, Session } from '../types'
@@ -328,6 +329,14 @@ describe('registerSuggestBook（Issue #234）', () => {
     await registerSuggestBook(book)
     expect(invokeMock).toHaveBeenCalledWith('register-suggest-book', { body: expect.objectContaining(book) })
     expect(calls.some(([t, op]) => t === 'suggest_books' && op === 'insert')).toBe(false)
+  })
+
+  it('タイトルと著者のひらがなの読みも送る', async () => {
+    invokeMock.mockResolvedValue({ data: { result: 'pending' }, error: null })
+    readingForMock.mockImplementation((s: string) => Promise.resolve(s === '小川洋子' ? 'おがわようこ' : 'はかせのほんだな'))
+    await registerSuggestBook(book)
+    readingForMock.mockImplementation(() => Promise.resolve(undefined))
+    expect(invokeMock).toHaveBeenCalledWith('register-suggest-book', { body: expect.objectContaining({ titleReading: 'はかせのほんだな', authorReading: 'おがわようこ' }) })
   })
 
   it('関数を呼べないときは、これまでどおり候補の表に入れる', async () => {

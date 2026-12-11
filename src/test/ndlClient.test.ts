@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fetchNdlBooks, resetNdlClientForTest, NDL_COOLDOWN_MS } from '../lib/ndlClient'
+import { fetchNdlBooks, resetNdlClientForTest, NDL_COOLDOWN_MS, NDL_TIMEOUT_MS } from '../lib/ndlClient'
 import { NDL_RSS_HAKASE, NDL_ERROR_429, xmlResponse } from './fixtures/ndlRss'
 
 const fetchMock = vi.fn()
@@ -56,5 +56,24 @@ describe('fetchNdlBooks', () => {
     expect(await p).toBeNull()
     fetchMock.mockImplementation(() => Promise.resolve(xmlResponse(NDL_RSS_HAKASE)))
     expect(await fetchNdlBooks({ title: '博士の', author: '' })).toHaveLength(1)
+  })
+})
+
+describe('fetchNdlBooks — 最終レビューの指摘（Issue #234）', () => {
+  it('RSS でない返事（止まっているときの案内の画面など）は覚えない', async () => {
+    fetchMock.mockImplementationOnce(() => Promise.resolve(xmlResponse('<html>メンテナンス中</html>')))
+    expect(await fetchNdlBooks({ title: '博士の', author: '' })).toEqual([])
+    fetchMock.mockImplementation(() => Promise.resolve(xmlResponse(NDL_RSS_HAKASE)))
+    expect(await fetchNdlBooks({ title: '博士の', author: '' })).toHaveLength(1)
+  })
+
+  it('返事がないときは、時間を区切ってあきらめる', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockImplementation((_url: string, init?: RequestInit) => new Promise((_, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('timeout', 'TimeoutError')))
+    }))
+    const p = fetchNdlBooks({ title: '博士の', author: '' })
+    await vi.advanceTimersByTimeAsync(NDL_TIMEOUT_MS)
+    expect(await p).toBeNull()
   })
 })

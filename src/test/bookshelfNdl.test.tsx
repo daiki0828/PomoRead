@@ -92,3 +92,51 @@ describe('本棚のタイトルの欄 — 国立国会図書館サーチの本',
     expect(after[0]).toHaveAttribute('aria-selected', 'true')
   })
 })
+
+describe('最終レビューの指摘（Issue #234）', () => {
+  it('Escape で閉じたら、あとから結果が届いても開き直さない', async () => {
+    renderTab()
+    const input = titleInput()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '博士の' } })
+    fireEvent.keyDown(input, { key: 'Escape' })
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS) })
+    await flush()
+    expect(list()).toBeNull()
+    expect(screen.queryByText('探しています…')).toBeNull()
+  })
+
+  it('候補が空でも、Escape で「探しています…」を閉じられる', () => {
+    renderTab()
+    const input = titleInput()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: 'ずずず' } })
+    expect(screen.getByText('探しています…')).toBeInTheDocument()
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(screen.queryByText('探しています…')).toBeNull()
+  })
+
+  it('文字が入った欄に戻っただけでは探さない', async () => {
+    renderTab()
+    const input = titleInput()
+    fireEvent.focus(input)
+    fireEvent.change(input, { target: { value: '博士の' } })
+    fireEvent.blur(input)
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS * 2) })
+    fireEvent.focus(input)
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS * 2) })
+    await flush()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('選んだあとでも、打ち直せばまた探す', async () => {
+    renderTab()
+    await typeAndWait('博士の')
+    fireEvent.mouseDown(within(list()!).getByText('博士の本棚'))
+    fireEvent.change(titleInput(), { target: { value: '博士の本' } })
+    fireEvent.change(titleInput(), { target: { value: '博士の本棚' } })
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS) })
+    await flush()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+})

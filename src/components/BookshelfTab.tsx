@@ -211,10 +211,10 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     if (quickTitleRef.current.trim()) showTitleSuggest(searchSuggestions(quickTitleRef.current, { author: d.author, publisher: d.publisher }))
   }), [showTitleSuggest])
 
-  // 国立国会図書館サーチ（Issue #234）: タイトルの欄にいる間だけ、入力が止まったら探す。候補を選んだ直後は探さない
-  const [titleFocused, setTitleFocused] = useState(false)
-  const [pickedTitle, setPickedTitle] = useState<string | null>(null)
-  const ndl = useNdlSearch(quickTitle, details.author, titleFocused && quickTitle !== pickedTitle)
+  // 国立国会図書館サーチ（Issue #234）: タイトルの欄に打っている間だけ、入力が止まったら探す。
+  // 欄から離れた・Escape で閉じた・候補を選んだ・追加したら止める（打ち直せばまた探す）
+  const [ndlActive, setNdlActive] = useState(false)
+  const ndl = useNdlSearch(quickTitle, details.author, ndlActive)
   const replaceTitleSuggest = titleSuggest.replace
   useEffect(() => {
     if (ndl.books.length === 0) return
@@ -227,6 +227,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     : titleSuggest.items.some(b => b.fromNdl) ? '国立国会図書館サーチの情報を含みます' : undefined
 
   const handleTitleChange = (value: string) => {
+    setNdlActive(true)
     // 候補から入れた著者名などは、タイトルを打ち直したら消す（そのときは、しぼらずに探す）
     const fromSuggestion = detailsFromSuggestion.current
     if (fromSuggestion) {
@@ -240,7 +241,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
 
   const applySuggestion = (s: SuggestBook) => {
     setQuickTitle(s.title)
-    setPickedTitle(s.title)
+    setNdlActive(false)
     setDetails(prev => ({ ...prev, author: s.author, publisher: s.publisher ?? '', genre: s.genre as Genre, totalPages: s.totalPages ?? prev.totalPages, isbn: s.isbn ?? prev.isbn, ccode: s.ccode ?? prev.ccode, catalogNumber: s.catalogNumber ?? prev.catalogNumber, ndc: s.ndc ?? prev.ndc }))
     setShowDetails(true)
     detailsFromSuggestion.current = true
@@ -249,6 +250,8 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Escape で閉じたら、探している途中の問い合わせもやめる（あとから届いた結果で開き直さないように）
+    if (e.key === 'Escape' && !e.nativeEvent.isComposing) setNdlActive(false)
     if (titleSuggest.handleKey(e, applySuggestion, handleSubmit)) return
     if (e.key === 'Enter') handleSubmit()
   }
@@ -301,6 +304,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     }
     onAdd(book)
     setQuickTitle('')
+    setNdlActive(false)
     setAddErrors({})
     setDetails(emptyDetails)
     setShowDetails(false)
@@ -482,8 +486,8 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 onChange={e => handleTitleChange(e.target.value)}
                 onCompositionEnd={e => titleSuggest.show(titleItems((e.target as HTMLInputElement).value))}
                 onKeyDown={handleKeyDown}
-                onFocus={() => { setTitleFocused(true); if (showOnFocus(quickTitle)) titleSuggest.show(titleItems('')) }}
-                onBlur={() => { setTitleFocused(false); setTimeout(titleSuggest.clear, 150) }}
+                onFocus={() => { if (showOnFocus(quickTitle)) titleSuggest.show(titleItems('')) }}
+                onBlur={() => { setNdlActive(false); setTimeout(titleSuggest.clear, 150) }}
                 placeholder="タイトル *"
                 autoComplete="off"
               />

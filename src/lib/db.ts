@@ -583,7 +583,11 @@ export async function addSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<v
  * これまでどおり承認待ちで直接入れる。中身がだめ（400）と言われたら何もしない
  */
 export async function registerSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<void> {
+  // iPhone のアプリは読み方の辞書を使わず、保存した読みで探すので、読みも一緒に送る（Issue #164）
+  const [titleReading, authorReading] = await Promise.all([readingFor(book.title), readingFor(book.author)])
   const body = {
+    titleReading,
+    authorReading,
     title: book.title,
     author: book.author,
     publisher: book.publisher,
