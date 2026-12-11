@@ -294,7 +294,8 @@ label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-
   padding: 4px 12px; border-radius: 99px;
 }
 .phase-badge.focus { background: var(--accent-dim); color: var(--accent); }
-.phase-badge.break { background: #E6F9F0; color: #2E9C6E; }
+.phase-badge.break,
+.phase-badge.longBreak { background: #E6F9F0; color: #2E9C6E; }
 
 .timer-ring-wrap {
   position: relative; width: 260px; height: 260px;
@@ -307,7 +308,9 @@ label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-
 .ring-progress.break { stroke: #2E9C6E; }
 .timer-display { font-size: 3.6rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 
-.timer-controls { display: flex; gap: 10px; align-items: center; }
+.timer-controls { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+/* ボタンの文字は折り返さない（休憩をとばすが並ぶと、狭い画面では一時停止が縦に割れていたため。#224） */
+.timer-controls > button { white-space: nowrap; }
 
 .settings-panel {
   width: 100%;
@@ -320,6 +323,9 @@ label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-
 .settings-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .settings-row label { margin-bottom: 0; white-space: nowrap; }
 .settings-row input { width: 80px; text-align: center; }
+.settings-row select { width: 112px; }
+/* ＋5分・休憩をとばす（#224）。アイコンと文字を並べる */
+.timer-extra-btn { gap: 4px; font-weight: 600; white-space: nowrap; }
 
 .book-select-wrap {
   width: 100%; position: relative;
