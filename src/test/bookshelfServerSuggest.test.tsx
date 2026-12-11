@@ -16,7 +16,8 @@ vi.mock('../lib/suggestServerClient', () => ({
 }))
 const registerSuggestBook = vi.hoisted(() => vi.fn((..._a: unknown[]) => Promise.resolve()))
 const addSuggestBook = vi.hoisted(() => vi.fn(() => Promise.resolve()))
-vi.mock('../lib/db', () => ({ addSuggestBook, registerSuggestBook }))
+// サーバーに貯めた国立国会図書館の答え（Issue #256）は使えない扱いにして、直接たずねる形を確かめる
+vi.mock('../lib/db', () => ({ addSuggestBook, registerSuggestBook, searchNdlViaServer: () => Promise.resolve(null) }))
 
 import BookshelfTab from '../components/BookshelfTab'
 import { resetNdlClientForTest } from '../lib/ndlClient'

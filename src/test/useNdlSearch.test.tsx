@@ -5,6 +5,8 @@ import { resetNdlClientForTest, NDL_DEBOUNCE_MS } from '../lib/ndlClient'
 import { NDL_RSS_HAKASE, xmlResponse } from './fixtures/ndlRss'
 
 const fetchMock = vi.fn()
+const serverMock = vi.fn()
+vi.mock('../lib/db', () => ({ searchNdlViaServer: (...args: unknown[]) => serverMock(...args) }))
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -88,5 +90,25 @@ describe('useNdlSearch — 断られたとき（Issue #234）', () => {
     act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS) })
     await flush()
     expect(result.current.status).toBe('ok')
+  })
+})
+
+describe('useNdlSearch — ログインしているときはサーバーにたずねる（Issue #256）', () => {
+  it('viaServer のときは searchNdlViaServer を使い、そうでなければ使わない', async () => {
+    serverMock.mockResolvedValue({ status: 'ok', books: [{ title: 'サーバーの本', author: '', publisher: '' }] })
+    const { result } = renderHook(() => useNdlSearch('三四郎', '', true, true))
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS) })
+    await flush()
+    expect(serverMock).toHaveBeenCalledTimes(1)
+    expect(result.current.books[0].title).toBe('サーバーの本')
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    serverMock.mockClear()
+    const r2 = renderHook(() => useNdlSearch('こころ', '', true, false))
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS) })
+    await flush()
+    expect(serverMock).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    r2.unmount()
   })
 })

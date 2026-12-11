@@ -40,7 +40,7 @@ vi.mock('../lib/supabase', () => ({
 const readingForMock = vi.hoisted(() => vi.fn((_s: string): Promise<string | undefined> => Promise.resolve(undefined)))
 vi.mock('../lib/japanese', () => ({ readingFor: (s: string) => readingForMock(s) }))
 
-import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getUserSettings, saveUserSettings, getReadingNotes, saveReadingNote, deleteReadingNote, registerSuggestBook } from '../lib/db'
+import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getUserSettings, saveUserSettings, getReadingNotes, saveReadingNote, deleteReadingNote, registerSuggestBook, searchNdlViaServer } from '../lib/db'
 import type { AdminAction, ReadingNote, Session } from '../types'
 
 const session: Session = { id: 's1', bookId: 'b1', bookTitle: '本', date: '2026-12-09', duration: 1500 }
@@ -360,5 +360,36 @@ describe('registerSuggestBook — アプリに入っている本（Issue #253）
     invokeMock.mockResolvedValue({ data: null, error: { name: 'FunctionsFetchError', message: 'Failed to send a request', context: undefined } })
     await registerSuggestBook(book, { builtin: true })
     expect(calls.some(([t, op]) => t === 'suggest_books' && op === 'insert')).toBe(false)
+  })
+})
+
+describe('searchNdlViaServer（Issue #256）', () => {
+  beforeEach(() => invokeMock.mockReset())
+  const q = { title: '三四郎', author: '夏目' }
+  const books = [{ title: '三四郎', author: '夏目漱石', publisher: '新潮社' }]
+
+  it('関数 ndl-search を呼び、答えを返す', async () => {
+    invokeMock.mockResolvedValue({ data: { status: 'ok', books, cached: true }, error: null })
+    const ac = new AbortController()
+    expect(await searchNdlViaServer(q, ac.signal)).toEqual({ status: 'ok', books })
+    expect(invokeMock).toHaveBeenCalledWith('ndl-search', { body: q, signal: ac.signal, timeout: 18000 })
+  })
+
+  it('「混んでいる」「つながらない」はそのまま返す', async () => {
+    invokeMock.mockResolvedValue({ data: { status: 'busy' }, error: null })
+    expect(await searchNdlViaServer(q)).toEqual({ status: 'busy' })
+    invokeMock.mockResolvedValue({ data: { status: 'failed' }, error: null })
+    expect(await searchNdlViaServer(q)).toEqual({ status: 'failed' })
+  })
+
+  it('関数のエラー・例外・形の違う返事は null', async () => {
+    invokeMock.mockResolvedValue({ data: null, error: new Error('401') })
+    expect(await searchNdlViaServer(q)).toBeNull()
+    invokeMock.mockRejectedValue(new Error('network'))
+    expect(await searchNdlViaServer(q)).toBeNull()
+    invokeMock.mockResolvedValue({ data: { status: 'ok', books: 'x' }, error: null })
+    expect(await searchNdlViaServer(q)).toBeNull()
+    invokeMock.mockResolvedValue({ data: { status: 'ok', books: [{ title: 3 }] }, error: null })
+    expect(await searchNdlViaServer(q)).toBeNull()
   })
 })
