@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fetchNdlBooks, resetNdlClientForTest, NDL_COOLDOWN_MS, NDL_TIMEOUT_MS, NDL_RETRY_MS, NDL_CACHE_LIMIT } from '../lib/ndlClient'
+import { fetchNdlBooks, resetNdlClientForTest, NDL_COOLDOWN_MS, NDL_TIMEOUT_MS, NDL_RETRY_MS, NDL_CACHE_LIMIT, peekNdlCache } from '../lib/ndlClient'
 import { NDL_RSS_HAKASE, NDL_ERROR_429, xmlResponse } from './fixtures/ndlRss'
 
 const fetchMock = vi.fn()
@@ -168,5 +168,16 @@ describe('fetchNdlBooks — 覚える数の上限（Issue #250）', () => {
     fetchMock.mockClear()
     await fetchNdlBooks({ title: '最初の本', author: '' })
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('peekNdlCache（Issue #250）', () => {
+  it('画面に出すために見た結果も、忘れにくくする', async () => {
+    fetchMock.mockImplementation(ok)
+    await fetchNdlBooks({ title: '最初の本', author: '' })
+    for (let i = 0; i < NDL_CACHE_LIMIT - 1; i++) await fetchNdlBooks({ title: `本${i}`, author: '' })
+    expect(peekNdlCache({ title: '最初の本', author: '' })).toBeDefined()
+    await fetchNdlBooks({ title: 'あとの本', author: '' })
+    expect(peekNdlCache({ title: '最初の本', author: '' })).toBeDefined()
   })
 })

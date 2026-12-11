@@ -23,14 +23,13 @@ export function useNdlSearch(title: string, author: string, enabled: boolean, vi
 
   useEffect(() => {
     if (!key) return
-    // 探す条件は key から取り出す（key が変わったときだけ探し直す）
-    const [qt, qa, s] = key.split('\n')
-    const q = { title: qt, author: qa }
+    // t・a・viaServer は key に含まれるので、key と一緒にしか変わらない
+    const q = { title: t, author: a }
     // 前に探して覚えている言葉は、たずねない（下で、すぐ結果を返す。Issue #250）
     if (peekNdlCache(q)) return
     const ac = new AbortController()
     const timer = setTimeout(() => {
-      void fetchNdlBooks(q, ac.signal, s ? searchNdlViaServer : undefined).then(r => {
+      void fetchNdlBooks(q, ac.signal, viaServer ? searchNdlViaServer : undefined).then(r => {
         if (!ac.signal.aborted) setResult({ key, books: r.status === 'ok' ? r.books : EMPTY, status: r.status })
       })
     }, NDL_DEBOUNCE_MS)
@@ -38,7 +37,7 @@ export function useNdlSearch(title: string, author: string, enabled: boolean, vi
       clearTimeout(timer)
       ac.abort()
     }
-  }, [key])
+  }, [key, t, a, viaServer])
 
   if (!key) return { books: EMPTY, loading: false, status: 'idle' }
   if (result.key !== key) {

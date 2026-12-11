@@ -38,9 +38,9 @@ function cacheKey(q: NdlQuery): string {
   return `${normalize(q.title)}|${normalize(q.author)}`
 }
 
-/** 前に探して覚えている結果。たずねずに、すぐ出すために使う（Issue #250） */
+/** 前に探して覚えている結果。たずねずに、すぐ出すために使う（Issue #250）。使った印も付ける（画面に出ている言葉を忘れにくくする） */
 export function peekNdlCache(q: NdlQuery): NdlBook[] | undefined {
-  return cache.get(cacheKey(q))
+  return recall(cacheKey(q))
 }
 
 /** 問い合わせの結果。ok: 見つかった本（0 冊もある）、busy: 混んでいて断られた、failed: つながらない・時間切れ・取り消し */
