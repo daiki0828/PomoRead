@@ -105,4 +105,10 @@ describe('fetchServerSuggestions（Issue #253）', () => {
     expect(await fetchServerSuggestions('  ', 'title', {})).toEqual([])
     expect(sent).toHaveLength(0)
   })
+
+  it('空の言葉でも、しぼり込みがあればたずねる（#253 の直し）', async () => {
+    await fetchServerSuggestions('', 'title', { author: '小川洋子' })
+    await fetchServerSuggestions('', 'author', { publisher: '新潮社' })
+    expect(sent).toHaveLength(2)
+  })
 })

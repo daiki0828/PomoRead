@@ -55,6 +55,13 @@ describe('useServerSuggest（Issue #253）', () => {
     expect(calls).toHaveLength(0)
   })
 
+  it('言葉が空でも、しぼり込みがあればたずねる（#253 の直し）', async () => {
+    renderHook(() => useServerSuggest('', 'title', { author: '小川洋子' }, true))
+    act(() => { vi.advanceTimersByTime(300) })
+    await flush()
+    expect(calls).toHaveLength(1)
+  })
+
   it('失敗（[]）なら何も出さず、探していない', async () => {
     const { result } = renderHook(() => useServerSuggest('はかせ', 'title', {}, true))
     act(() => { vi.advanceTimersByTime(300) })

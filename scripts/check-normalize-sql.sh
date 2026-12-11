@@ -102,6 +102,16 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.search_suggest_books('小川', 'author', '', '岩波')) THEN
     RAISE EXCEPTION 'NG: 出版社のしぼり込みが効いていない';
   END IF;
+  -- 欄が空でも、ほかの欄の文字があれば、その本を返す（欄に入っただけで候補を出すため。#253 の直し）
+  IF NOT EXISTS (SELECT 1 FROM public.search_suggest_books('', 'title', '小川', '')) THEN
+    RAISE EXCEPTION 'NG: タイトルが空で著者のしぼり込みだけのときに見つからない';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.search_suggest_books('', 'author', '', '新潮')) THEN
+    RAISE EXCEPTION 'NG: 著者名が空で出版社のしぼり込みだけのときに見つからない';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.search_suggest_books('', 'title', '岩波にない著者', '')) THEN
+    RAISE EXCEPTION 'NG: 空の言葉で、しぼり込みに合わない本が返った';
+  END IF;
 END $$;
 RESET ROLE;
 SQL
@@ -210,6 +220,7 @@ SELECT count(*) FROM public.search_suggest_books('だみー本12345');
 SELECT count(*) FROM public.search_suggest_books('だみー著者123さん', 'author');
 SELECT count(*) FROM public.search_suggest_books('だみー出版123しゃ', 'publisher');
 SELECT count(*) FROM public.search_suggest_books('だみー本1234ご', 'title', 'だみー著者1234', 'だみー出版1234');
+SELECT count(*) FROM public.search_suggest_books('', 'title', 'だみー著者1234', '');
 SQL
 )
 if echo "$PLANS" | grep -q "Seq Scan on suggest_books"; then

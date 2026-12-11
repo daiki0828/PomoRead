@@ -212,7 +212,8 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
   const titleRebuildRef = useRef<() => void>(() => {})
   useEffect(() => onReadingsUpdated(() => titleRebuildRef.current()), [])
 
-  // 国立国会図書館サーチ（Issue #234）: タイトルの欄に打っている間だけ、入力が止まったら探す。
+  // 国立国会図書館サーチ（Issue #234）: タイトルの欄に打っている間だけ、入力が止まったら探す（2 文字から）。
+  // 欄が空のまま入ったときもオンにし、ほかの欄の文字でサーバーの候補を出す（#253 の直し）。
   // 欄から離れた・Escape で閉じた・候補を選んだ・追加したら止める（打ち直せばまた探す）
   const [ndlActive, setNdlActive] = useState(false)
   const ndl = useNdlSearch(quickTitle, details.author, ndlActive)
@@ -535,7 +536,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 onChange={e => handleTitleChange(e.target.value)}
                 onCompositionEnd={e => titleSuggest.show(titleWithFetched((e.target as HTMLInputElement).value))}
                 onKeyDown={handleKeyDown}
-                onFocus={() => { if (showOnFocus(quickTitle)) titleSuggest.show(titleItems('')) }}
+                onFocus={() => { if (showOnFocus(quickTitle)) { setNdlActive(true); titleSuggest.show(titleItems('')) } }}
                 onBlur={() => { setNdlActive(false); setTimeout(titleSuggest.clear, 150) }}
                 placeholder="タイトル *"
                 autoComplete="off"
@@ -558,7 +559,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 if ((e.key === 'Escape' || e.key === 'Enter') && !e.nativeEvent.isComposing) setAuthorServerOn(false)
                 if (!authorSuggest.handleKey(e, applyAuthor, handleSubmit) && e.key === 'Enter') handleSubmit()
               }}
-              onFocus={() => { if (showOnFocus(details.author)) authorSuggest.show(authorItems('')) }}
+              onFocus={() => { if (showOnFocus(details.author)) { setAuthorServerOn(true); authorSuggest.show(authorItems('')) } }}
               onBlur={() => { setAuthorServerOn(false); setTimeout(authorSuggest.clear, 150) }}
               placeholder="著者名 *"
               autoComplete="off"
@@ -594,7 +595,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                   if ((e.key === 'Escape' || e.key === 'Enter') && !e.nativeEvent.isComposing) setPublisherServerOn(false)
                   publisherSuggest.handleKey(e, applyPublisher)
                 }}
-                onFocus={() => { if (showOnFocus(details.publisher)) publisherSuggest.show(publisherItems('')) }}
+                onFocus={() => { if (showOnFocus(details.publisher)) { setPublisherServerOn(true); publisherSuggest.show(publisherItems('')) } }}
                 onBlur={() => { setPublisherServerOn(false); setTimeout(publisherSuggest.clear, 150) }}
                 placeholder="出版社名"
                 autoComplete="off"

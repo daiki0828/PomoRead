@@ -122,6 +122,42 @@ describe('本棚の著者名・出版社の欄 — サーバーの候補（Issue
   })
 })
 
+describe('欄が空でも、ほかの欄に文字があれば、欄に入っただけでサーバーにたずねる（#253 の直し）', () => {
+  it('著者名を入れてからタイトルの欄に入ると、その著者のサーバーの本が出る', async () => {
+    server.byQ['title:'] = [dbBook('ことり', { author: '小川洋子' })]
+    renderTab()
+    const author = screen.getByPlaceholderText('著者名 *')
+    fireEvent.change(author, { target: { value: '小川洋子' } })
+    fireEvent.blur(author)
+    await advance(300)
+    fireEvent.focus(titleInput())
+    await advance(300)
+    expect(server.calls).toContainEqual({ q: '', field: 'title' })
+    expect(options().some(t => t.includes('ことり'))).toBe(true)
+  })
+
+  it('出版社を入れてから著者名の欄に入ると、その出版社のサーバーの本が出る', async () => {
+    server.byQ['author:'] = [dbBook('出版社の本', { author: '誰か', publisher: 'サーバー社' })]
+    renderTab()
+    fireEvent.click(screen.getByText(/詳細設定/))
+    const pub = screen.getByPlaceholderText('出版社名')
+    fireEvent.change(pub, { target: { value: 'サーバー社' } })
+    fireEvent.blur(pub)
+    await advance(300)
+    fireEvent.focus(screen.getByPlaceholderText('著者名 *'))
+    await advance(300)
+    expect(server.calls).toContainEqual({ q: '', field: 'author' })
+    expect(options().some(t => t.includes('出版社の本'))).toBe(true)
+  })
+
+  it('ほかの欄が空なら、欄に入っただけではたずねない', async () => {
+    renderTab()
+    fireEvent.focus(titleInput())
+    await advance(1000)
+    expect(server.calls.filter(c => c.field === 'title')).toHaveLength(0)
+  })
+})
+
 describe('本を登録したとき（Issue #253）', () => {
   function addBook(title: string, author: string, publisher: string, pages: string) {
     renderTab()
