@@ -158,6 +158,30 @@ describe('欄が空でも、ほかの欄に文字があれば、欄に入った�
   })
 })
 
+describe('サーバーの本からも、著者名・出版社の名前の行を作る（#253 の直し）', () => {
+  it('著者名の欄で、データベースにだけある著者の名前の行が出る', async () => {
+    server.byQ['author:架空'] = [dbBook('架空の本', { author: '架空作家' })]
+    renderTab()
+    const author = screen.getByPlaceholderText('著者名 *')
+    fireEvent.focus(author)
+    fireEvent.change(author, { target: { value: '架空' } })
+    expect(screen.queryByRole('option', { name: '架空作家' })).toBeNull()
+    await advance(300)
+    expect(options().some(t => t === '架空作家')).toBe(true)
+  })
+
+  it('出版社の欄で、データベースにだけある出版社の名前の行が出る', async () => {
+    server.byQ['publisher:架空'] = [dbBook('架空の本', { publisher: '架空書房' })]
+    renderTab()
+    fireEvent.click(screen.getByText(/詳細設定/))
+    const pub = screen.getByPlaceholderText('出版社名')
+    fireEvent.focus(pub)
+    fireEvent.change(pub, { target: { value: '架空' } })
+    await advance(300)
+    expect(options().some(t => t === '架空書房')).toBe(true)
+  })
+})
+
 describe('本を登録したとき（Issue #253）', () => {
   function addBook(title: string, author: string, publisher: string, pages: string) {
     renderTab()

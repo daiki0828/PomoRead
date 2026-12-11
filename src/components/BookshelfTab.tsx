@@ -19,7 +19,7 @@ import {
   IconSearch,
 } from '@tabler/icons-react'
 import type { Book, BookStatus, Genre, ReadingNote, Session } from '../types'
-import { searchSuggestions, searchAuthors, searchPublishers, searchBooksBy, addUserSuggestion, readingOf, isBuiltinBook, SUGGEST_TOTAL_LIMIT, type SuggestBook } from '../suggestBooks'
+import { searchSuggestions, searchAuthors, searchPublishers, searchBooksBy, addUserSuggestion, readingOf, isBuiltinBook, mergeNames, SUGGEST_TOTAL_LIMIT, type SuggestBook } from '../suggestBooks'
 import { SuggestList, useSuggest, nameOrBookItems, type NameOrBook } from './SuggestList'
 import { useNdlSearch } from '../hooks/useNdlSearch'
 import { mergeWithNdl, rankNdlBooks, appendSuggestions } from '../lib/ndlSuggest'
@@ -194,6 +194,9 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
   const NAME_LIMIT = 3
   // 本の候補は、ほかの欄に入力済みの著者名・出版社でしぼる（著者名を先に入れたら、その著者の本だけを出す）
   const titleItems = (q: string, d: { author: string; publisher: string } = details) => searchSuggestions(q, { author: d.author, publisher: d.publisher })
+  // 名前の行: 端末で見つけた名前のあとに、サーバーから届いた本の名前を足す（文字を打ったときだけ。#253 の直し）
+  const authorNames = (q: string, books: SuggestBook[]) => (q.trim() ? mergeNames(searchAuthors(q), books, 'author') : []).slice(0, NAME_LIMIT)
+  const publisherNames = (q: string, books: SuggestBook[]) => (q.trim() ? mergeNames(searchPublishers(q), books, 'publisher') : []).slice(0, NAME_LIMIT)
   const authorItems = (q: string) => nameOrBookItems(searchAuthors(q).slice(0, NAME_LIMIT), searchBooksBy('author', q, { publisher: details.publisher }))
   const publisherItems = (q: string) => nameOrBookItems(searchPublishers(q).slice(0, NAME_LIMIT), searchBooksBy('publisher', q, { author: details.author }))
   const detailsFromSuggestion = useRef(false)
@@ -238,23 +241,23 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     if (authorServer.books.length === 0) return
     const d = detailsRef.current
     const books = appendSuggestions(searchBooksBy('author', d.author, { publisher: d.publisher }), authorServer.books, SUGGEST_TOTAL_LIMIT)
-    replaceAuthorSuggest(nameOrBookItems(searchAuthors(d.author).slice(0, NAME_LIMIT), books))
+    replaceAuthorSuggest(nameOrBookItems(authorNames(d.author, authorServer.books), books))
   }, [authorServer.books, replaceAuthorSuggest])
   const replacePublisherSuggest = publisherSuggest.replace
   useEffect(() => {
     if (publisherServer.books.length === 0) return
     const d = detailsRef.current
     const books = appendSuggestions(searchBooksBy('publisher', d.publisher, { author: d.author }), publisherServer.books, SUGGEST_TOTAL_LIMIT)
-    replacePublisherSuggest(nameOrBookItems(searchPublishers(d.publisher).slice(0, NAME_LIMIT), books))
+    replacePublisherSuggest(nameOrBookItems(publisherNames(d.publisher, publisherServer.books), books))
   }, [publisherServer.books, replacePublisherSuggest])
   // 届いている候補（サーバー・国立国会図書館）も含めて一覧を作る。変換の確定や読みの辞書の読み込みで一覧を出し直すとき、
   // 端末の候補だけで出し直して、届いた候補が消えないようにする（Issue #253）
   const titleWithFetched = (q: string, d: { author: string; publisher: string } = details) =>
     mergeWithNdl(appendSuggestions(titleItems(q, d), titleServer.books), rankNdlBooks(q, ndl.books))
   const authorWithFetched = (q: string) =>
-    nameOrBookItems(searchAuthors(q).slice(0, NAME_LIMIT), appendSuggestions(searchBooksBy('author', q, { publisher: details.publisher }), authorServer.books, SUGGEST_TOTAL_LIMIT))
+    nameOrBookItems(authorNames(q, authorServer.books), appendSuggestions(searchBooksBy('author', q, { publisher: details.publisher }), authorServer.books, SUGGEST_TOTAL_LIMIT))
   const publisherWithFetched = (q: string) =>
-    nameOrBookItems(searchPublishers(q).slice(0, NAME_LIMIT), appendSuggestions(searchBooksBy('publisher', q, { author: details.author }), publisherServer.books, SUGGEST_TOTAL_LIMIT))
+    nameOrBookItems(publisherNames(q, publisherServer.books), appendSuggestions(searchBooksBy('publisher', q, { author: details.author }), publisherServer.books, SUGGEST_TOTAL_LIMIT))
   useEffect(() => {
     // 閉じた一覧（欄から離れた・Escape・選んだ・追加した）は開き直さない
     titleRebuildRef.current = () => {
