@@ -6,7 +6,8 @@ const order = vi.fn()
 vi.mock('../lib/supabase', () => ({
   supabase: {
     auth: { getUser: () => getUser() },
-    from: () => ({ select: () => ({ eq: () => ({ order: () => order() }) }), upsert: () => Promise.resolve({ error: null }) }),
+    // 1000 行ずつ分けて読む（order を 2 回、range で範囲）
+    from: () => ({ select: () => ({ eq: () => ({ order: () => ({ order: () => ({ range: () => order() }) }) }) }), upsert: () => Promise.resolve({ error: null }) }),
   },
 }))
 

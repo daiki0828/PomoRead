@@ -151,6 +151,22 @@ function isNetworkAuthError(error: { name?: string } | null): boolean {
   return !!error && error.name !== 'AuthSessionMissingError'
 }
 
+// Supabase は 1 回の読み込みで返す行の数に上限がある（はじめは 1000 行）。
+// 1000 行ずつ分けて、全部読む。途中で失敗したら、半端な一覧は返さずに失敗を返す。
+// 分けて読むので、並び順は id まで決めて、行が抜けたり重なったりしないようにする
+const PAGE_SIZE = 1000
+type Page = PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
+async function fetchAll(page: (from: number, to: number) => Page): Promise<{ data: unknown[]; error: { message: string } | null }> {
+  const all: unknown[] = []
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await page(from, from + PAGE_SIZE - 1)
+    if (error) return { data: [], error }
+    const rows = data ?? []
+    all.push(...rows)
+    if (rows.length < PAGE_SIZE) return { data: all, error: null }
+  }
+}
+
 export async function getBooks(): Promise<Book[]> {
   const { data: { user }, error: userError } = await supabase.auth.getUser()
   if (!user) {
@@ -158,13 +174,15 @@ export async function getBooks(): Promise<Book[]> {
     return lsGetBooks()
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await fetchAll((from, to) => supabase
     .from('books')
     .select('*')
     .eq('user_id', user.id)
     .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+    .range(from, to))
   if (error) { fellBack = true; return lsGetBooks() }
-  return (data ?? []).map(r => fromRow(r as unknown as BookRow))
+  return data.map(r => fromRow(r as unknown as BookRow))
 }
 
 export async function saveBook(book: Book): Promise<void> {
@@ -218,13 +236,15 @@ export async function getSessions(): Promise<Session[]> {
     return lsGetSessions()
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await fetchAll((from, to) => supabase
     .from('sessions')
     .select('*')
     .eq('user_id', user.id)
     .order('date', { ascending: true })
+    .order('id', { ascending: true })
+    .range(from, to))
   if (error) { fellBack = true; return lsGetSessions() }
-  const sessions = (data ?? []).map(r => sessionFromRow(r as unknown as SessionRow))
+  const sessions = data.map(r => sessionFromRow(r as unknown as SessionRow))
   // 送れずに端末に残っている記録も、送り直すまでの間は一覧に出す（送れた分は二重に出さない）
   const ids = new Set(sessions.map(s => s.id))
   return [...sessions, ...lsGetSessions().filter(s => !ids.has(s.id))]
@@ -253,9 +273,14 @@ export async function getReadingNotes(): Promise<ReadingNote[]> {
     if (isNetworkAuthError(userError)) fellBack = true
     return lsGetNotes()
   }
-  const { data, error } = await supabase.from('reading_notes').select('*').eq('user_id', user.id)
+  const { data, error } = await fetchAll((from, to) => supabase
+    .from('reading_notes')
+    .select('*')
+    .eq('user_id', user.id)
+    .order('id', { ascending: true })
+    .range(from, to))
   if (error) { fellBack = true; return lsGetNotes() }
-  const notes = (data ?? []).map(r => noteFromRow(r as unknown as ReadingNoteRow))
+  const notes = data.map(r => noteFromRow(r as unknown as ReadingNoteRow))
   // 送れずに端末に残っているメモも、送り直すまでの間は出す（端末のほうが新しいので、同じ id は端末の分を使う）
   const local = lsGetNotes()
   const localIds = new Set(local.map(n => n.id))
@@ -345,9 +370,10 @@ export async function getMyProfile(userId?: string): Promise<Profile | null> {
 }
 
 export async function getAllProfiles(): Promise<Profile[]> {
-  const { data, error } = await supabase.from('profiles').select('*').order('created_at', { ascending: true })
+  const { data, error } = await fetchAll((from, to) => supabase
+    .from('profiles').select('*').order('created_at', { ascending: true }).order('id', { ascending: true }).range(from, to))
   if (error) throw new Error(error.message)
-  return (data ?? []).map(r => profileFromRow(r as unknown as ProfileRow))
+  return data.map(r => profileFromRow(r as unknown as ProfileRow))
 }
 
 export async function updateUserRole(userId: string, role: UserRole): Promise<void> {
@@ -365,18 +391,20 @@ export type AdminBook = Book & { userId: string }
 export type AdminSession = Session & { userId: string }
 
 export async function getAllBooksAdmin(): Promise<AdminBook[]> {
-  const { data, error } = await supabase.from('books').select('*').order('created_at', { ascending: true })
+  const { data, error } = await fetchAll((from, to) => supabase
+    .from('books').select('*').order('created_at', { ascending: true }).order('id', { ascending: true }).range(from, to))
   if (error) throw new Error(error.message)
-  return (data ?? []).map(r => {
+  return data.map(r => {
     const row = r as unknown as BookRow & { user_id: string }
     return { ...fromRow(row), userId: row.user_id }
   })
 }
 
 export async function getAllSessionsAdmin(): Promise<AdminSession[]> {
-  const { data, error } = await supabase.from('sessions').select('*').order('date', { ascending: true })
+  const { data, error } = await fetchAll((from, to) => supabase
+    .from('sessions').select('*').order('date', { ascending: true }).order('id', { ascending: true }).range(from, to))
   if (error) throw new Error(error.message)
-  return (data ?? []).map(r => {
+  return data.map(r => {
     const row = r as unknown as SessionRow & { user_id: string }
     return { ...sessionFromRow(row), userId: row.user_id }
   })
