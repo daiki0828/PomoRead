@@ -8,6 +8,11 @@ export function useSuggest<T>() {
 
   const show = useCallback((list: T[]) => { setItems(list); setActive(-1) }, [])
   const clear = useCallback(() => { setItems([]); setActive(-1) }, [])
+  /** 一覧を入れかえる。選んでいる行は、同じ位置に行があれば残す（下に行を足したときに選び直しにならないように） */
+  const replace = useCallback((list: T[]) => {
+    setItems(list)
+    setActive(i => (i < list.length ? i : -1))
+  }, [])
 
   /** キーを扱ったら true。候補が出ていないときは何もしない。変換中のキー（変換を確定する Enter を含む）は、扱ったことにして何もしない */
   const handleKey = (e: KeyboardEvent, pick: (item: T) => void, onEnter?: () => void): boolean => {
@@ -31,7 +36,7 @@ export function useSuggest<T>() {
     return true
   }
 
-  return { items, active, show, clear, handleKey }
+  return { items, active, show, clear, replace, handleKey }
 }
 
 interface Props<T> {
@@ -41,10 +46,12 @@ interface Props<T> {
   render: (item: T) => ReactNode
   /** 組の名前。前の候補と変わるところに見出しを出す */
   groupOf?: (item: T) => string
+  /** 一覧のいちばん下に出す注記（候補がなくても、これがあれば一覧を出す） */
+  footer?: ReactNode
 }
 
-export function SuggestList<T>({ items, active, onPick, render, groupOf }: Props<T>) {
-  if (items.length === 0) return null
+export function SuggestList<T>({ items, active, onPick, render, groupOf, footer }: Props<T>) {
+  if (items.length === 0 && !footer) return null
   return (
     <ul className="suggest-list" role="listbox">
       {items.map((item, i) => {
@@ -66,6 +73,7 @@ export function SuggestList<T>({ items, active, onPick, render, groupOf }: Props
           </Fragment>
         )
       })}
+      {footer && <li className="suggest-footer" role="presentation">{footer}</li>}
     </ul>
   )
 }

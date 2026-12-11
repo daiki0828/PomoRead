@@ -576,6 +576,13 @@ label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--color-
   border-top: 1px solid var(--color-border);
 }
 .suggest-group:first-child { border-top: none; }
+.suggest-footer {
+  padding: 6px 14px;
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+  border-top: 1px solid var(--color-border);
+}
+.suggest-footer:first-child { border-top: none; }
 .suggest-item:hover, .suggest-item.active { background: var(--accent-dim); }
 .suggest-title { font-size: 0.9rem; font-weight: 500; color: var(--color-text); }
 .suggest-meta { font-size: 0.78rem; color: var(--color-text-muted); white-space: nowrap; }

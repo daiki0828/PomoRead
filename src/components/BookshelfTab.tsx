@@ -21,6 +21,8 @@ import {
 import type { Book, BookStatus, Genre, ReadingNote, Session } from '../types'
 import { searchSuggestions, searchAuthors, searchPublishers, searchBooksBy, addUserSuggestion, addToAdminBooksCache, readingOf, type SuggestBook } from '../suggestBooks'
 import { SuggestList, useSuggest, nameOrBookItems, type NameOrBook } from './SuggestList'
+import { useNdlSearch } from '../hooks/useNdlSearch'
+import { mergeWithNdl, rankNdlBooks } from '../lib/ndlSuggest'
 import { addSuggestBook } from '../lib/db'
 import { useAuth } from '../auth/AuthContext'
 import { validateBookFields, hasErrors, formatCcode } from '../lib/validate'
@@ -153,7 +155,7 @@ function renderBook(s: SuggestBook) {
   return (
     <>
       <span className="suggest-title">{s.title}</span>
-      <span className="suggest-meta">{formatAuthor(s.author)}{s.publisher ? ` / ${s.publisher}` : ''}</span>
+      <span className="suggest-meta">{formatAuthor(s.author)}{s.publisher ? ` / ${s.publisher}` : ''}{s.fromNdl && s.totalPages ? ` / ${s.totalPages} ページ` : ''}</span>
     </>
   )
 }
@@ -209,6 +211,21 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     if (quickTitleRef.current.trim()) showTitleSuggest(searchSuggestions(quickTitleRef.current, { author: d.author, publisher: d.publisher }))
   }), [showTitleSuggest])
 
+  // 国立国会図書館サーチ（Issue #234）: タイトルの欄にいる間だけ、入力が止まったら探す。候補を選んだ直後は探さない
+  const [titleFocused, setTitleFocused] = useState(false)
+  const [pickedTitle, setPickedTitle] = useState<string | null>(null)
+  const ndl = useNdlSearch(quickTitle, details.author, titleFocused && quickTitle !== pickedTitle)
+  const replaceTitleSuggest = titleSuggest.replace
+  useEffect(() => {
+    if (ndl.books.length === 0) return
+    const d = detailsRef.current
+    const q = quickTitleRef.current
+    replaceTitleSuggest(mergeWithNdl(searchSuggestions(q, { author: d.author, publisher: d.publisher }), rankNdlBooks(q, ndl.books)))
+  }, [ndl.books, replaceTitleSuggest])
+  const titleFooter = ndl.loading
+    ? '探しています…'
+    : titleSuggest.items.some(b => b.fromNdl) ? '国立国会図書館サーチの情報を含みます' : undefined
+
   const handleTitleChange = (value: string) => {
     // 候補から入れた著者名などは、タイトルを打ち直したら消す（そのときは、しぼらずに探す）
     const fromSuggestion = detailsFromSuggestion.current
@@ -223,6 +240,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
 
   const applySuggestion = (s: SuggestBook) => {
     setQuickTitle(s.title)
+    setPickedTitle(s.title)
     setDetails(prev => ({ ...prev, author: s.author, publisher: s.publisher ?? '', genre: s.genre as Genre, totalPages: s.totalPages ?? prev.totalPages, isbn: s.isbn ?? prev.isbn, ccode: s.ccode ?? prev.ccode, catalogNumber: s.catalogNumber ?? prev.catalogNumber, ndc: s.ndc ?? prev.ndc }))
     setShowDetails(true)
     detailsFromSuggestion.current = true
@@ -461,8 +479,8 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 onChange={e => handleTitleChange(e.target.value)}
                 onCompositionEnd={e => titleSuggest.show(titleItems((e.target as HTMLInputElement).value))}
                 onKeyDown={handleKeyDown}
-                onFocus={() => { if (showOnFocus(quickTitle)) titleSuggest.show(titleItems('')) }}
-                onBlur={() => setTimeout(titleSuggest.clear, 150)}
+                onFocus={() => { setTitleFocused(true); if (showOnFocus(quickTitle)) titleSuggest.show(titleItems('')) }}
+                onBlur={() => { setTitleFocused(false); setTimeout(titleSuggest.clear, 150) }}
                 placeholder="タイトル *"
                 autoComplete="off"
               />
@@ -471,6 +489,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 active={titleSuggest.active}
                 onPick={applySuggestion}
                 render={renderBook}
+                footer={titleFooter}
               />
             </div>
             <input
