@@ -11,7 +11,7 @@ let rows: Record<string, unknown[]> = {} // 読み込み（select）で返す行
 function builder(table: string) {
   let op = 'select'
   const b: Record<string, unknown> = {}
-  for (const name of ['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'order', 'range']) {
+  for (const name of ['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'is', 'order', 'range']) {
     b[name] = (...args: unknown[]) => {
       if (['select', 'insert', 'upsert', 'update', 'delete'].includes(name)) op = name
       calls.push([table, name, args])
@@ -202,10 +202,11 @@ describe('読書メモと、集中の記録のページ・時刻（#223）', () 
     expect(list[1].endedAt).toBeUndefined()
   })
 
-  it('メモを保存すると、本人の行として upsert する', async () => {
+  // つながっているときの保存は、ほかの端末で消したメモでも書き込む（書いた時刻を空で送ると、サーバーが今の時刻で埋めて消した印を外す。Issue #242）
+  it('メモを保存すると、本人の行として upsert する（書いた時刻は空、消した印は外す）', async () => {
     await saveReadingNote(note)
     const up = calls.find(([t, op]) => t === 'reading_notes' && op === 'upsert')
-    expect(up?.[2][0]).toEqual({ id: 'n1', user_id: 'u1', book_id: 'b1', session_id: 's1', page: 120, body: '**大事**', created_at: '2026-12-10T12:00:00.000Z', updated_at: '2026-12-10T12:05:00.000Z' })
+    expect(up?.[2][0]).toEqual({ id: 'n1', user_id: 'u1', book_id: 'b1', session_id: 's1', page: 120, body: '**大事**', created_at: '2026-12-10T12:00:00.000Z', updated_at: null, deleted_at: null })
   })
 
   it('集中と関係のないメモは、session_id と page を空で送る', async () => {
@@ -220,16 +221,26 @@ describe('読書メモと、集中の記録のページ・時刻（#223）', () 
     expect(calls.some(([t, op, a]) => t === 'reading_notes' && op === 'eq' && a[0] === 'user_id' && a[1] === 'u1')).toBe(true)
   })
 
-  it('メモを消すときは、自分のメモだけに絞る', async () => {
+  it('消した印のあるメモは読み込まない', async () => {
+    await getReadingNotes()
+    expect(calls.some(([t, op, a]) => t === 'reading_notes' && op === 'is' && a[0] === 'deleted_at' && a[1] === null)).toBe(true)
+  })
+
+  // 行を消すと、ほかの端末に残っていたメモの送り直しで戻ってくる。行は残して消した印を入れる（Issue #242）
+  it('メモを消すときは、行を消さずに消した印を入れる（自分のメモだけ）', async () => {
     await deleteReadingNote('n1')
+    expect(calls.some(([t, op]) => t === 'reading_notes' && op === 'delete')).toBe(false)
+    const up = calls.find(([t, op]) => t === 'reading_notes' && op === 'update')
+    expect(up?.[2][0]).toEqual({ deleted_at: expect.any(String), body: '' })
     const eqs = calls.filter(([t, op]) => t === 'reading_notes' && op === 'eq').map(c => c[2])
     expect(eqs).toEqual([['id', 'n1'], ['user_id', 'u1']])
   })
 
-  it('本を消すと、その本のメモも消す', async () => {
+  it('本を消すと、その本のメモに消した印を入れる', async () => {
     await deleteBook('b1')
-    const del = calls.findIndex(([t, op]) => t === 'reading_notes' && op === 'delete')
-    expect(del).toBeGreaterThanOrEqual(0)
+    expect(calls.some(([t, op]) => t === 'reading_notes' && op === 'delete')).toBe(false)
+    const up = calls.find(([t, op]) => t === 'reading_notes' && op === 'update')
+    expect(up?.[2][0]).toEqual({ deleted_at: expect.any(String), body: '' })
     const eqs = calls.filter(([t, op]) => t === 'reading_notes' && op === 'eq').map(c => c[2])
     expect(eqs).toEqual([['book_id', 'b1'], ['user_id', 'u1']])
   })
@@ -252,7 +263,7 @@ describe('読書メモと、集中の記録のページ・時刻（#223）', () 
   })
 
   it('本を消すときは、先にメモを消す（メモが消せなければ本も消さず、あとでやり直せるようにする）', async () => {
-    failOn = 'reading_notes.delete'
+    failOn = 'reading_notes.update'
     await expect(deleteBook('b1')).rejects.toThrow('Failed to fetch')
     expect(calls.some(([t, op]) => t === 'books' && op === 'delete')).toBe(false)
   })

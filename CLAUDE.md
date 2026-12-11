@@ -195,6 +195,7 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
 - **タイマーの長さ**（集中・休憩）は、端末の `localStorage` の `pr_timer_durations` と、表 `user_settings` の `focus_min`・`break_min` に覚える。サーバーとのそろえ方は `src/lib/settingsSync.ts`（お祝いのオン・オフと一緒に、3 つまとめて送る）。列が空（null）なら、端末の値を送る
 - **タイマーが動いている間は画面を消さない**。オン・オフは `pr_keep_awake`（端末ごと、はじめはオン）。iPhone アプリは自前の部品 `ios/App/App/KeepAwakePlugin.swift`、Web は Screen Wake Lock（呼び出しは `src/lib/native.ts` の `setKeepAwake`）
 - **読書ノート**（Issue #223）: 集中が終わると、休憩中に「何ページまで」とメモを聞くカードを出す（`src/components/AfterFocusCard.tsx`。停止したときは記録していない最後の回に 1 枚だけ）。ページは表 `sessions` の `end_page`（と終わった時刻 `ended_at`）、メモは表 `reading_notes` に入れる。メモは 1 回の集中に 1 行（`(user_id, session_id)` で 1 つだけ）、集中と関係のないメモは `session_id` が空。本との外部キーは付けず、本を消すとアプリがその本のメモも消す
+  - メモは行ごと消さず、`deleted_at`（消した印）を入れて本文を空にする（Issue #242。ほかの端末に送れずに残っていたメモの送り直しで、消したメモが戻らないように）。読むときは印のある行を出さない。どの書き込みを通すかはトリガー `reading_notes_set_timestamps` が決める: つながっているときの保存は `updated_at` を空で送っていつも書き込み、送り直しは端末で書いた時刻を送って消した時刻より新しいときだけ書き込む。アカウントの削除は行ごと消す
   - メモの書式（見出し・太字・箇条書き・チェック・4 色のマーカー `=={"red"}…==` など）は自前の解析 `src/lib/noteMarkdown.ts` で読み、HTML は通さない（文字として出す）
   - 本棚のカードはページの操作だけ。押すと本の詳しい画面（`src/components/BookDetail.tsx`）が開き、本のメモ・読書ノート・編集・削除がある。書きかけは端末の `pr_note_drafts` に本ごとに覚える
 - 手元で `npm run build` した画面を開くと、Supabase の接続先（環境変数）がないので起動エラーになる。確かめるときは、公開用の URL とキーを環境変数で渡してビルドする

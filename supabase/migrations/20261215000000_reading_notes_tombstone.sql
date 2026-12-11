@@ -11,17 +11,21 @@
 --     （20261214000000 では新しく入れる行も今にしていたが、upsert の比べ方のために変える）
 -- アカウントの削除（delete_user_account）は、いままでどおり行ごと消す。
 --
--- 元に戻す手順:
---   DELETE FROM public.reading_notes WHERE deleted_at IS NOT NULL;
---   DROP INDEX IF EXISTS public.reading_notes_user_book_alive;
---   ALTER TABLE public.reading_notes DROP COLUMN IF EXISTS deleted_at;
---   関数 reading_notes_set_timestamps を 20261214000000_reading_notes_guards.sql の形に戻す
+-- 元に戻す手順（この順で行う。列を先に外すと、トリガーが deleted_at を読めずにメモの書き込みがすべて失敗する）:
+--   0. アプリを、この変更より前の版に戻す（新しいアプリは deleted_at を送り、読み込みでも使うため）
+--   1. 関数 reading_notes_set_timestamps を 20261214000000_reading_notes_guards.sql の形に戻す
+--   2. DELETE FROM public.reading_notes WHERE deleted_at IS NOT NULL;
+--   3. DROP INDEX IF EXISTS public.reading_notes_session_unique;
+--      CREATE UNIQUE INDEX reading_notes_session_unique ON public.reading_notes (user_id, session_id) WHERE session_id IS NOT NULL;
+--   4. ALTER TABLE public.reading_notes DROP COLUMN IF EXISTS deleted_at;
 
 ALTER TABLE public.reading_notes ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
 
--- 消していないメモを、本人の本ごとに引くため
-CREATE INDEX IF NOT EXISTS reading_notes_user_book_alive
-  ON public.reading_notes (user_id, book_id) WHERE deleted_at IS NULL;
+-- 1 回の集中に 1 行の決まりは、消していないメモだけに当てる
+-- （消した行が集中の枠を持ったままだと、ちがう id で同じ集中のメモを送ったときに、送り直し全体が失敗するため）
+DROP INDEX IF EXISTS public.reading_notes_session_unique;
+CREATE UNIQUE INDEX reading_notes_session_unique
+  ON public.reading_notes (user_id, session_id) WHERE session_id IS NOT NULL AND deleted_at IS NULL;
 
 CREATE OR REPLACE FUNCTION public.reading_notes_set_timestamps()
 RETURNS trigger

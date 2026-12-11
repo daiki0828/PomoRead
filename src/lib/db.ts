@@ -113,7 +113,12 @@ function sessionFromRow(row: SessionRow): Session {
   return s
 }
 
-function noteToRow(n: ReadingNote, userId: string) {
+/**
+ * メモの行。サーバーのトリガーが、消した印のある行に書き込むかを決める（Issue #242）。
+ * - resend: 送り直し。端末で書いた時刻を送り、消した時刻より新しいときだけ書き込ませる
+ * - それ以外: つながっているときの保存。書いた時刻を空で送り、いつも書き込ませる（印も外れる）
+ */
+function noteToRow(n: ReadingNote, userId: string, resend = false) {
   return {
     id: n.id,
     user_id: userId,
@@ -122,8 +127,14 @@ function noteToRow(n: ReadingNote, userId: string) {
     page: n.page ?? null,
     body: n.body,
     created_at: n.createdAt,
-    updated_at: n.updatedAt,
+    updated_at: resend ? n.updatedAt : null,
+    deleted_at: null,
   }
+}
+
+/** メモを消すときに送る中身。消した時刻はサーバーが入れ直す */
+function noteTombstone() {
+  return { deleted_at: new Date().toISOString(), body: '' }
 }
 
 function noteFromRow(row: ReadingNoteRow): ReadingNote {
@@ -218,9 +229,9 @@ export async function deleteBook(id: string): Promise<void> {
     lsSaveNotes(lsGetNotes().filter(n => n.bookId !== id))
     return
   }
-  // 本を消したら、その本の読書メモも消す（集中の記録は残す）。
+  // 本を消したら、その本の読書メモも消す（集中の記録は残す）。行は残して消した印を入れる（送り直しで戻らないように。Issue #242）
   // メモを先に消す。メモが消せないときは本も残し、もう一度消せるようにする（本だけ消えると、メモを探せなくなる）
-  const { error: noteError } = await supabase.from('reading_notes').delete().eq('book_id', id).eq('user_id', user.id)
+  const { error: noteError } = await supabase.from('reading_notes').update(noteTombstone()).eq('book_id', id).eq('user_id', user.id)
   if (noteError) throw new Error(noteError.message)
   const { error } = await supabase.from('books').delete().eq('id', id).eq('user_id', user.id)
   if (error) throw new Error(error.message)
@@ -277,6 +288,7 @@ export async function getReadingNotes(): Promise<ReadingNote[]> {
     .from('reading_notes')
     .select('*')
     .eq('user_id', user.id)
+    .is('deleted_at', null)
     .order('id', { ascending: true })
     .range(from, to))
   if (error) { fellBack = true; return lsGetNotes() }
@@ -312,7 +324,8 @@ export async function deleteReadingNote(id: string): Promise<void> {
     if (isNetworkAuthError(userError)) fellBack = true
     return
   }
-  const { error } = await supabase.from('reading_notes').delete().eq('id', id).eq('user_id', user.id)
+  // 行は残して消した印を入れる（ほかの端末に残っていたメモの送り直しで戻らないように。Issue #242）
+  const { error } = await supabase.from('reading_notes').update(noteTombstone()).eq('id', id).eq('user_id', user.id)
   if (error) throw new Error(error.message)
 }
 
@@ -666,8 +679,9 @@ export async function migrateLocalDataToSupabase(userId: string): Promise<void> 
   if (notes.length > 0) {
     const { error } = await supabase
       .from('reading_notes')
-      // 端末に残るメモは、送れなかった新しい書きかえだけなので、同じ id はサーバーの分を上書きする
-      .upsert(notes.map(n => noteToRow(n, userId)), { onConflict: 'id' })
+      // 端末に残るメモは、送れなかった新しい書きかえだけなので、同じ id はサーバーの分を上書きする。
+      // ただし、ほかの端末で消したメモは、消した時刻より新しく書いたときだけ戻す（サーバーのトリガーが比べる。Issue #242）
+      .upsert(notes.map(n => noteToRow(n, userId, true)), { onConflict: 'id' })
     if (error) return
     const sent = new Set(notes.map(n => n.id))
     lsSaveNotes(lsGetNotes().filter(n => !sent.has(n.id)))
