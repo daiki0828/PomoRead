@@ -52,29 +52,34 @@ interface Props<T> {
 
 export function SuggestList<T>({ items, active, onPick, render, groupOf, footer }: Props<T>) {
   if (items.length === 0 && !footer) return null
+  // 注記（「探しています…」など）は選べる行ではないので、一覧（listbox）の外に出し、変わったら読み上げる（Issue #250）
   return (
-    <ul className="suggest-list" role="listbox">
-      {items.map((item, i) => {
-        const group = groupOf?.(item)
-        return (
-          <Fragment key={i}>
-            {group && group !== (i > 0 ? groupOf?.(items[i - 1]) : undefined) && (
-              <li className="suggest-group" role="presentation">{group}</li>
-            )}
-            <li
-              role="option"
-              aria-selected={i === active}
-              className={`suggest-item${i === active ? ' active' : ''}`}
-              // 押した瞬間に入力欄のフォーカスが外れて一覧が消えないよう、mousedown で選ぶ
-              onMouseDown={e => { e.preventDefault(); onPick(item) }}
-            >
-              {render(item)}
-            </li>
-          </Fragment>
-        )
-      })}
-      {footer && <li className="suggest-footer" role="presentation">{footer}</li>}
-    </ul>
+    <div className="suggest-list">
+      {items.length > 0 && (
+        <ul className="suggest-options" role="listbox">
+          {items.map((item, i) => {
+            const group = groupOf?.(item)
+            return (
+              <Fragment key={i}>
+                {group && group !== (i > 0 ? groupOf?.(items[i - 1]) : undefined) && (
+                  <li className="suggest-group" role="presentation">{group}</li>
+                )}
+                <li
+                  role="option"
+                  aria-selected={i === active}
+                  className={`suggest-item${i === active ? ' active' : ''}`}
+                  // 押した瞬間に入力欄のフォーカスが外れて一覧が消えないよう、mousedown で選ぶ
+                  onMouseDown={e => { e.preventDefault(); onPick(item) }}
+                >
+                  {render(item)}
+                </li>
+              </Fragment>
+            )
+          })}
+        </ul>
+      )}
+      {footer && <div className="suggest-footer" role="status">{footer}</div>}
+    </div>
   )
 }
 

@@ -96,8 +96,14 @@ Deno.serve(async (req) => {
 
   if (Math.random() < PURGE_RATE) {
     const before = new Date(Date.now() - PURGE_AFTER_DAYS * 24 * 60 * 60 * 1000).toISOString()
-    const { error } = await admin.from('ndl_cache').delete().lt('fetched_at', before)
-    if (error) console.error('ndl_cache purge failed', error.message)
+    const purge = (async () => {
+      const { error } = await admin.from('ndl_cache').delete().lt('fetched_at', before)
+      if (error) console.error('ndl_cache purge failed', error.message)
+    })()
+    // 古い行を消すのは返事のあとに回す（その回の返事が遅れないように。Issue #257）。使えない環境では待ってから返す
+    const runtime = (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime
+    if (runtime) runtime.waitUntil(purge)
+    else await purge
   }
 
   return json(result)

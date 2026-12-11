@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fetchNdlBooks, resetNdlClientForTest, NDL_COOLDOWN_MS, NDL_TIMEOUT_MS, NDL_RETRY_MS } from '../lib/ndlClient'
+import { fetchNdlBooks, resetNdlClientForTest, NDL_COOLDOWN_MS, NDL_TIMEOUT_MS, NDL_RETRY_MS, NDL_CACHE_LIMIT } from '../lib/ndlClient'
 import { NDL_RSS_HAKASE, NDL_ERROR_429, xmlResponse } from './fixtures/ndlRss'
 
 const fetchMock = vi.fn()
@@ -146,6 +146,27 @@ describe('fetchNdlBooks — サーバーで貯めた答えを使う（Issue #256
     const ac = new AbortController()
     const server = vi.fn(async () => { ac.abort(); return null })
     expect(await fetchNdlBooks(q, ac.signal, server)).toEqual({ status: 'failed' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('fetchNdlBooks — 覚える数の上限（Issue #250）', () => {
+  it('覚えた結果が上限を超えたら、いちばん長く使っていないものから忘れる', async () => {
+    fetchMock.mockImplementation(ok)
+    await fetchNdlBooks({ title: '最初の本', author: '' })
+    for (let i = 0; i < NDL_CACHE_LIMIT; i++) await fetchNdlBooks({ title: `本${i}`, author: '' })
+    fetchMock.mockClear()
+    await fetchNdlBooks({ title: '最初の本', author: '' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+  it('使った結果は新しく覚え直し、忘れにくくする', async () => {
+    fetchMock.mockImplementation(ok)
+    await fetchNdlBooks({ title: '最初の本', author: '' })
+    for (let i = 0; i < NDL_CACHE_LIMIT - 1; i++) await fetchNdlBooks({ title: `本${i}`, author: '' })
+    await fetchNdlBooks({ title: '最初の本', author: '' })
+    await fetchNdlBooks({ title: 'あとの本', author: '' })
+    fetchMock.mockClear()
+    await fetchNdlBooks({ title: '最初の本', author: '' })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
