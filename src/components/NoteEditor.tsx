@@ -43,12 +43,19 @@ export default function NoteEditor({ value, onChange, placeholder, autoFocus, la
   const [menu, setMenu] = useState<'none' | 'mark' | 'more'>('none')
   const pendingSel = useRef<{ start: number; end: number } | null>(null)
 
-  // 書いた分だけ高くする（はじめは 3 行）
-  useLayoutEffect(() => {
+  // 書いた分だけ高くする（はじめは 3 行）。
+  // タイマーの画面が隠れている間に出たときなど、高さが測れない（0）ときは決めず、見えてから（フォーカスで）測り直す
+  const fitHeight = () => {
     const el = ref.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight}px`
+    const h = el.scrollHeight
+    el.style.height = h > 0 ? `${h}px` : ''
+  }
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    fitHeight()
     if (pendingSel.current) {
       el.setSelectionRange(pendingSel.current.start, pendingSel.current.end)
       pendingSel.current = null
@@ -67,9 +74,17 @@ export default function NoteEditor({ value, onChange, placeholder, autoFocus, la
     el?.focus()
   }
 
+  const closeOnEscape = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.stopPropagation()
+    setMenu('none')
+    ref.current?.focus()
+  }
+
   return (
     <div className="note-editor">
-      <div className="note-toolbar" role="toolbar" aria-label="書式">
+      {/* 矢印キーでの移動はしないので、toolbar ではなく、ふつうのまとまりにする */}
+      <div className="note-toolbar" role="group" aria-label="書式">
         <ToolButton name="太字" onClick={() => apply('bold')}><IconBold size={18} /></ToolButton>
         <ToolButton name="見出し" onClick={() => apply('heading')}><IconHeading size={18} /></ToolButton>
         <ToolButton name="箇条書き" onClick={() => apply('bullet')}><IconList size={18} /></ToolButton>
@@ -79,7 +94,7 @@ export default function NoteEditor({ value, onChange, placeholder, autoFocus, la
         <ToolButton name="その他の書式" expanded={menu === 'more'} onClick={() => setMenu(m => (m === 'more' ? 'none' : 'more'))}><IconDots size={18} /></ToolButton>
       </div>
       {menu === 'mark' && (
-        <div className="note-menu">
+        <div className="note-menu" onKeyDown={closeOnEscape}>
           {MARKS.map(m => (
             <button key={m.color} type="button" className={`note-color mark-${m.color}`} onMouseDown={e => e.preventDefault()} onClick={() => apply({ mark: m.color })}>
               {m.label}
@@ -88,7 +103,7 @@ export default function NoteEditor({ value, onChange, placeholder, autoFocus, la
         </div>
       )}
       {menu === 'more' && (
-        <div className="note-menu">
+        <div className="note-menu" onKeyDown={closeOnEscape}>
           <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => apply('ordered')}>番号つきの箇条書き</button>
           <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => apply('rule')}>区切り線</button>
         </div>
@@ -102,6 +117,7 @@ export default function NoteEditor({ value, onChange, placeholder, autoFocus, la
         placeholder={placeholder}
         autoFocus={autoFocus}
         onChange={e => onChange(e.target.value)}
+        onFocus={fitHeight}
       />
     </div>
   )

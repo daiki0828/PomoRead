@@ -67,3 +67,34 @@ describe('集中のあとのカード', () => {
     expect(memo()).toHaveValue('前に書いた分')
   })
 })
+
+describe('集中のあとのカードの小さな改善（Issue #236）', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('負の数・小数・空では、「記録」を押せない理由を出す', () => {
+    renderCard()
+    for (const [v, msg] of [['-1', '0 以上の整数'], ['12.5', '0 以上の整数'], ['', '何ページまでか']] as const) {
+      fireEvent.change(pageInput(), { target: { value: v } })
+      expect(screen.getByRole('button', { name: '記録' })).toBeDisabled()
+      expect(screen.getByText(new RegExp(msg))).toBeInTheDocument()
+    }
+  })
+
+  it('理由の文は、ページの欄の説明として読み上げられる', () => {
+    renderCard()
+    fireEvent.change(pageInput(), { target: { value: '301' } })
+    expect(pageInput()).toHaveAccessibleDescription(/300 ページまで/)
+  })
+
+  it('カードが出たことを、読み上げで知らせる', () => {
+    renderCard()
+    expect(screen.getByRole('status')).toHaveTextContent('集中が終わりました')
+  })
+
+  it('記録できなかったときは、書きかけを消さない', () => {
+    renderCard({ onSave: () => false })
+    fireEvent.change(memo(), { target: { value: '残したい' } })
+    fireEvent.click(screen.getByRole('button', { name: '記録' }))
+    expect(getDraft('b1')).toBe('残したい')
+  })
+})

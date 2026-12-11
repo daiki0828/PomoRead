@@ -147,11 +147,12 @@ export function parseNote(body: string): Block[] {
 
 /** その行（0 始まり）のチェックの印を入れかえる。チェックでない行なら変えない */
 export function toggleCheck(body: string, line: number): string {
-  const lines = body.split('\n')
+  // 読み取り（parseNote）と同じ行の数え方にするため、改行をそろえる
+  const lines = body.replace(/\r\n?/g, '\n').split('\n')
   const target = lines[line]
   if (target === undefined) return body
-  // 引用の中のチェックも入れかえられるように、行の頭の `> ` は残す
-  const m = /^((?:> ?)?- \[)([ xX])(\].*)$/.exec(target)
+  // 引用の中（重ねた引用も）のチェックも入れかえられるように、行の頭の `> ` は残す
+  const m = /^((?:> ?)*- \[)([ xX])(\].*)$/.exec(target)
   if (!m) return body
   lines[line] = m[1] + (m[2] === ' ' ? 'x' : ' ') + m[3]
   return lines.join('\n')

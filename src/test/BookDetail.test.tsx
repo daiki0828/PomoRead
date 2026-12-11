@@ -134,3 +134,33 @@ describe('本のメモが、ほかで書きかわったとき', () => {
   })
 })
 
+describe('書きかけを守る（Issue #236）', () => {
+  it('別のメモの入力欄を開いても、書いていた文は残り、開き直すと出る', () => {
+    setup()
+    fireEvent.click(within(entries()[0]).getByRole('button', { name: '直す' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: '書きかけ' } })
+    fireEvent.click(within(entries()[1]).getByRole('button', { name: 'メモを足す' }))
+    fireEvent.click(within(entries()[0]).getByRole('button', { name: '直す' }))
+    expect(screen.getByRole('textbox', { name: 'メモ' })).toHaveValue('書きかけ')
+  })
+
+  it('直している間にメモがほかで消えても、その回のメモとして保存する', () => {
+    const props = { onBack: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn(), onSaveNote: vi.fn(), onDeleteNote: vi.fn() }
+    const { rerender } = render(<BookDetail book={book} sessions={sessions} notes={notes} {...props} />)
+    fireEvent.click(within(entries()[0]).getByRole('button', { name: '直す' }))
+    rerender(<BookDetail book={book} sessions={sessions} notes={[]} {...props} />)
+    fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: '直した' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect(props.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', sessionId: 's2', page: 120, body: '直した' }))
+  })
+
+  it('本のメモを書いている途中で画面を離れても、書いた分を保存する', () => {
+    const props = { onBack: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn(), onSaveNote: vi.fn(), onDeleteNote: vi.fn() }
+    const { unmount } = render(<BookDetail book={book} sessions={sessions} notes={notes} {...props} />)
+    const memo = screen.getByRole('textbox', { name: '本のメモ' })
+    fireEvent.focus(memo)
+    fireEvent.change(memo, { target: { value: '途中まで' } })
+    unmount()
+    expect(props.onUpdate).toHaveBeenCalledWith(expect.objectContaining({ memo: '途中まで' }))
+  })
+})
