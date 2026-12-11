@@ -15,7 +15,7 @@
 - 問い合わせ先: `https://ndlsearch.ndl.go.jp/api/opensearch`、`dpid=iss-ndl-opac`・`mediatype=books`・`cnt=30`。著者名があれば `creator`
 - タイトルの欄だけ。2 文字以上、入力が 0.8 秒止まったら 1 回。同時に 1 つだけ（前は取り消す）。同じ条件は覚えてたずね直さない。429・つながらないときは何も出さず、429 のあとは 30 秒たずねない
 - 一覧: いまの候補が上、ネットの本が下。合わせて最大 15 件。見出しなし。ネットの本はページ数も出す。探している間はいちばん下に「探しています…」。ネットの本が出ているときはいちばん下に小さく「国立国会図書館サーチの情報を含みます」
-- ネットの本: ISBN のないものは出さない。タイトルが入力と同じ → 入力で始まる → 含む、同じ順位は新しい本が先
+- ネットの本: ISBN のないものは出さない。タイトルが入力と同じ → 入力で始まる → 含む、同じ順位は新しい本が先。タイトル・出版社・巻が同じなら新しい 1 冊だけ（版違いはまとめる）。巻があればタイトルのあとに半角空白で付ける（例「博士の愛した数式 2」）
 - 同じ本の見分け方: 両方に ISBN があれば ISBN。なければ、副題（` : ` から後ろ）を除いたタイトル・整えた著者名・出版社（表記の揺れは `normalize` で消す）
 - 足りない欄を埋めるのは ISBN・ページ数・タイトルの読みだけ。当たる版が 2 つ以上なら埋めない。データベースは直さない
 - 欄に入れるタイトルは副題を除いた形。著者は `dc:creator` から生年などを除いた最初の人。ページ数は `dc:extent` の最初の数
@@ -51,8 +51,8 @@
   - `interface BookLike { title: string; author: string; publisher?: string; isbn?: string }`
   - `bookKey(b: BookLike): string` — `normalize(mainTitle(title))|normalize(author)|normalize(publisher ?? '')`
   - `sameBook(a: BookLike, b: BookLike): boolean` — 両方に ISBN があれば `isbnKey` で、なければ `bookKey` で比べる
-  - `interface NdlBook { title: string; titleReading?: string; author: string; publisher: string; totalPages?: number; isbn?: string; year?: number }`（`title` は副題を除いた形、`titleReading` はひらがなで空白なし）
-  - `parseNdlRss(xml: string): NdlBook[]` — `<item>` ごとに `title`・`dcndl:titleTranscription`・最初の `dc:creator`・最初の `dc:publisher`・`dc:extent`・`dc:identifier xsi:type="dcndl:ISBN"`・`dcterms:issued`（最初の 4 桁の年）を読む。文字参照（`&amp;` `&lt;` `&gt;` `&quot;` `&#39;` `&#数字;`）を戻す。`<error>` や読めない文字列なら `[]`
+  - `interface NdlBook { title: string; titleReading?: string; author: string; publisher: string; totalPages?: number; isbn?: string; year?: number }`（`title` は副題を除いた形に、`dcndl:volume` があれば半角空白と巻を付けたもの。`titleReading` はひらがなで空白なし）
+  - `parseNdlRss(xml: string): NdlBook[]` — `<item>` ごとに `title`・`dcndl:titleTranscription`・最初の `dc:creator`・最初の `dc:publisher`・`dc:extent`・`dc:identifier xsi:type="dcndl:ISBN"`・`dcterms:issued`（最初の 4 桁の年）・`dcndl:volume` を読む。文字参照（`&amp;` `&lt;` `&gt;` `&quot;` `&#39;` `&#数字;`）を戻す。`<error>` や読めない文字列なら `[]`
   - `NDL_OPENSEARCH = 'https://ndlsearch.ndl.go.jp/api/opensearch'`
   - `ndlSearchUrl(q: { title?: string; author?: string; isbn?: string }): string` — `dpid=iss-ndl-opac&mediatype=books&cnt=30` に、空でない項目だけ `title`・`creator`・`isbn` を付ける
 
@@ -62,6 +62,7 @@
   - `ndlPages('397,7p')` → 397、`ndlPages('253p')` → 253、`ndlPages('228 pages')` → 228、`ndlPages('DVD 1枚')` → undefined
   - `isbnKey('4-10-401303-X')` と `isbnKey('9784104013035')` が等しい
   - `sameBook({title:'博士の愛した数式',author:'小川 洋子',publisher:'新潮社'}, {title:'博士の愛した数式 : 文庫',author:'小川洋子',publisher:'新潮社'})` → true。ISBN が両方あって違えば、タイトルが同じでも false
+  - 巻 `<dcndl:volume>2</dcndl:volume>` の付いた「博士の愛した数式」（大活字）は `title: '博士の愛した数式 2'`
   - `parseNdlRss` に、試した結果の 2 冊分の RSS（`博士の愛した数式`／`小川, 洋子, 1962-`／`新潮社`／`253p`／`4-10-401303-X`／`2003.8`、`AT&amp;T の話`）を渡し、`{ title:'博士の愛した数式', titleReading:'はかせのあいしたすうしき', author:'小川洋子', publisher:'新潮社', totalPages:253, isbn:'4-10-401303-X', year:2003 }` と `title:'AT&T の話'` を返す
   - `parseNdlRss('<?xml version="1.0"?><error><code>429</code></error>')` → `[]`、`parseNdlRss('not xml')` → `[]`
   - `ndlSearchUrl({ title:'こころ', author:'' })` に `creator` が付かず、`title=%E3%81%93%E3%81%93%E3%82%8D` と `dpid=iss-ndl-opac` が付く
@@ -82,13 +83,14 @@
 **Interfaces:**
 - Consumes: Task 1 の `NdlBook`・`sameBook`・`normalize`・`isbnKey`
 - Produces:
-  - `rankNdlBooks(query: string, books: NdlBook[]): NdlBook[]` — ISBN なしを除く。`normalize(title)` が `normalize(query)` と同じ=0・で始まる=1・含む=2・それ以外=3（読みでも判定）の順、同じ順位は `year` の大きい順。`title`・`publisher`・`totalPages` が同じものは最初の 1 冊だけ
+  - `rankNdlBooks(query: string, books: NdlBook[]): NdlBook[]` — ISBN なしを除く。`normalize(title)` が `normalize(query)` と同じ=0・で始まる=1・含む=2・それ以外=3（読みでも判定）の順、同じ順位は `year` の大きい順。`title`（巻を含む）・`publisher` が同じものは最初の 1 冊（いちばん新しい本）だけ
   - `ndlToSuggest(b: NdlBook): SuggestBook` — `genre: 'その他'`、`fromNdl: true`、`totalPages: b.totalPages ?? 0`
   - `mergeWithNdl(local: SuggestBook[], ndl: NdlBook[], limit = SUGGEST_TOTAL_LIMIT): SuggestBook[]` — `local` の順番は変えない。各 `local` に `sameBook` で当たる `ndl` がちょうど 1 冊なら、空の `isbn`・`totalPages`（0 か undefined）・`titleReading` だけを埋め、何か埋めたら `fromNdl: true`。その 1 冊はネットの側から除く。2 冊以上当たれば埋めず、除かない。残りのネットの本を `limit` まで後ろに足す
 
 - [ ] **Step 1: 失敗するテストを書く**
   - `rankNdlBooks('博士の愛した数式', [含むだけの本(2020), 同じ(2003), 同じ(2005), ISBNなし])` → 同じ(2005)・同じ(2003)・含む の順で、ISBN なしは入らない
-  - 同じタイトル・出版社・ページ数の 2 冊は 1 冊に、ページ数が違えば 2 冊とも残る
+  - 新潮社の「博士の愛した数式」253 ページ（2003）と 291 ページ（2005）は、2005 年の 1 冊だけ残る
+  - 大活字の「博士の愛した数式 1」「博士の愛した数式 2」は 2 冊とも残る
   - `mergeWithNdl([{こころ/夏目漱石/岩波書店, totalPages:0}], [岩波書店 438p ISBN付き 1 冊])` → 1 件目のページ数 438・ISBN 付き・`fromNdl: true`、ネットの側の同じ本は足されない
   - 入っているページ数（256）は 438 で書き換えない
   - 当たる版が 2 冊なら埋めず、2 冊ともあとに足される
