@@ -38,6 +38,9 @@ interface Props {
   label?: string
 }
 
+// サーバーの上限（reading_notes_body_length）と同じ
+export const NOTE_MAX_LENGTH = 20000
+
 export default function NoteEditor({ value, onChange, placeholder, autoFocus, label = 'メモ' }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const [menu, setMenu] = useState<'none' | 'mark' | 'more'>('none')
@@ -118,6 +121,7 @@ export default function NoteEditor({ value, onChange, placeholder, autoFocus, la
         autoFocus={autoFocus}
         onChange={e => onChange(e.target.value)}
         onFocus={fitHeight}
+        maxLength={NOTE_MAX_LENGTH}
       />
     </div>
   )

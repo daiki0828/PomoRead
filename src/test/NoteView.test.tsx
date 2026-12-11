@@ -148,3 +148,10 @@ describe('読書ノートの小さな改善（Issue #236）', () => {
     spy.mockRestore()
   })
 })
+
+describe('メモの長さの上限（Issue #237）', () => {
+  it('入力欄はサーバーと同じ 20000 文字までしか入らない', () => {
+    render(<NoteEditor value="" onChange={() => {}} label="メモ" />)
+    expect(screen.getByRole('textbox', { name: 'メモ' })).toHaveAttribute('maxLength', '20000')
+  })
+})
