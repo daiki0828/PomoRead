@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconAlertTriangle } from '@tabler/icons-react'
 import { BusyLabel } from './Busy'
@@ -25,6 +25,12 @@ export default function ConfirmDialog({
   onCancel,
 }: Props) {
   const [reason, setReason] = useState('')
+  const messageId = useId()
+  // 開いたら「キャンセル」にフォーカスを移す（読み上げでも、確認の画面にすぐ気づけるように）。理由の欄があるときはそちらを先にする
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!requireReason) cancelRef.current?.focus()
+  }, [requireReason])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -54,11 +60,11 @@ export default function ConfirmDialog({
 
   return createPortal(
     <div className="confirm-overlay" onClick={() => { if (!busy) onCancel() }}>
-      <div className="confirm-dialog" onClick={e => e.stopPropagation()}>
+      <div className="confirm-dialog" role="alertdialog" aria-modal="true" aria-describedby={messageId} onClick={e => e.stopPropagation()}>
         <div className="confirm-icon">
           <IconAlertTriangle size={24} />
         </div>
-        <p className="confirm-message">{message}</p>
+        <p className="confirm-message" id={messageId}>{message}</p>
         {requireReason && (
           <div className="confirm-reason">
             <label className="confirm-reason-label">理由（必須）</label>
@@ -74,7 +80,7 @@ export default function ConfirmDialog({
         )}
         {error && <p className="confirm-error error-shake" role="alert">{error}</p>}
         <div className="confirm-actions">
-          <button className="confirm-cancel-btn" onClick={onCancel} disabled={busy}>{cancelLabel}</button>
+          <button ref={cancelRef} className="confirm-cancel-btn" onClick={onCancel} disabled={busy}>{cancelLabel}</button>
           <button
             className={`confirm-ok-btn${danger ? ' danger' : ''}`}
             onClick={() => { void handleConfirm() }}

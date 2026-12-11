@@ -35,6 +35,22 @@ export interface Session {
   bookTitle: string
   date: string
   duration: number
+  /** その集中で、何ページまで読んだか（集中のあとのカードで記録する。記録していない回は空） */
+  endPage?: number
+  /** その集中が終わった時刻（ISO 文字列）。古い記録は空 */
+  endedAt?: string
+}
+
+/** 読書メモ。1 回の集中に 1 つ（sessionId あり）、集中と関係のないメモ（sessionId なし）は本ごとにいくつでも */
+export interface ReadingNote {
+  id: string
+  bookId: string
+  sessionId?: string
+  page?: number
+  /** 書式の記号（見出し・太字・マーカーなど）を含んだままの文章 */
+  body: string
+  createdAt: string
+  updatedAt: string
 }
 
 export interface SuggestBookDB {

@@ -40,3 +40,19 @@ describe('ConfirmDialog', () => {
     expect(onCancel).toHaveBeenCalledTimes(1)
   })
 })
+
+// 読み上げ（VoiceOver など）でも、確認の画面だと分かり、すぐ操作できるようにする（Issue #223 のレビュー）
+describe('確認の画面の読み上げ', () => {
+  it('確認の画面として読み上げられ、文が説明になる', () => {
+    render(<ConfirmDialog message="このメモを削除しますか？" confirmLabel="削除" onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(dialog).toHaveAccessibleDescription('このメモを削除しますか？')
+  })
+
+  it('開いたら「キャンセル」にフォーカスを移す', () => {
+    render(<ConfirmDialog message="消しますか？" onConfirm={vi.fn()} onCancel={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'キャンセル' })).toHaveFocus()
+  })
+})
+

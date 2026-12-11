@@ -1,0 +1,136 @@
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent, within } from '@testing-library/react'
+import BookDetail from '../components/BookDetail'
+import type { Book, ReadingNote, Session } from '../types'
+
+vi.mock('../lib/native', () => ({ nativeConfirm: vi.fn(), haptic: vi.fn() }))
+
+const book = {
+  id: 'b1', title: '星を継ぐもの', author: 'ホーガン', totalPages: 300, currentPage: 120,
+  genre: '小説', status: 'reading', sessions: 2, createdAt: '2026-12-01', memo: '全体の感想',
+} as Book
+const T = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).toISOString()
+const sessions: Session[] = [
+  { id: 's1', bookId: 'b1', bookTitle: '星を継ぐもの', date: '2026-12-09', duration: 25, endedAt: T(9, 22, 10), endPage: 80 },
+  { id: 's2', bookId: 'b1', bookTitle: '星を継ぐもの', date: '2026-12-10', duration: 25, endedAt: T(10, 21, 30), endPage: 120 },
+  { id: 's3', bookId: 'b1', bookTitle: '星を継ぐもの', date: '2026-12-08', duration: 30 },
+]
+const notes: ReadingNote[] = [
+  { id: 'n1', bookId: 'b1', sessionId: 's2', page: 120, body: '主人公が気づく\n- [ ] あとで調べる', createdAt: T(10, 21, 31), updatedAt: T(10, 21, 31) },
+]
+
+function setup(over: { notes?: ReadingNote[] } = {}) {
+  const props = {
+    onBack: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn(),
+    onSaveNote: vi.fn(), onDeleteNote: vi.fn(),
+  }
+  render(<BookDetail book={book} sessions={sessions} notes={over.notes ?? notes} {...props} />)
+  return props
+}
+const entries = () => screen.getAllByRole('article')
+
+describe('本の詳しい画面', () => {
+  it('「‹ 本棚」で戻る', () => {
+    const p = setup()
+    fireEvent.click(screen.getByRole('button', { name: /本棚/ }))
+    expect(p.onBack).toHaveBeenCalled()
+  })
+
+  it('回の見出しに、日付・時刻・分数・進んだページを出す', () => {
+    setup()
+    expect(within(entries()[0]).getByText('12/10 21:30')).toBeInTheDocument()
+    expect(within(entries()[0]).getByText('25分')).toBeInTheDocument()
+    expect(within(entries()[0]).getByText('p.80 → 120（40ページ）')).toBeInTheDocument()
+    expect(within(entries()[1]).getByText('p.80')).toBeInTheDocument()
+  })
+
+  it('終わった時刻のない古い回は、日付だけを出す', () => {
+    setup()
+    expect(within(entries()[2]).getByText('12/8')).toBeInTheDocument()
+  })
+
+  it('本のメモ（長い文章）が読書ノートの上にあり、離れると保存する', () => {
+    const p = setup()
+    const memo = screen.getByRole('textbox', { name: '本のメモ' })
+    expect(memo).toHaveValue('全体の感想')
+    fireEvent.change(memo, { target: { value: '書きかえた' } })
+    fireEvent.blur(memo)
+    expect(p.onUpdate).toHaveBeenCalledWith(expect.objectContaining({ id: 'b1', memo: '書きかえた' }))
+  })
+
+  it('メモの「直す」で入力欄が開き、保存で書きかえる', () => {
+    const p = setup()
+    fireEvent.click(within(entries()[0]).getByRole('button', { name: '直す' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: '直した' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', sessionId: 's2', body: '直した' }))
+  })
+
+  it('メモの「消す」は、確認の画面のあとで消す', () => {
+    const p = setup()
+    fireEvent.click(within(entries()[0]).getByRole('button', { name: '消す' }))
+    expect(p.onDeleteNote).not.toHaveBeenCalled()
+    const dialog = within(document.querySelector('.confirm-overlay') as HTMLElement)
+    fireEvent.click(dialog.getByRole('button', { name: '削除' }))
+    expect(p.onDeleteNote).toHaveBeenCalledWith('n1')
+  })
+
+  it('メモのない回の「メモを足す」で、その回のメモを作る', () => {
+    const p = setup()
+    fireEvent.click(within(entries()[1]).getByRole('button', { name: 'メモを足す' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: '新しいメモ' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'note-s1', bookId: 'b1', sessionId: 's1', page: 80, body: '新しいメモ' }))
+  })
+
+  it('「この本のメモを足す」で、集中と関係のないメモを作る', () => {
+    const p = setup()
+    fireEvent.click(screen.getByRole('button', { name: 'この本のメモを足す' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: '登場人物の整理' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    const saved = p.onSaveNote.mock.calls[0][0]
+    expect(saved).toMatchObject({ bookId: 'b1', body: '登場人物の整理' })
+    expect(saved.sessionId).toBeUndefined()
+  })
+
+  it('チェックを押すと、印を入れかえて保存する', () => {
+    const p = setup()
+    fireEvent.click(within(entries()[0]).getByRole('checkbox'))
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', body: '主人公が気づく\n- [x] あとで調べる' }))
+  })
+
+  it('「メモのある回だけ」で絞れる', () => {
+    setup()
+    expect(entries()).toHaveLength(3)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'メモのある回だけ' }))
+    expect(entries()).toHaveLength(1)
+  })
+
+  it('集中の記録を消すボタンはない', () => {
+    setup()
+    expect(within(entries()[1]).queryByRole('button', { name: /消す|削除/ })).toBeNull()
+  })
+
+  it('「削除」と「編集」は、親に知らせる', () => {
+    const p = setup()
+    fireEvent.click(screen.getByRole('button', { name: '削除' }))
+    fireEvent.click(screen.getByRole('button', { name: '編集' }))
+    expect(p.onDelete).toHaveBeenCalled()
+    expect(p.onEdit).toHaveBeenCalled()
+  })
+})
+
+describe('本のメモが、ほかで書きかわったとき', () => {
+  it('開いている間に本のメモが変わったら、欄も新しい値を出し、離れても古い値で上書きしない', () => {
+    const onUpdate = vi.fn()
+    const props = { sessions, notes, onBack: vi.fn(), onUpdate, onDelete: vi.fn(), onEdit: vi.fn(), onSaveNote: vi.fn(), onDeleteNote: vi.fn() }
+    const { rerender } = render(<BookDetail book={book} {...props} />)
+    rerender(<BookDetail book={{ ...book, memo: 'ほかで書いた' }} {...props} />)
+    const memo = screen.getByRole('textbox', { name: '本のメモ' })
+    expect(memo).toHaveValue('ほかで書いた')
+    fireEvent.focus(memo)
+    fireEvent.blur(memo)
+    expect(onUpdate).not.toHaveBeenCalled()
+  })
+})
+

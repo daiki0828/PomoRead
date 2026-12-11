@@ -35,8 +35,8 @@ vi.mock('../lib/supabase', () => ({
 }))
 vi.mock('../lib/japanese', () => ({ readingFor: () => Promise.resolve(undefined) }))
 
-import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getUserSettings, saveUserSettings } from '../lib/db'
-import type { AdminAction, Session } from '../types'
+import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getUserSettings, saveUserSettings, getReadingNotes, saveReadingNote, deleteReadingNote } from '../lib/db'
+import type { AdminAction, ReadingNote, Session } from '../types'
 
 const session: Session = { id: 's1', bookId: 'b1', bookTitle: '本', date: '2026-12-09', duration: 1500 }
 const action: AdminAction = {
@@ -107,7 +107,7 @@ describe('書き込みが成功したとき', () => {
   it('集中の記録は、ログインしている人の記録として送る', async () => {
     await saveSession(session)
     const up = calls.find(([t, op]) => t === 'sessions' && op === 'upsert')
-    expect(up?.[2][0]).toEqual({ id: 's1', user_id: 'u1', book_id: 'b1', book_title: '本', date: '2026-12-09', duration: 1500 })
+    expect(up?.[2][0]).toEqual({ id: 's1', user_id: 'u1', book_id: 'b1', book_title: '本', date: '2026-12-09', duration: 1500, end_page: null, ended_at: null })
   })
 
   it('本の削除は、自分の本だけに絞る', async () => {
@@ -179,5 +179,89 @@ describe('端末をまたいでそろえる設定（user_settings）', () => {
   it('保存に失敗したら、失敗を伝える', async () => {
     failOn = 'user_settings.upsert'
     await expect(saveUserSettings('u1', { celebrate: true })).rejects.toThrow('Failed to fetch')
+  })
+})
+
+const note: ReadingNote = { id: 'n1', bookId: 'b1', sessionId: 's1', page: 120, body: '**大事**', createdAt: '2026-12-10T12:00:00.000Z', updatedAt: '2026-12-10T12:05:00.000Z' }
+
+describe('読書メモと、集中の記録のページ・時刻（#223）', () => {
+  it('集中の記録に、何ページまでと終わった時刻も送る', async () => {
+    await saveSession({ ...session, endPage: 120, endedAt: '2026-12-10T12:30:00.000Z' })
+    const up = calls.find(([t, op]) => t === 'sessions' && op === 'upsert')
+    expect(up?.[2][0]).toMatchObject({ end_page: 120, ended_at: '2026-12-10T12:30:00.000Z' })
+  })
+
+  it('読み込んだ集中の記録に、何ページまでと時刻が入る（空なら入らない）', async () => {
+    rows = { sessions: [
+      { id: 's1', book_id: 'b1', book_title: '本', date: '2026-12-10', duration: 25, end_page: 120, ended_at: '2026-12-10T12:30:00+00:00' },
+      { id: 's2', book_id: 'b1', book_title: '本', date: '2026-12-09', duration: 25, end_page: null, ended_at: null },
+    ] }
+    const list = await getSessions()
+    expect(list[0]).toMatchObject({ endPage: 120, endedAt: '2026-12-10T12:30:00+00:00' })
+    expect(list[1].endPage).toBeUndefined()
+    expect(list[1].endedAt).toBeUndefined()
+  })
+
+  it('メモを保存すると、本人の行として upsert する', async () => {
+    await saveReadingNote(note)
+    const up = calls.find(([t, op]) => t === 'reading_notes' && op === 'upsert')
+    expect(up?.[2][0]).toEqual({ id: 'n1', user_id: 'u1', book_id: 'b1', session_id: 's1', page: 120, body: '**大事**', created_at: '2026-12-10T12:00:00.000Z', updated_at: '2026-12-10T12:05:00.000Z' })
+  })
+
+  it('集中と関係のないメモは、session_id と page を空で送る', async () => {
+    await saveReadingNote({ ...note, sessionId: undefined, page: undefined })
+    const up = calls.find(([t, op]) => t === 'reading_notes' && op === 'upsert')
+    expect(up?.[2][0]).toMatchObject({ session_id: null, page: null })
+  })
+
+  it('メモを読み込む（自分の分だけ）', async () => {
+    rows = { reading_notes: [{ id: 'n1', book_id: 'b1', session_id: null, page: null, body: 'a', created_at: 'c', updated_at: 'u' }] }
+    expect(await getReadingNotes()).toEqual([{ id: 'n1', bookId: 'b1', body: 'a', createdAt: 'c', updatedAt: 'u' }])
+    expect(calls.some(([t, op, a]) => t === 'reading_notes' && op === 'eq' && a[0] === 'user_id' && a[1] === 'u1')).toBe(true)
+  })
+
+  it('メモを消すときは、自分のメモだけに絞る', async () => {
+    await deleteReadingNote('n1')
+    const eqs = calls.filter(([t, op]) => t === 'reading_notes' && op === 'eq').map(c => c[2])
+    expect(eqs).toEqual([['id', 'n1'], ['user_id', 'u1']])
+  })
+
+  it('本を消すと、その本のメモも消す', async () => {
+    await deleteBook('b1')
+    const del = calls.findIndex(([t, op]) => t === 'reading_notes' && op === 'delete')
+    expect(del).toBeGreaterThanOrEqual(0)
+    const eqs = calls.filter(([t, op]) => t === 'reading_notes' && op === 'eq').map(c => c[2])
+    expect(eqs).toEqual([['book_id', 'b1'], ['user_id', 'u1']])
+  })
+
+  it('メモの保存に失敗したら、端末に残して、送れなかったことを覚えておく', async () => {
+    failOn = 'reading_notes.upsert'
+    await saveReadingNote(note)
+    expect(usedLocalFallback()).toBe(true)
+    expect(JSON.parse(localStorage.getItem('pr_reading_notes') ?? '[]')).toEqual([note])
+  })
+
+  it('ログインしていないときは、メモを端末に保存する（同じ id は置きかえる）', async () => {
+    user = null
+    await saveReadingNote(note)
+    await saveReadingNote({ ...note, body: '直した' })
+    expect(JSON.parse(localStorage.getItem('pr_reading_notes') ?? '[]')).toEqual([{ ...note, body: '直した' }])
+    expect(await getReadingNotes()).toEqual([{ ...note, body: '直した' }])
+    await deleteReadingNote('n1')
+    expect(JSON.parse(localStorage.getItem('pr_reading_notes') ?? '[]')).toEqual([])
+  })
+
+  it('本を消すときは、先にメモを消す（メモが消せなければ本も消さず、あとでやり直せるようにする）', async () => {
+    failOn = 'reading_notes.delete'
+    await expect(deleteBook('b1')).rejects.toThrow('Failed to fetch')
+    expect(calls.some(([t, op]) => t === 'books' && op === 'delete')).toBe(false)
+  })
+
+  it('ログインしていないときに本を消すと、その本のメモも端末から消す', async () => {
+    user = null
+    await saveReadingNote(note)
+    await saveReadingNote({ ...note, id: 'n2', bookId: 'b2', sessionId: undefined })
+    await deleteBook('b1')
+    expect(JSON.parse(localStorage.getItem('pr_reading_notes') ?? '[]').map((n: ReadingNote) => n.id)).toEqual(['n2'])
   })
 })

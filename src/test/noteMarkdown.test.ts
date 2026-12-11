@@ -1,0 +1,148 @@
+import { describe, it, expect } from 'vitest'
+import { parseNote, toggleCheck, applyFormat, type Block, type Inline } from '../lib/noteMarkdown'
+
+const text = (t: string): Inline => ({ kind: 'text', text: t })
+const para = (...inline: Inline[]): Block => ({ kind: 'paragraph', inline })
+
+describe('parseNote: ブロック', () => {
+  it('見出しの大・中・小', () => {
+    expect(parseNote('# 大\n## 中\n### 小')).toEqual([
+      { kind: 'heading', level: 1, inline: [text('大')] },
+      { kind: 'heading', level: 2, inline: [text('中')] },
+      { kind: 'heading', level: 3, inline: [text('小')] },
+    ])
+  })
+
+  it('#### 以上や、空白のない # は見出しにしない', () => {
+    expect(parseNote('#### 四')).toEqual([para(text('#### 四'))])
+    expect(parseNote('#タグ')).toEqual([para(text('#タグ'))])
+  })
+
+  it('箇条書き・番号つき・チェックリスト', () => {
+    expect(parseNote('- a\n- b')).toEqual([{ kind: 'bullet', items: [[text('a')], [text('b')]] }])
+    expect(parseNote('1. a\n2. b')).toEqual([{ kind: 'ordered', items: [[text('a')], [text('b')]] }])
+    expect(parseNote('- [ ] a\n- [x] b')).toEqual([{ kind: 'check', items: [
+      { checked: false, line: 0, inline: [text('a')] },
+      { checked: true, line: 1, inline: [text('b')] },
+    ] }])
+  })
+
+  it('区切り線', () => {
+    expect(parseNote('a\n\n---\n\nb')).toEqual([para(text('a')), { kind: 'rule' }, para(text('b'))])
+  })
+
+  it('引用（中の段落にマーカーも使える）', () => {
+    expect(parseNote('> 時間は ==使い方== だ')).toEqual([{ kind: 'quote', blocks: [
+      para(text('時間は '), { kind: 'mark', color: 'yellow', children: [text('使い方')] }, text(' だ')),
+    ] }])
+  })
+
+  it('空行で段落を分け、段落の中の改行は残す', () => {
+    expect(parseNote('一行目\n二行目\n\n次の段落')).toEqual([para(text('一行目\n二行目')), para(text('次の段落'))])
+  })
+
+  it('空の文章は何も出さない', () => {
+    expect(parseNote('')).toEqual([])
+    expect(parseNote('\n\n')).toEqual([])
+  })
+})
+
+describe('parseNote: 行の中の書式', () => {
+  it('太字', () => {
+    expect(parseNote('**大事**')).toEqual([para({ kind: 'bold', children: [text('大事')] })])
+  })
+
+  it('マーカーの 4 色', () => {
+    const mark = (body: string) => (parseNote(body)[0] as { inline: Inline[] }).inline[0]
+    expect(mark('==a==')).toEqual({ kind: 'mark', color: 'yellow', children: [text('a')] })
+    expect(mark('=={"yellow"}a==')).toEqual({ kind: 'mark', color: 'yellow', children: [text('a')] })
+    expect(mark('=={"red"}a==')).toEqual({ kind: 'mark', color: 'red', children: [text('a')] })
+    expect(mark('=={"blue"}a==')).toEqual({ kind: 'mark', color: 'blue', children: [text('a')] })
+    expect(mark('=={"green"}a==')).toEqual({ kind: 'mark', color: 'green', children: [text('a')] })
+  })
+
+  it('iPhone の向きのある “” でも色の指定とみなす', () => {
+    expect(parseNote('=={“red”}a==')).toEqual([para({ kind: 'mark', color: 'red', children: [text('a')] })])
+  })
+
+  it('知らない色や崩れた指定は黄色にして、かっこの部分は文字で残す', () => {
+    expect(parseNote('=={"pink"}a==')).toEqual([para({ kind: 'mark', color: 'yellow', children: [text('{"pink"}a')] })])
+    expect(parseNote('=={red}a==')).toEqual([para({ kind: 'mark', color: 'yellow', children: [text('{red}a')] })])
+    expect(parseNote('==注意:ここ==')).toEqual([para({ kind: 'mark', color: 'yellow', children: [text('注意:ここ')] })])
+  })
+
+  it('マーカーの中の太字', () => {
+    expect(parseNote('=={"blue"}**a**==')).toEqual([para({ kind: 'mark', color: 'blue', children: [{ kind: 'bold', children: [text('a')] }] })])
+  })
+
+  it('閉じていない記号は文字のまま', () => {
+    expect(parseNote('**閉じてない')).toEqual([para(text('**閉じてない'))])
+    expect(parseNote('==閉じてない')).toEqual([para(text('==閉じてない'))])
+  })
+
+  it('HTML は文字のまま', () => {
+    expect(parseNote('<script>x</script>')).toEqual([para(text('<script>x</script>'))])
+  })
+})
+
+describe('toggleCheck', () => {
+  it('その行の [ ] と [x] を入れかえる', () => {
+    expect(toggleCheck('- [ ] a\n- [x] b', 0)).toBe('- [x] a\n- [x] b')
+    expect(toggleCheck('- [ ] a\n- [x] b', 1)).toBe('- [ ] a\n- [ ] b')
+  })
+
+  it('チェックでない行や、ない行は変えない', () => {
+    expect(toggleCheck('- a', 0)).toBe('- a')
+    expect(toggleCheck('- [ ] a', 5)).toBe('- [ ] a')
+  })
+})
+
+describe('applyFormat', () => {
+  it('太字: 選んだ文字を ** で囲む', () => {
+    expect(applyFormat('ここが大事', { start: 2, end: 4 }, 'bold')).toEqual({ body: 'ここ**が大**事', sel: { start: 4, end: 6 } })
+  })
+
+  it('太字: 選んでいなければ記号だけ入れて、間にカーソル', () => {
+    expect(applyFormat('ab', { start: 1, end: 1 }, 'bold')).toEqual({ body: 'a****b', sel: { start: 3, end: 3 } })
+  })
+
+  it('マーカー: 黄は ==…==、ほかの色は =={"red"}…== で、半角の " を使う', () => {
+    expect(applyFormat('ab', { start: 0, end: 2 }, { mark: 'yellow' }).body).toBe('==ab==')
+    expect(applyFormat('ab', { start: 0, end: 2 }, { mark: 'red' }).body).toBe('=={"red"}ab==')
+  })
+
+  it('見出し: その行の頭を # → ## → ### → なし の順に変える', () => {
+    const sel = { start: 0, end: 0 }
+    expect(applyFormat('題', sel, 'heading').body).toBe('# 題')
+    expect(applyFormat('# 題', sel, 'heading').body).toBe('## 題')
+    expect(applyFormat('## 題', sel, 'heading').body).toBe('### 題')
+    expect(applyFormat('### 題', sel, 'heading').body).toBe('題')
+    expect(applyFormat('一\n二', { start: 3, end: 3 }, 'heading').body).toBe('一\n# 二')
+  })
+
+  it('行の頭に付ける記号', () => {
+    const sel = { start: 0, end: 0 }
+    expect(applyFormat('a', sel, 'bullet').body).toBe('- a')
+    expect(applyFormat('a', sel, 'ordered').body).toBe('1. a')
+    expect(applyFormat('a', sel, 'check').body).toBe('- [ ] a')
+    expect(applyFormat('a', sel, 'quote').body).toBe('> a')
+  })
+
+  it('区切り線は新しい行に入れる', () => {
+    expect(applyFormat('a', { start: 1, end: 1 }, 'rule').body).toBe('a\n---\n')
+    expect(applyFormat('', { start: 0, end: 0 }, 'rule').body).toBe('---\n')
+  })
+})
+
+describe('リストの途中に段落があるとき（書いた順のまま）', () => {
+  it('チェックリスト・段落・チェックリストの順を保つ', () => {
+    expect(parseNote('- [ ] a\ntext\n- [ ] b').map(b => b.kind)).toEqual(['check', 'paragraph', 'check'])
+  })
+  it('箇条書き・段落・箇条書きの順を保つ', () => {
+    expect(parseNote('- a\ntext\n- b').map(b => b.kind)).toEqual(['bullet', 'paragraph', 'bullet'])
+  })
+  it('番号つき・段落・番号つきの順を保つ', () => {
+    expect(parseNote('1. a\ntext\n2. b').map(b => b.kind)).toEqual(['ordered', 'paragraph', 'ordered'])
+  })
+})
+

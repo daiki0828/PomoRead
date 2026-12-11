@@ -1,0 +1,205 @@
+// 読書メモの書式（Issue #223）。記号つきの文章を読み取り、画面に出すための形（ブロックと行の中の書式）にする。
+// HTML は作らない（画面の部品は NoteView が React の要素で組み立てる）。読み取れない記号は文字のまま残す。
+//
+// 使える書式:
+//   見出し `#`・`##`・`###` ／ 箇条書き `- ` ／ 番号つき `1. ` ／ チェック `- [ ] `・`- [x] `
+//   引用 `> ` ／ 区切り線 `---` ／ 太字 `**…**`
+//   マーカー `==…==`（黄）、`=={"red"}…==`・`=={"blue"}…==`・`=={"green"}…==`・`=={"yellow"}…==`
+
+export type MarkColor = 'yellow' | 'red' | 'blue' | 'green'
+
+export type Inline =
+  | { kind: 'text'; text: string }
+  | { kind: 'bold'; children: Inline[] }
+  | { kind: 'mark'; color: MarkColor; children: Inline[] }
+
+export type Block =
+  | { kind: 'heading'; level: 1 | 2 | 3; inline: Inline[] }
+  | { kind: 'paragraph'; inline: Inline[] }
+  | { kind: 'bullet'; items: Inline[][] }
+  | { kind: 'ordered'; items: Inline[][] }
+  | { kind: 'check'; items: { checked: boolean; line: number; inline: Inline[] }[] }
+  | { kind: 'quote'; blocks: Block[] }
+  | { kind: 'rule' }
+
+const COLORS: readonly MarkColor[] = ['yellow', 'red', 'blue', 'green']
+
+// ---- 行の中の書式 ----
+
+function pushText(out: Inline[], t: string): void {
+  if (!t) return
+  const last = out[out.length - 1]
+  if (last?.kind === 'text') last.text += t
+  else out.push({ kind: 'text', text: t })
+}
+
+/** マーカーの中身の頭にある色の指定を読む。知らない色や崩れた指定は黄色にして、中身はそのまま残す */
+function readColor(inner: string): { color: MarkColor; rest: string } {
+  // iPhone のキーボードが " を “” に変えることがあるので、どちらも受け付ける
+  const m = /^\{["“”]([a-z]+)["“”]\}/.exec(inner)
+  if (m && (COLORS as readonly string[]).includes(m[1])) {
+    return { color: m[1] as MarkColor, rest: inner.slice(m[0].length) }
+  }
+  return { color: 'yellow', rest: inner }
+}
+
+export function parseInline(s: string): Inline[] {
+  const out: Inline[] = []
+  let i = 0
+  while (i < s.length) {
+    if (s.startsWith('**', i)) {
+      const close = s.indexOf('**', i + 2)
+      if (close > i + 2) {
+        out.push({ kind: 'bold', children: parseInline(s.slice(i + 2, close)) })
+        i = close + 2
+        continue
+      }
+    }
+    if (s.startsWith('==', i)) {
+      const close = s.indexOf('==', i + 2)
+      if (close > i + 2) {
+        const { color, rest } = readColor(s.slice(i + 2, close))
+        out.push({ kind: 'mark', color, children: parseInline(rest) })
+        i = close + 2
+        continue
+      }
+    }
+    pushText(out, s[i])
+    i++
+  }
+  return out
+}
+
+// ---- ブロック ----
+
+const HEADING = /^(#{1,3}) (.*)$/
+const CHECK = /^- \[([ xX])\] ?(.*)$/
+const BULLET = /^- (.*)$/
+const ORDERED = /^\d+\. (.*)$/
+const QUOTE = /^> ?(.*)$/
+
+/** lineOffset は、引用の中で行番号をもとの文章の行番号にそろえるためのもの */
+function parseLines(lines: string[], lineOffset: number): Block[] {
+  const blocks: Block[] = []
+  let para: string[] = []
+  const flushPara = () => {
+    if (para.length) blocks.push({ kind: 'paragraph', inline: parseInline(para.join('\n')) })
+    para = []
+  }
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    // 段落を閉じてから見る（段落をはさんだリストを、前のリストにまとめないため）
+    const lastBlock = () => blocks[blocks.length - 1]
+    let m: RegExpExecArray | null
+
+    if (line.trim() === '') { flushPara(); continue }
+
+    if (QUOTE.test(line)) {
+      flushPara()
+      const start = i
+      const inner: string[] = []
+      while (i < lines.length && QUOTE.test(lines[i])) {
+        inner.push((QUOTE.exec(lines[i]) as RegExpExecArray)[1])
+        i++
+      }
+      i--
+      blocks.push({ kind: 'quote', blocks: parseLines(inner, lineOffset + start) })
+      continue
+    }
+    if (line.trim() === '---') { flushPara(); blocks.push({ kind: 'rule' }); continue }
+    if ((m = HEADING.exec(line))) {
+      flushPara()
+      blocks.push({ kind: 'heading', level: m[1].length as 1 | 2 | 3, inline: parseInline(m[2]) })
+      continue
+    }
+    if ((m = CHECK.exec(line))) {
+      flushPara()
+      const item = { checked: m[1] !== ' ', line: lineOffset + i, inline: parseInline(m[2]) }
+      const last = lastBlock()
+      if (last?.kind === 'check') last.items.push(item)
+      else blocks.push({ kind: 'check', items: [item] })
+      continue
+    }
+    if ((m = BULLET.exec(line))) {
+      flushPara()
+      const last = lastBlock()
+      if (last?.kind === 'bullet') last.items.push(parseInline(m[1]))
+      else blocks.push({ kind: 'bullet', items: [parseInline(m[1])] })
+      continue
+    }
+    if ((m = ORDERED.exec(line))) {
+      flushPara()
+      const last = lastBlock()
+      if (last?.kind === 'ordered') last.items.push(parseInline(m[1]))
+      else blocks.push({ kind: 'ordered', items: [parseInline(m[1])] })
+      continue
+    }
+    para.push(line)
+  }
+  flushPara()
+  return blocks
+}
+
+export function parseNote(body: string): Block[] {
+  return parseLines(body.replace(/\r\n?/g, '\n').split('\n'), 0)
+}
+
+/** その行（0 始まり）のチェックの印を入れかえる。チェックでない行なら変えない */
+export function toggleCheck(body: string, line: number): string {
+  const lines = body.split('\n')
+  const target = lines[line]
+  if (target === undefined) return body
+  // 引用の中のチェックも入れかえられるように、行の頭の `> ` は残す
+  const m = /^((?:> ?)?- \[)([ xX])(\].*)$/.exec(target)
+  if (!m) return body
+  lines[line] = m[1] + (m[2] === ' ' ? 'x' : ' ') + m[3]
+  return lines.join('\n')
+}
+
+// ---- 入力欄のボタン ----
+
+export type Format = 'bold' | 'heading' | 'bullet' | 'ordered' | 'check' | 'quote' | 'rule' | { mark: MarkColor }
+export interface Selection { start: number; end: number }
+
+function wrap(body: string, sel: Selection, before: string, after: string): { body: string; sel: Selection } {
+  return {
+    body: body.slice(0, sel.start) + before + body.slice(sel.start, sel.end) + after + body.slice(sel.end),
+    sel: { start: sel.start + before.length, end: sel.end + before.length },
+  }
+}
+
+function lineStart(body: string, pos: number): number {
+  return body.lastIndexOf('\n', pos - 1) + 1
+}
+
+/** 入力欄のボタンを押したときに、記号を入れた文章と、新しい選択の位置を返す */
+export function applyFormat(body: string, sel: Selection, fmt: Format): { body: string; sel: Selection } {
+  if (fmt === 'bold') return wrap(body, sel, '**', '**')
+  if (typeof fmt === 'object') return wrap(body, sel, fmt.mark === 'yellow' ? '==' : `=={"${fmt.mark}"}`, '==')
+
+  const ls = lineStart(body, sel.start)
+  if (fmt === 'heading') {
+    const rest = body.slice(ls)
+    const m = /^(#{1,3}) /.exec(rest)
+    const level = m ? m[1].length : 0
+    const next = level >= 3 ? '' : '#'.repeat(level + 1) + ' '
+    const removed = m ? m[0].length : 0
+    const delta = next.length - removed
+    return {
+      body: body.slice(0, ls) + next + rest.slice(removed),
+      sel: { start: Math.max(ls, sel.start + delta), end: Math.max(ls, sel.end + delta) },
+    }
+  }
+  if (fmt === 'rule') {
+    const before = body.slice(0, sel.start)
+    const insert = (before && !before.endsWith('\n') ? '\n' : '') + '---\n'
+    const pos = sel.start + insert.length
+    return { body: before + insert + body.slice(sel.start), sel: { start: pos, end: pos } }
+  }
+  const prefix = { bullet: '- ', ordered: '1. ', check: '- [ ] ', quote: '> ' }[fmt]
+  return {
+    body: body.slice(0, ls) + prefix + body.slice(ls),
+    sel: { start: sel.start + prefix.length, end: sel.end + prefix.length },
+  }
+}

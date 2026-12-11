@@ -340,3 +340,120 @@ describe('タイマーが動いている間は画面を消さない', () => {
     expect(setKeepAwake).toHaveBeenLastCalledWith(false)
   })
 })
+
+describe('集中のあとにページとメモを聞くカード（Issue #223）', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(new Date(2026, 10, 26, 10, 0, 0))
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  function start() {
+    const onSessionComplete = vi.fn()
+    const onRecordProgress = vi.fn()
+    render(
+      <TimerTab books={[book]} sessions={[]} onSessionComplete={onSessionComplete}
+        onStatusChange={vi.fn()} onRecordProgress={onRecordProgress} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /本を選択/ }))
+    fireEvent.click(screen.getByRole('button', { name: /テスト本/ }))
+    fireEvent.click(screen.getByRole('button', { name: /スタート/ }))
+    return { onSessionComplete, onRecordProgress }
+  }
+  const card = () => screen.queryByRole('region', { name: '読んだところの記録' })
+
+  it('集中が終わって休憩に入るとカードが出て、休憩の時間は進み続ける', () => {
+    start()
+    expect(card()).toBeNull()
+    jumpAndReturn(25 * 60 * 1000)
+    expect(card()).toBeInTheDocument()
+    jumpAndReturn(60 * 1000)
+    expect(screen.getByText('04:00')).toBeInTheDocument()
+  })
+
+  it('休憩が終わるとカードが閉じる', () => {
+    start()
+    jumpAndReturn(25 * 60 * 1000)
+    jumpAndReturn(5 * 60 * 1000)
+    expect(card()).toBeNull()
+    expect(screen.getByText('集中', { selector: '.phase-badge' })).toBeInTheDocument()
+  })
+
+  it('「記録」で、その回の id・ページ・メモを渡してカードを閉じる', () => {
+    const { onSessionComplete, onRecordProgress } = start()
+    jumpAndReturn(25 * 60 * 1000)
+    fireEvent.change(screen.getByLabelText('何ページまで'), { target: { value: '30' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: 'よかった' } })
+    fireEvent.click(screen.getByRole('button', { name: '記録' }))
+    const sessionId = onSessionComplete.mock.calls[0][1].id
+    expect(onRecordProgress).toHaveBeenCalledWith(sessionId, 30, 'よかった')
+    expect(card()).toBeNull()
+  })
+
+  it('集中の終わった時刻を、記録に入れる', () => {
+    const { onSessionComplete } = start()
+    jumpAndReturn(25 * 60 * 1000)
+    expect(onSessionComplete.mock.calls[0][1].endedAt).toBe(new Date(2026, 10, 26, 10, 25, 0).toISOString())
+  })
+
+  it('「あとで」を押した回があって停止すると、カードが 1 枚出て、いちばん最後の回に付く', () => {
+    const { onSessionComplete, onRecordProgress } = start()
+    jumpAndReturn(25 * 60 * 1000)
+    fireEvent.click(screen.getByRole('button', { name: 'あとで' }))
+    jumpAndReturn(5 * 60 * 1000)
+    jumpAndReturn(25 * 60 * 1000)
+    fireEvent.click(screen.getByRole('button', { name: 'あとで' }))
+    fireEvent.click(screen.getByRole('button', { name: '停止' }))
+    expect(screen.getAllByRole('region', { name: '読んだところの記録' })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: '記録' }))
+    expect(onRecordProgress).toHaveBeenCalledTimes(1)
+    expect(onRecordProgress.mock.calls[0][0]).toBe(onSessionComplete.mock.calls[1][1].id)
+  })
+
+  it('記録していない回がなければ、停止してもカードは出ない', () => {
+    start()
+    jumpAndReturn(25 * 60 * 1000)
+    fireEvent.click(screen.getByRole('button', { name: '記録' }))
+    fireEvent.click(screen.getByRole('button', { name: '停止' }))
+    expect(card()).toBeNull()
+  })
+
+  it('集中の途中で停止したら、カードは出ない', () => {
+    start()
+    jumpAndReturn(10 * 60 * 1000)
+    fireEvent.click(screen.getByRole('button', { name: '停止' }))
+    expect(card()).toBeNull()
+  })
+
+  it('裏にいる間に集中と休憩が終わっていたら、戻ったときにカードが 1 枚出る', () => {
+    start()
+    jumpAndReturn(40 * 60 * 1000)
+    expect(screen.getAllByRole('region', { name: '読んだところの記録' })).toHaveLength(1)
+  })
+
+  it('裏から戻って次の集中が始まっているときに読了まで記録したら、すぐにタイマーを止め、読み終えた本に記録を続けない', () => {
+    const { onSessionComplete } = start()
+    jumpAndReturn(40 * 60 * 1000)
+    expect(screen.getByText('集中', { selector: '.phase-badge' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('何ページまで'), { target: { value: '100' } })
+    fireEvent.click(screen.getByRole('button', { name: '記録' }))
+    expect(screen.getByRole('button', { name: /スタート/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /本を選択/ })).toBeInTheDocument()
+    jumpAndReturn(30 * 60 * 1000)
+    expect(onSessionComplete).toHaveBeenCalledTimes(1)
+  })
+
+  it('総ページ数まで記録したら、休憩の終わりでタイマーが止まり、本の選択が空になる', () => {
+    const { onSessionComplete } = start()
+    jumpAndReturn(25 * 60 * 1000)
+    fireEvent.change(screen.getByLabelText('何ページまで'), { target: { value: '100' } })
+    fireEvent.click(screen.getByRole('button', { name: '記録' }))
+    jumpAndReturn(5 * 60 * 1000)
+    expect(screen.getByRole('button', { name: /スタート/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /本を選択/ })).toBeInTheDocument()
+    jumpAndReturn(30 * 60 * 1000)
+    expect(onSessionComplete).toHaveBeenCalledTimes(1)
+    expect(card()).toBeNull()
+  })
+})

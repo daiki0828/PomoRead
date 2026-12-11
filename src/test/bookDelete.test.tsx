@@ -20,7 +20,11 @@ beforeEach(() => {
   nativeConfirm.mockReset()
   render(<BookshelfTab books={[book]} onAdd={vi.fn()} onUpdate={vi.fn()} onDelete={onDelete} />)
 })
-const trash = () => fireEvent.click(screen.getByTitle('削除'))
+// 削除は本の詳しい画面にある（Issue #223）。カードを開いてからゴミ箱を押す
+const trash = () => {
+  fireEvent.click(screen.getByRole('button', { name: '『白鯨（上）』を開く' }))
+  fireEvent.click(screen.getByTitle('削除'))
+}
 const dialog = () => within(document.querySelector('.confirm-overlay') as HTMLElement)
 
 describe('本の削除の確認', () => {
@@ -29,9 +33,9 @@ describe('本の削除の確認', () => {
     expect(document.querySelector('.confirm-overlay')).not.toBeNull()
     expect(onDelete).not.toHaveBeenCalled()
   })
-  it('確認の文は「『<タイトル>』を削除しますか？読書の記録は残ります。」、ボタンは「削除」と「キャンセル」', () => {
+  it('確認の文は「『<タイトル>』を削除しますか？読書の記録は残ります。読書ノートのメモは消えます。」、ボタンは「削除」と「キャンセル」', () => {
     trash()
-    expect(dialog().getByText('『白鯨（上）』を削除しますか？読書の記録は残ります。')).toBeTruthy()
+    expect(dialog().getByText('『白鯨（上）』を削除しますか？読書の記録は残ります。読書ノートのメモは消えます。')).toBeTruthy()
     expect(dialog().getByRole('button', { name: '削除' })).toBeTruthy()
     expect(dialog().getByRole('button', { name: 'キャンセル' })).toBeTruthy()
   })
@@ -40,6 +44,8 @@ describe('本の削除の確認', () => {
     fireEvent.click(dialog().getByRole('button', { name: '削除' }))
     expect(onDelete).toHaveBeenCalledWith('b1')
     expect(document.querySelector('.confirm-overlay')).toBeNull()
+    // 消したら本棚の一覧に戻る
+    expect(screen.queryByRole('button', { name: /本棚/ })).toBeNull()
   })
   it('「キャンセル」で onDelete は呼ばれない', () => {
     trash()
@@ -52,3 +58,54 @@ describe('本の削除の確認', () => {
     expect(nativeConfirm).not.toHaveBeenCalled()
   })
 })
+
+describe('本棚のカード（Issue #223）', () => {
+  it('カードにはページのスライダーと数字があり、本のメモ・編集・削除のボタンはない', () => {
+    expect(screen.getByRole('slider', { name: '白鯨（上）のページ' })).toBeTruthy()
+    expect(screen.getByText('0', { selector: '.page-current' })).toBeTruthy()
+    expect(screen.queryByTitle('削除')).toBeNull()
+    expect(screen.queryByTitle('編集')).toBeNull()
+    expect(document.querySelector('.book-memo-inline')).toBeNull()
+  })
+
+  it('カードのページの操作のほかを押すと、詳しい画面が開き、「本棚」で戻る', () => {
+    fireEvent.click(screen.getByRole('button', { name: '『白鯨（上）』を開く' }))
+    expect(screen.getByRole('heading', { name: '読書ノート' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /本棚/ }))
+    expect(screen.getByRole('slider', { name: '白鯨（上）のページ' })).toBeTruthy()
+  })
+
+  it('スライダーを動かしても、詳しい画面は開かない', () => {
+    fireEvent.change(screen.getByRole('slider', { name: '白鯨（上）のページ' }), { target: { value: '50' } })
+    expect(screen.queryByRole('heading', { name: '読書ノート' })).toBeNull()
+  })
+
+  it('詳しい画面の「編集」で入力欄が出て、保存で本を書きかえる', () => {
+    fireEvent.click(screen.getByRole('button', { name: '『白鯨（上）』を開く' }))
+    fireEvent.click(screen.getByTitle('編集'))
+    expect(screen.getByDisplayValue('白鯨（上）')).toBeTruthy()
+  })
+})
+
+describe('詳しい画面での編集と本のメモ（Issue #223 のレビュー）', () => {
+  it('編集を開いている間に本のメモを書いて、そのあと編集を保存しても、メモは戻らない', async () => {
+    const { useState } = await import('react')
+    const saved: Book[] = []
+    function Wrapper() {
+      const [books, setBooks] = useState<Book[]>([{ ...book, id: 'b9', title: '別の本', memo: '前のメモ' }])
+      return <BookshelfTab books={books} onAdd={vi.fn()} onDelete={vi.fn()}
+        onUpdate={b => { saved.push(b); setBooks(prev => prev.map(x => x.id === b.id ? b : x)) }} />
+    }
+    document.body.innerHTML = ''
+    render(<Wrapper />)
+    fireEvent.click(screen.getByRole('button', { name: '『別の本』を開く' }))
+    fireEvent.click(screen.getByTitle('編集'))
+    const memo = screen.getByRole('textbox', { name: '本のメモ' })
+    fireEvent.focus(memo)
+    fireEvent.change(memo, { target: { value: '新しいメモ' } })
+    fireEvent.blur(memo)
+    fireEvent.click(screen.getByRole('button', { name: /保存/ }))
+    expect(saved[saved.length - 1].memo).toBe('新しいメモ')
+  })
+})
+

@@ -21,8 +21,10 @@ import SplashScreen from './components/SplashScreen'
 import TutorialOverlay, { shouldShowTutorial } from './components/TutorialOverlay'
 import AuthModal from './auth/AuthModal'
 import { AuthProvider, useAuth } from './auth/AuthContext'
-import type { Book, Session } from './types'
-import { getBooks, saveBook, saveAllBooks, deleteBook, getSessions, saveSession, getSuggestBooks, usedLocalFallback, resetLocalFallback } from './lib/db'
+import type { Book, ReadingNote, Session } from './types'
+import { getBooks, saveBook, saveAllBooks, deleteBook, getSessions, saveSession, getSuggestBooks, getReadingNotes, saveReadingNote, deleteReadingNote, usedLocalFallback, resetLocalFallback } from './lib/db'
+import { recordProgress } from './lib/progress'
+import { createSerialQueue, settleAll } from './lib/serialQueue'
 import { setAdminBooksCache, SUGGEST_BOOKS, getUserSuggestions } from './suggestBooks'
 import { buildReadingIndex } from './lib/japanese'
 import { useStatusBarStyle } from './hooks/useStatusBarStyle'
@@ -37,6 +39,8 @@ function AppInner() {
   const [selectedTab, setTab] = useState<Tab>('timer')
   const [books, setBooks] = useState<Book[]>([])
   const [sessions, setSessions] = useState<Session[]>([])
+  // 読書ノートのメモ（Issue #223）
+  const [notes, setNotes] = useState<ReadingNote[]>([])
   const { current: celebration, bookChanged, sessionAdded, dismiss: dismissCelebration } = useCelebrations()
   const [theme, setTheme] = useState<Theme>(() =>
     (localStorage.getItem('pr_theme') as Theme) ?? 'system'
@@ -139,11 +143,12 @@ function AppInner() {
       setDataLoaded(true)
     }, 8000)
     resetLocalFallback()
-    Promise.all([getBooks(), getSessions(), getSuggestBooks()])
-      .then(([b, s, sb]) => {
+    Promise.all([getBooks(), getSessions(), getSuggestBooks(), getReadingNotes()])
+      .then(([b, s, sb, n]) => {
         clearTimeout(timeout)
         setBooks(b)
         setSessions(s)
+        setNotes(n)
         setAdminBooksCache(sb, user?.id)
         // サーバーに届かず端末の記録を出したときは「オフライン」にして、押すと読み込み直せるようにする
         setSyncState(usedLocalFallback() ? 'offline' : 'synced')
@@ -168,17 +173,23 @@ function AppInner() {
     localStorage.setItem('pr_theme', theme)
   }, [theme])
 
+  // 保存は 1 つずつ順に送る（同じ本や記録への保存が前後して、古い値で上書きされないように）
+  const [saveQueue] = useState(createSerialQueue)
   const withSync = useCallback(async (fn: () => Promise<void>) => {
     setSyncState('syncing')
-    resetLocalFallback()
     try {
-      await fn()
+      // 「端末に保存した」の印は、順番が来た保存ごとに数え直す
+      const fellBack = await saveQueue(async () => {
+        resetLocalFallback()
+        await fn()
+        return usedLocalFallback()
+      })
       // サーバーに届かず端末に保存したときは「オフライン」にする（次の起動・ログインで送り直す）
-      setSyncState(usedLocalFallback() ? 'offline' : 'synced')
+      setSyncState(fellBack ? 'offline' : 'synced')
     } catch {
       setSyncState('offline')
     }
-  }, [])
+  }, [saveQueue])
 
   const handleAddBook = useCallback((book: Book) => {
     setBooks(prev => [...prev, book])
@@ -193,6 +204,8 @@ function AppInner() {
 
   const handleDeleteBook = useCallback((id: string) => {
     setBooks(prev => prev.filter(b => b.id !== id))
+    // その本のメモも消える（サーバーと端末からは deleteBook が消す）
+    setNotes(prev => prev.filter(n => n.bookId !== id))
     withSync(() => deleteBook(id))
   }, [withSync])
 
@@ -206,6 +219,38 @@ function AppInner() {
       if (updatedBook) await saveBook({ ...updatedBook, sessions: updatedBook.sessions + 1 })
     })
   }, [withSync, books, sessions, sessionAdded])
+
+  // 集中のあとのカードで「記録」したとき（Issue #223）。その回のページ、本のいまのページ・状態、メモを保存する
+  const handleRecordProgress = useCallback((sessionId: string, endPage: number, body: string) => {
+    const result = recordProgress({ sessions, books, notes }, sessionId, endPage, body, new Date().toISOString())
+    if (!result) return
+    const before = books.find(b => b.id === result.book.id)
+    // 総ページ数に届いて読了になったら、お祝いを出す（設定でオンのとき）
+    bookChanged(before, result.book, sessions)
+    setSessions(prev => prev.map(s => s.id === result.session.id ? result.session : s))
+    setBooks(prev => prev.map(b => b.id === result.book.id ? result.book : b))
+    if (result.note) {
+      const note = result.note
+      setNotes(prev => [...prev.filter(n => n.id !== note.id), note])
+    }
+    // 本の保存が失敗しても、記録とメモは送る（メモだけ消えないように）
+    const note = result.note
+    withSync(() => settleAll([
+      () => saveSession(result.session),
+      () => saveBook(result.book),
+      ...(note ? [() => saveReadingNote(note)] : []),
+    ]))
+  }, [withSync, books, sessions, notes, bookChanged])
+
+  const handleSaveNote = useCallback((note: ReadingNote) => {
+    setNotes(prev => [...prev.filter(n => n.id !== note.id), note])
+    withSync(() => saveReadingNote(note))
+  }, [withSync])
+
+  const handleDeleteNote = useCallback((id: string) => {
+    setNotes(prev => prev.filter(n => n.id !== id))
+    withSync(() => deleteReadingNote(id))
+  }, [withSync])
 
   const handleStatusChange = useCallback((bookId: string, status: Book['status']) => {
     const before = books.find(b => b.id === bookId)
@@ -239,7 +284,7 @@ function AppInner() {
       <main className="app-main">
         {/* タイマーは他のタブを開いている間も動き続けるよう、消さずに隠すだけにする */}
         <div hidden={tab !== 'timer'}>
-          <TimerTab books={books} sessions={sessions} onSessionComplete={handleSessionComplete} onStatusChange={handleStatusChange} onRunningChange={setTimerRunning} />
+          <TimerTab books={books} sessions={sessions} onSessionComplete={handleSessionComplete} onStatusChange={handleStatusChange} onRunningChange={setTimerRunning} onRecordProgress={handleRecordProgress} />
         </div>
         {tab === 'bookshelf' && (
           <BookshelfTab
@@ -247,6 +292,10 @@ function AppInner() {
             onAdd={handleAddBook}
             onUpdate={handleUpdateBook}
             onDelete={handleDeleteBook}
+            sessions={sessions}
+            notes={notes}
+            onSaveNote={handleSaveNote}
+            onDeleteNote={handleDeleteNote}
           />
         )}
         {tab === 'stats' && (

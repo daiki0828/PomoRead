@@ -1,15 +1,27 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const upsert = vi.fn()
+// update(...).eq(...).is(...)/.lt(...) の呼び出しを、テーブルごとに残す偽物（await されたら結果を返す）
+const updates: { table: string; values: unknown; filters: unknown[][] }[] = []
+let updateError: { message: string } | null = null
+function updateBuilder(table: string, values: unknown) {
+  const u = { table, values, filters: [] as unknown[][] }
+  updates.push(u)
+  const b: Record<string, unknown> = {}
+  for (const name of ['eq', 'is', 'lt']) b[name] = (...args: unknown[]) => { u.filters.push([name, ...args]); return b }
+  // oxlint-disable-next-line unicorn/no-thenable
+  b.then = (resolve: (r: { error: unknown }) => unknown) => resolve({ error: updateError })
+  return b
+}
 vi.mock('../lib/supabase', () => ({
   supabase: {
-    from: vi.fn(() => ({ upsert })),
+    from: vi.fn((table: string) => ({ upsert, update: (v: unknown) => updateBuilder(table, v) })),
   },
 }))
 
 import { supabase } from '../lib/supabase'
 import { migrateLocalDataToSupabase } from '../lib/db'
-import { getBooks, saveBooks, getSessions, saveSessions } from '../storage'
+import { getBooks, saveBooks, getSessions, saveSessions, getReadingNotes, saveReadingNotes } from '../storage'
 import type { Book, Session } from '../types'
 
 const book = (id: string): Book => ({
@@ -37,6 +49,8 @@ describe('migrateLocalDataToSupabase', () => {
     localStorage.clear()
     vi.clearAllMocks()
     upsert.mockResolvedValue({ error: null })
+    updates.length = 0
+    updateError = null
   })
 
   it('端末の本と記録をアカウントへ送り、送れた分を端末から消す', async () => {
@@ -107,3 +121,72 @@ describe('migrateLocalDataToSupabase', () => {
     expect(upsert).not.toHaveBeenCalled()
   })
 })
+
+describe('migrateLocalDataToSupabase（読書メモ）', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+    upsert.mockResolvedValue({ error: null })
+  })
+
+  // 端末に残るメモは、送れなかった新しい書きかえだけなので、同じ id はサーバーの分を上書きする
+  it('端末のメモを送り、送れた分だけ端末から消す（同じ id は端末の新しい分で上書きする）', async () => {
+    saveReadingNotes([{ id: 'n1', bookId: 'b1', body: 'a', createdAt: 'c', updatedAt: 'u' }])
+    await migrateLocalDataToSupabase('u1')
+    expect(supabase.from).toHaveBeenCalledWith('reading_notes')
+    const call = upsert.mock.calls.find(c => Array.isArray(c[0]) && c[0][0]?.body === 'a')
+    expect(call?.[0][0]).toMatchObject({ id: 'n1', user_id: 'u1', book_id: 'b1', session_id: null, body: 'a' })
+    expect(call?.[1]).toEqual({ onConflict: 'id' })
+    expect(getReadingNotes()).toEqual([])
+  })
+
+  it('送れなかったら、端末に残す', async () => {
+    saveReadingNotes([{ id: 'n1', bookId: 'b1', body: 'a', createdAt: 'c', updatedAt: 'u' }])
+    upsert.mockResolvedValue({ error: { message: 'x' } })
+    await migrateLocalDataToSupabase('u1')
+    expect(getReadingNotes()).toHaveLength(1)
+  })
+})
+
+// 通信が切れている間にカードで記録したページは、サーバーにすでにある行を上書きしない送り方だと消えてしまう（Issue #223 のレビュー）
+describe('migrateLocalDataToSupabase（オフラインで記録したページ）', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+    upsert.mockResolvedValue({ error: null })
+    updates.length = 0
+    updateError = null
+  })
+
+  it('端末の記録に「何ページまで」があれば、サーバーの行がまだ空のときだけ入れる', async () => {
+    saveSessions([{ ...session('s1'), endPage: 120, endedAt: '2026-12-10T12:00:00.000Z' }])
+    await migrateLocalDataToSupabase('user-1')
+    const u = updates.find(x => x.table === 'sessions')
+    expect(u?.values).toEqual({ end_page: 120, ended_at: '2026-12-10T12:00:00.000Z' })
+    expect(u?.filters).toEqual([['eq', 'id', 's1'], ['eq', 'user_id', 'user-1'], ['is', 'end_page', null]])
+    expect(getSessions()).toEqual([])
+  })
+
+  it('端末の本のページがサーバーより進んでいれば、ページと状態を入れる', async () => {
+    saveBooks([{ ...book('b1'), currentPage: 100, status: 'done' }])
+    await migrateLocalDataToSupabase('user-1')
+    const u = updates.find(x => x.table === 'books')
+    expect(u?.values).toEqual({ current_page: 100, status: 'done' })
+    expect(u?.filters).toEqual([['eq', 'id', 'b1'], ['eq', 'user_id', 'user-1'], ['lt', 'current_page', 100]])
+  })
+
+  it('ページを入れられなかったら、端末に残して次回また送る', async () => {
+    saveSessions([{ ...session('s1'), endPage: 120 }])
+    updateError = { message: 'network error' }
+    await migrateLocalDataToSupabase('user-1')
+    expect(getSessions().map(s => s.id)).toEqual(['s1'])
+  })
+
+  it('ページのない記録や 0 ページの本では、何も足さない', async () => {
+    saveBooks([book('b1')])
+    saveSessions([session('s1')])
+    await migrateLocalDataToSupabase('user-1')
+    expect(updates).toEqual([])
+  })
+})
+
