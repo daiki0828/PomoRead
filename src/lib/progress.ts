@@ -1,4 +1,5 @@
 import type { Book, ReadingNote, Session } from '../types'
+import { sessionTime } from './readingNotebook'
 
 // 読み進めた記録（Issue #223）。本棚でページを変えたときと、集中のあとのカードで記録したときの決まり
 
@@ -64,4 +65,48 @@ export function recordProgress(
       : { id: sessionNoteId(sessionId), bookId: book.id, sessionId, page: book.currentPage, body, createdAt: now, updatedAt: now }
   }
   return { session, book, note, finished }
+}
+
+/**
+ * 本の画面で、回の「何ページまで」を入れる・直す（Issue #235）。
+ * 本のいまのページを動かすかどうかは、下のコメントの決まりによる（本棚で動かしたページを戻さないため）。
+ * その回のメモがあれば、メモのページもそろえる
+ */
+export function setSessionPage(
+  state: { sessions: Session[]; books: Book[]; notes: ReadingNote[] },
+  sessionId: string,
+  endPage: number,
+  now: string = new Date().toISOString(),
+): RecordResult | null {
+  const before = state.sessions.find(s => s.id === sessionId)
+  if (!before) return null
+  const bookBefore = state.books.find(b => b.id === before.bookId)
+  if (!bookBefore) return null
+
+  const page = bookBefore.totalPages > 0
+    ? Math.min(Math.max(0, endPage), bookBefore.totalPages)
+    : Math.max(0, endPage)
+  const session: Session = { ...before, endPage: page }
+
+  // 本のいまのページは、本棚でも動かせる。本棚で動かしたページを、回のページで昔の値に戻さないように、
+  // 本を動かすのは次のどちらかのときだけにする
+  //   1. 前からページのあった回で、それがいちばん新しい（ページのある回のうち）回で、そのページが本のいまのページと同じ
+  //      （本のいまのページを決めた回の入れ間違いを直す。小さくしてもよい）
+  //   2. ページのなかった回で、それがその本のいちばん新しい回で、入れたページが本のいまのページより大きい
+  const ordered = (list: Session[]) => list
+    .map((s, i) => ({ s: s.id === sessionId ? session : s, i }))
+    .filter(({ s }) => s.bookId === bookBefore.id)
+    .sort((a, b) => sessionTime(a.s) - sessionTime(b.s) || a.i - b.i)
+  const all = ordered(state.sessions)
+  const withPage = all.filter(({ s }) => s.endPage !== undefined && s.endPage !== null)
+  const hadPage = before.endPage !== undefined && before.endPage !== null
+  const moves = hadPage
+    ? withPage[withPage.length - 1]?.s.id === sessionId && before.endPage === bookBefore.currentPage
+    : all[all.length - 1]?.s.id === sessionId && page > bookBefore.currentPage
+  const book = moves ? applyProgress(bookBefore, page) : bookBefore
+  const finished = bookBefore.status !== 'done' && book.status === 'done'
+
+  const existing = state.notes.find(n => n.sessionId === sessionId)
+  const note = existing ? { ...existing, page, updatedAt: now } : undefined
+  return { session, book, ...(note ? { note } : {}), finished }
 }

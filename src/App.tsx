@@ -23,7 +23,7 @@ import AuthModal from './auth/AuthModal'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import type { Book, ReadingNote, Session } from './types'
 import { getBooks, saveBook, saveAllBooks, deleteBook, getSessions, saveSession, getSuggestBooks, getReadingNotes, saveReadingNote, deleteReadingNote, usedLocalFallback, resetLocalFallback } from './lib/db'
-import { recordProgress } from './lib/progress'
+import { recordProgress, setSessionPage } from './lib/progress'
 import { createSerialQueue, settleAll } from './lib/serialQueue'
 import { setAdminBooksCache, SUGGEST_BOOKS, getUserSuggestions } from './suggestBooks'
 import { buildReadingIndex } from './lib/japanese'
@@ -243,6 +243,24 @@ function AppInner() {
     return true
   }, [withSync, books, sessions, notes, bookChanged])
 
+  // 本の画面で、回の「何ページまで」を入れた・直したとき（Issue #235）
+  const handleSetPage = useCallback((sessionId: string, endPage: number) => {
+    const result = setSessionPage({ sessions, books, notes }, sessionId, endPage)
+    if (!result) return
+    const before = books.find(b => b.id === result.book.id)
+    bookChanged(before, result.book, sessions)
+    setSessions(prev => prev.map(s => s.id === result.session.id ? result.session : s))
+    setBooks(prev => prev.map(b => b.id === result.book.id ? result.book : b))
+    const note = result.note
+    if (note) setNotes(prev => prev.map(n => n.id === note.id ? note : n))
+    const bookMoved = before !== result.book
+    withSync(() => settleAll([
+      () => saveSession(result.session),
+      ...(bookMoved ? [() => saveBook(result.book)] : []),
+      ...(note ? [() => saveReadingNote(note)] : []),
+    ]))
+  }, [withSync, books, sessions, notes, bookChanged])
+
   const handleSaveNote = useCallback((note: ReadingNote) => {
     setNotes(prev => [...prev.filter(n => n.id !== note.id), note])
     withSync(() => saveReadingNote(note))
@@ -297,6 +315,7 @@ function AppInner() {
             notes={notes}
             onSaveNote={handleSaveNote}
             onDeleteNote={handleDeleteNote}
+            onSetPage={handleSetPage}
           />
         )}
         {tab === 'stats' && (
