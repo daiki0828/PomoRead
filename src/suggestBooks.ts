@@ -1,6 +1,10 @@
 import type { SuggestBookDB } from './types'
 import { getReading, buildReadingIndex } from './lib/japanese'
 import { SUGGEST_READINGS } from './data/suggestReadings'
+import { normalize } from '../supabase/functions/_shared/ndlBook.ts'
+
+/** 表記揺れ正規化（サーバーの関数と同じものを使う） */
+export { normalize }
 
 export interface SuggestBook {
   title: string
@@ -152,37 +156,6 @@ export function addToAdminBooksCache(book: SuggestBook): void {
   buildReadingIndex([book.title, book.author])
 }
 
-/** 表記揺れ正規化 */
-export function normalize(s: string): string {
-  return s
-    // 全角英数字 → 半角
-    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
-    // 半角カタカナ（濁点結合）→ 全角カタカナ
-    .replace(/ｶﾞ/g,'ガ').replace(/ｷﾞ/g,'ギ').replace(/ｸﾞ/g,'グ').replace(/ｹﾞ/g,'ゲ').replace(/ｺﾞ/g,'ゴ')
-    .replace(/ｻﾞ/g,'ザ').replace(/ｼﾞ/g,'ジ').replace(/ｽﾞ/g,'ズ').replace(/ｾﾞ/g,'ゼ').replace(/ｿﾞ/g,'ゾ')
-    .replace(/ﾀﾞ/g,'ダ').replace(/ﾁﾞ/g,'ヂ').replace(/ﾂﾞ/g,'ヅ').replace(/ﾃﾞ/g,'デ').replace(/ﾄﾞ/g,'ド')
-    .replace(/ﾊﾞ/g,'バ').replace(/ﾋﾞ/g,'ビ').replace(/ﾌﾞ/g,'ブ').replace(/ﾍﾞ/g,'ベ').replace(/ﾎﾞ/g,'ボ')
-    .replace(/ﾊﾟ/g,'パ').replace(/ﾋﾟ/g,'ピ').replace(/ﾌﾟ/g,'プ').replace(/ﾍﾟ/g,'ペ').replace(/ﾎﾟ/g,'ポ')
-    .replace(/ｳﾞ/g,'ヴ')
-    .replace(/[ｦ-ﾟ]/g, c => {
-      const map = 'ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンﾞﾟ'
-      const i = c.charCodeAt(0) - 0xFF66
-      return i >= 0 && i < map.length ? map[i] : c
-    })
-    // ヴ → ブ行（カタカナ→ひらがな変換の前に処理）
-    .replace(/ヴァ/g,'バ').replace(/ヴィ/g,'ビ').replace(/ヴェ/g,'ベ').replace(/ヴォ/g,'ボ').replace(/ヴ/g,'ブ')
-    // カタカナ → ひらがな（ひらがな・カタカナ混在での検索を統一）
-    .replace(/[ァ-ン]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60))
-    // 括弧類を除去（全角・半角・各種ブラケット）
-    .replace(/[（）()「」『』【】〔〕[\]{}｛｝]/g, '')
-    // 全角感嘆符・疑問符 → 半角
-    .replace(/[！]/g, '!').replace(/[？]/g, '?')
-    // 波ダッシュ・チルダ統一
-    .replace(/[～〜]/g, '~')
-    // スペース・中点除去
-    .replace(/[\s　・･]/g, '')
-    .toLowerCase()
-}
 
 export function getUserSuggestions(): SuggestBook[] {
   try {
