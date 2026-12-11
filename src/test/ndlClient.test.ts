@@ -96,3 +96,56 @@ describe('fetchNdlBooks', () => {
     expect(await p).toEqual({ status: 'failed' })
   })
 })
+
+describe('fetchNdlBooks — サーバーで貯めた答えを使う（Issue #256）', () => {
+  const q = { title: '三四郎', author: '' }
+  const serverBooks = [{ title: '三四郎', author: '夏目漱石', publisher: '新潮社' }]
+
+  it('サーバーが答えたら、直接はたずねずに返し、覚える', async () => {
+    const server = vi.fn(async () => ({ status: 'ok' as const, books: serverBooks }))
+    const a = await fetchNdlBooks(q, undefined, server)
+    const b = await fetchNdlBooks(q, undefined, server)
+    expect(a).toEqual({ status: 'ok', books: serverBooks })
+    expect(b).toEqual(a)
+    expect(server).toHaveBeenCalledTimes(1)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('サーバーが「混んでいる」と返したら、直接はたずねない。30 秒はサーバーにも貯めた答えだけを聞く', async () => {
+    const server = vi.fn(async () => ({ status: 'busy' as const }))
+    expect(await fetchNdlBooks(q, undefined, server)).toEqual({ status: 'busy' })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(server).toHaveBeenLastCalledWith(q, undefined, { cacheOnly: false })
+    await fetchNdlBooks({ title: 'こころ', author: '' }, undefined, server)
+    expect(server).toHaveBeenLastCalledWith({ title: 'こころ', author: '' }, undefined, { cacheOnly: true })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('サーバーを使えない（null）・つながらない（failed）ときは、直接たずねる', async () => {
+    fetchMock.mockImplementation(ok)
+    const r1 = await fetchNdlBooks({ title: '博士の', author: '' }, undefined, vi.fn(async () => null))
+    expect(r1.status).toBe('ok')
+    resetNdlClientForTest()
+    const r2 = await fetchNdlBooks({ title: '博士の', author: '' }, undefined, vi.fn(async () => ({ status: 'failed' as const })))
+    expect(r2.status).toBe('ok')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('直接たずねる休み中でも、サーバーにはたずねる（貯めた答えがあるかもしれないため）', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockImplementation(busy)
+    const p = fetchNdlBooks({ title: '博士の', author: '' })
+    await vi.advanceTimersByTimeAsync(NDL_RETRY_MS)
+    expect(await p).toEqual({ status: 'busy' })
+    const server = vi.fn(async () => ({ status: 'ok' as const, books: serverBooks }))
+    expect((await fetchNdlBooks(q, undefined, server)).status).toBe('ok')
+    expect(server).toHaveBeenCalledTimes(1)
+  })
+
+  it('取り消されたら、直接たずねる形には進まない', async () => {
+    const ac = new AbortController()
+    const server = vi.fn(async () => { ac.abort(); return null })
+    expect(await fetchNdlBooks(q, ac.signal, server)).toEqual({ status: 'failed' })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})

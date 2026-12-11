@@ -2,6 +2,8 @@ import type { Book, Session, ReadingNote, Profile, UserRole, AdminAction, AdminA
 import { getBooks as lsGetBooks, saveBooks as lsSaveBooks, getSessions as lsGetSessions, saveSessions as lsSaveSessions, getReadingNotes as lsGetNotes, saveReadingNotes as lsSaveNotes } from '../storage'
 import { supabase } from './supabase'
 import { readingFor } from './japanese'
+import type { NdlBook } from '../../supabase/functions/_shared/ndlBook.ts'
+import type { NdlQuery, NdlResult } from './ndlClient'
 
 // ---- DB row types ----
 
@@ -776,5 +778,46 @@ export async function migrateLocalDataToSupabase(userId: string): Promise<void> 
     if (error) return
     const sent = new Set(notes.map(n => n.id))
     lsSaveNotes(lsGetNotes().filter(n => !sent.has(n.id)))
+  }
+}
+
+/** 関数 ndl-search の返事の本を確かめる。おかしければ null */
+function toNdlBooks(value: unknown): NdlBook[] | null {
+  if (!Array.isArray(value)) return null
+  const books: NdlBook[] = []
+  for (const v of value) {
+    if (!v || typeof v !== 'object') return null
+    const b = v as Record<string, unknown>
+    if (typeof b.title !== 'string' || typeof b.author !== 'string' || typeof b.publisher !== 'string') return null
+    books.push({
+      title: b.title,
+      author: b.author,
+      publisher: b.publisher,
+      ...(typeof b.titleReading === 'string' ? { titleReading: b.titleReading } : {}),
+      ...(typeof b.totalPages === 'number' ? { totalPages: b.totalPages } : {}),
+      ...(typeof b.isbn === 'string' ? { isbn: b.isbn } : {}),
+      ...(typeof b.year === 'number' ? { year: b.year } : {}),
+    })
+  }
+  return books
+}
+
+/**
+ * サーバーに貯めた国立国会図書館サーチの答えを使って探す（Issue #256）。ログインしているときだけ使う。
+ * cacheOnly のときは、国立国会図書館にはたずねず貯めた答えだけを聞く。
+ * 関数を使えない・返事の形が違うときは null（呼んだ側が直接たずねる形に戻る）
+ */
+export async function searchNdlViaServer(q: NdlQuery, signal?: AbortSignal, opts: { cacheOnly: boolean } = { cacheOnly: false }): Promise<NdlResult | null> {
+  try {
+    const body = { title: q.title, author: q.author, cacheOnly: opts.cacheOnly }
+    const { data, error } = await supabase.functions.invoke('ndl-search', { body, signal, timeout: 18000 })
+    if (error || !data || typeof data !== 'object') return null
+    const d = data as Record<string, unknown>
+    if (d.status === 'busy' || d.status === 'failed') return { status: d.status }
+    if (d.status !== 'ok') return null
+    const books = toNdlBooks(d.books)
+    return books ? { status: 'ok', books } : null
+  } catch {
+    return null
   }
 }

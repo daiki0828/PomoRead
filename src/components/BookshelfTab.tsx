@@ -219,7 +219,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
   // 欄が空のまま入ったときもオンにし、ほかの欄の文字でサーバーの候補を出す（#253 の直し）。
   // 欄から離れた・Escape で閉じた・候補を選んだ・追加したら止める（打ち直せばまた探す）
   const [ndlActive, setNdlActive] = useState(false)
-  const ndl = useNdlSearch(quickTitle, details.author, ndlActive)
+  const ndl = useNdlSearch(quickTitle, details.author, ndlActive, !!user)
   // 本の候補の表（サーバー、Issue #253）: 入力が 0.3 秒止まったら探す。ログインしている人だけ（ほかの人は表を読めない）。
   // 届いた本は、端末の候補の下に足す（上の行は動かさない）。国立国会図書館サーチの本は、さらにその下
   const loggedIn = !!user
