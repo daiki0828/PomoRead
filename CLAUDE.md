@@ -192,7 +192,9 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
   - iPhone 側の動き（振動・確認画面・共有の画面・ステータスバーの色）は、テストでも PR のプレビューでも確かめられない。承認後の TestFlight で確かめる
   - `npx cap sync ios` は Node 24 以上が要る。手元の Node が古いときは `npx -y -p node@24 node node_modules/@capacitor/cli/bin/capacitor sync ios` で動かす
 - **お祝いの画面**（読了と、連続日数が 7・30・100・365 日になったとき）は、出したことを端末の `localStorage` の `pr_celebrated` に覚える。オン・オフは `pr_celebrate`（設定の画面の「お祝い」）。端末ごとなので、アプリを入れ直すと記録は消えるが、もう一度読了にするか、節目の日に最初の集中をしない限りは出ない
-- **タイマーの長さ**（集中・休憩）は、端末の `localStorage` の `pr_timer_durations` と、表 `user_settings` の `focus_min`・`break_min` に覚える。サーバーとのそろえ方は `src/lib/settingsSync.ts`（お祝いのオン・オフと一緒に、3 つまとめて送る）。列が空（null）なら、端末の値を送る
+- **タイマーの設定**（集中・休憩の長さ、長い休憩、今日の目標）は、端末の `localStorage` の `pr_timer_durations` と、表 `user_settings` の `focus_min`・`break_min`・`long_break_every`（長い休憩まで。0 はなし）・`long_break_min`（長い休憩の分）・`daily_goal`（今日の目標の回数。0 はなし）に覚える。サーバーとのそろえ方は `src/lib/settingsSync.ts`（お祝いのオン・オフと一緒に、全部まとめて送る）。列が空（null）や範囲の外なら、その項目は端末の値を送る（古いアプリが作った行のため）
+  - 長い休憩の区切り（Issue #224）は、スタートしてから停止するまでの集中の回数で数え、長い休憩に入ったら数え直す。集中中は「＋5分」（記録する長さにも足す）、休憩中は「休憩をとばす」（集中のあとのカードは閉じない）
+  - 今日の目標を達成したお祝いは、その日に 1 回だけ（`pr_celebrated` に `goal:<日付>`）
 - **タイマーが動いている間は画面を消さない**。オン・オフは `pr_keep_awake`（端末ごと、はじめはオン）。iPhone アプリは自前の部品 `ios/App/App/KeepAwakePlugin.swift`、Web は Screen Wake Lock（呼び出しは `src/lib/native.ts` の `setKeepAwake`）
 - **読書ノート**（Issue #223）: 集中が終わると、休憩中に「何ページまで」とメモを聞くカードを出す（`src/components/AfterFocusCard.tsx`。停止したときは記録していない最後の回に 1 枚だけ）。ページは表 `sessions` の `end_page`（と終わった時刻 `ended_at`）、メモは表 `reading_notes` に入れる。メモは 1 回の集中に 1 行（`(user_id, session_id)` で 1 つだけ）、集中と関係のないメモは `session_id` が空。本との外部キーは付けず、本を消すとアプリがその本のメモも消す
   - メモは行ごと消さず、`deleted_at`（消した印）を入れて本文を空にする（Issue #242。ほかの端末に送れずに残っていたメモの送り直しで、消したメモが戻らないように）。読むときは印のある行を出さない。どの書き込みを通すかはトリガー `reading_notes_set_timestamps` が決める: つながっているときの保存は `updated_at` を空で送っていつも書き込み、送り直しは端末で書いた時刻を送って消した時刻より新しいときだけ書き込む。アカウントの削除は行ごと消す

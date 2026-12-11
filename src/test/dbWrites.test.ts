@@ -152,7 +152,40 @@ describe('端末をまたいでそろえる設定（user_settings）', () => {
 
   it('行があれば、お祝いと長さを返す（長さが空なら null）', async () => {
     rows = { user_settings: [{ celebrate: false, focus_min: 40, break_min: null }] }
-    await expect(getUserSettings('u1')).resolves.toEqual({ celebrate: false, focusMin: 40, breakMin: null })
+    await expect(getUserSettings('u1')).resolves.toEqual({
+      celebrate: false, focusMin: 40, breakMin: null, longBreakEvery: null, longBreakMin: null, dailyGoal: null,
+    })
+  })
+
+  it('長い休憩まで・長い休憩の分・今日の目標の列も読む（#224）', async () => {
+    rows = { user_settings: [{ celebrate: true, focus_min: 25, break_min: 5, long_break_every: 0, long_break_min: 20, daily_goal: 6 }] }
+    await expect(getUserSettings('u1')).resolves.toEqual({
+      celebrate: true, focusMin: 25, breakMin: 5, longBreakEvery: 0, longBreakMin: 20, dailyGoal: 6,
+    })
+    const sel = calls.find(([t, op]) => t === 'user_settings' && op === 'select')
+    expect(String(sel?.[2][0])).toContain('long_break_every')
+    expect(String(sel?.[2][0])).toContain('long_break_min')
+    expect(String(sel?.[2][0])).toContain('daily_goal')
+  })
+
+  it('古い行（新しい列が null）は null のまま返す（#224）', async () => {
+    rows = { user_settings: [{ celebrate: true, focus_min: 25, break_min: 5, long_break_every: null, long_break_min: null, daily_goal: null }] }
+    const r = await getUserSettings('u1')
+    expect(r).toMatchObject({ longBreakEvery: null, longBreakMin: null, dailyGoal: null })
+  })
+
+  it('渡した新しい項目だけを送る（#224）', async () => {
+    await saveUserSettings('u1', { dailyGoal: 3 })
+    const up = calls.find(([t, op]) => t === 'user_settings' && op === 'upsert')
+    expect(up?.[2][0]).toMatchObject({ user_id: 'u1', daily_goal: 3 })
+    expect(up?.[2][0]).not.toHaveProperty('long_break_every')
+    expect(up?.[2][0]).not.toHaveProperty('long_break_min')
+  })
+
+  it('長い休憩の 2 つも、渡せば送る（#224）', async () => {
+    await saveUserSettings('u1', { longBreakEvery: 0, longBreakMin: 20 })
+    const up = calls.find(([t, op]) => t === 'user_settings' && op === 'upsert')
+    expect(up?.[2][0]).toMatchObject({ long_break_every: 0, long_break_min: 20 })
   })
 
   it('読み込みに失敗したら、失敗を伝える', async () => {

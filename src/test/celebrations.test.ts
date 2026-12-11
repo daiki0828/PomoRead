@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import {
   bookDoneCelebration, streakCelebration, markCelebrated, isCelebrateEnabled, setCelebrateEnabled,
+  goalCelebration, celebrationText,
 } from '../lib/celebrations'
+import { DEFAULT_DURATIONS, setTimerDurations } from '../lib/timerSettings'
 import { useCelebrations } from '../hooks/useCelebrations'
 import type { Book, Session } from '../types'
 
@@ -97,6 +99,52 @@ describe('設定と保存', () => {
     expect(c).not.toBeNull()
     expect(() => markCelebrated(c!)).not.toThrow()
     expect(() => setCelebrateEnabled(false)).not.toThrow()
+  })
+})
+
+describe('今日の目標のお祝い（#224）', () => {
+  const day = (k: number, date = '2026-12-11') => Array.from({ length: k }, () => s(date, 25))
+
+  it('目標 3 で、その日の 3 回目の記録でお祝い。count 3・totalMin は合計', () => {
+    const c = goalCelebration([...day(2), s('2026-12-10')], s('2026-12-11', 30), 3)
+    expect(c).toEqual({ kind: 'goal', date: '2026-12-11', goal: 3, count: 3, totalMin: 80 })
+  })
+
+  it('2 回目ではお祝いなし、4 回目でもなし（その日はもう出した）', () => {
+    expect(goalCelebration(day(1), s('2026-12-11'), 3)).toBeNull()
+    const c = goalCelebration(day(2), s('2026-12-11'), 3)
+    markCelebrated(c!)
+    expect(goalCelebration(day(3), s('2026-12-11'), 3)).toBeNull()
+  })
+
+  it('目標を下げたあとの次の記録で 1 回だけ', () => {
+    const c = goalCelebration(day(5), s('2026-12-11'), 3)
+    expect(c).toMatchObject({ kind: 'goal', goal: 3, count: 6 })
+    markCelebrated(c!)
+    expect(goalCelebration(day(6), s('2026-12-11'), 3)).toBeNull()
+  })
+
+  it('次の日は、また出る', () => {
+    markCelebrated(goalCelebration(day(2), s('2026-12-11'), 3)!)
+    expect(goalCelebration(day(2, '2026-12-12'), s('2026-12-12'), 3)).toMatchObject({ date: '2026-12-12' })
+  })
+
+  it('目標なし（0）・お祝いオフなら null', () => {
+    expect(goalCelebration(day(5), s('2026-12-11'), 0)).toBeNull()
+    setCelebrateEnabled(false)
+    expect(goalCelebration(day(5), s('2026-12-11'), 3)).toBeNull()
+  })
+
+  it('共有の文', () => {
+    expect(celebrationText({ kind: 'goal', date: '2026-12-11', goal: 6, count: 6, totalMin: 150 }))
+      .toBe('今日の読書の目標（6 回）を達成しました #PomoRead #読書 #読書記録')
+  })
+
+  it('useCelebrations: 記録を足したとき、端末の目標でお祝いを並べる', () => {
+    setTimerDurations({ ...DEFAULT_DURATIONS, dailyGoal: 2 })
+    const { result } = renderHook(() => useCelebrations())
+    act(() => result.current.sessionAdded(day(1), s('2026-12-11')))
+    expect(result.current.current).toMatchObject({ kind: 'goal', goal: 2, count: 2 })
   })
 })
 
