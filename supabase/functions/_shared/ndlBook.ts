@@ -14,7 +14,7 @@ export function normalize(s: string): string {
     .replace(/ﾊﾟ/g,'パ').replace(/ﾋﾟ/g,'ピ').replace(/ﾌﾟ/g,'プ').replace(/ﾍﾟ/g,'ペ').replace(/ﾎﾟ/g,'ポ')
     .replace(/ｳﾞ/g,'ヴ')
     .replace(/[ｦ-ﾟ]/g, c => {
-      const map = 'ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンﾞﾟ'
+      const map = 'ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワンﾞﾟ'
       const i = c.charCodeAt(0) - 0xFF66
       return i >= 0 && i < map.length ? map[i] : c
     })
