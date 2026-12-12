@@ -272,4 +272,33 @@ if [ "$LEFT" != 0 ] || [ "$FN" != 0 ]; then echo "NG: 戻したあとに列 $LEF
 echo "OK: 元に戻せた（行は $ROWS 件のまま）"
 psql -f "$MIG" >/dev/null
 echo "OK: 戻したあとにもう一度流せた"
+# 6. 約 1000 冊を足すマイグレーション（20261222000000）: 承認済み・印つきで入り、2 回流しても増えず、元に戻せるか
+ADD=$ROOT/supabase/migrations/20261222000000_suggest_books_add_1000.sql
+count_added() { psql -c "SELECT count(*) FROM public.suggest_books_added_253"; }
+# 上の 5 で列を消して作り直したので、足した行を一度消してから流し直す
+psql <<'SQL'
+DELETE FROM public.suggest_books WHERE id IN (SELECT id FROM public.suggest_books_added_253);
+DROP TABLE public.suggest_books_added_253;
+SQL
+psql -f "$ADD" >/dev/null
+N1=$(count_added)
+[ "$N1" -gt 900 ] || { echo "NG: 足した行が少ない ($N1)"; exit 1; }
+BAD=$(psql -c "SELECT count(*) FROM public.suggest_books WHERE id IN (SELECT id FROM public.suggest_books_added_253) AND (status <> 'approved' OR title_reading IS NULL OR author_reading IS NULL)")
+[ "$BAD" = 0 ] || { echo "NG: 承認済みでない・読みのない行がある ($BAD)"; exit 1; }
+FEAT=$(psql -c "SELECT count(*) FROM public.suggest_books WHERE featured")
+[ "$FEAT" -gt 200 ] || { echo "NG: 有名な本の印が少ない ($FEAT)"; exit 1; }
+psql -f "$ADD" >/dev/null
+TOTAL1=$(psql -c "SELECT count(*) FROM public.suggest_books")
+psql -f "$ADD" >/dev/null
+[ "$(psql -c "SELECT count(*) FROM public.suggest_books")" = "$TOTAL1" ] || { echo "NG: 2 回流すと行が増えた"; exit 1; }
+psql <<'SQL'
+DELETE FROM public.suggest_books WHERE id IN (SELECT id FROM public.suggest_books_added_253);
+UPDATE public.suggest_books SET featured = false WHERE featured;
+DROP TABLE IF EXISTS public.suggest_books_added_253;
+SQL
+[ "$(psql -c "SELECT count(*) FROM public.suggest_books")" = "$((TOTAL1 - N1))" ] || { echo "NG: 元に戻すと行の数が合わない"; exit 1; }
+psql -f "$ADD" >/dev/null
+[ "$(count_added)" = "$N1" ] || { echo "NG: 戻したあとに流すと数が違う"; exit 1; }
+echo "OK: 約 1000 冊を足せた（$N1 行。2 回流しても増えない・元に戻せる）"
+
 echo "すべて OK"
