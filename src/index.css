@@ -2435,3 +2435,16 @@ button.note-tag:hover { background: var(--accent-light); color: #fff; }
   border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--color-text);
 }
 .note-chapter:hover, .note-chapter:focus { border-color: var(--color-border); background: var(--color-surface); }
+
+/* 読書ノートの絞り込みの帯と章のまとまり（Issue #229） */
+.notebook-filters { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
+.notebook-filters::-webkit-scrollbar { display: none; }
+.notebook-filters button {
+  flex: none; border: 1px solid var(--color-border); border-radius: 999px; padding: 4px 12px;
+  background: var(--color-surface); color: var(--color-text); font-size: 0.85rem; cursor: pointer; white-space: nowrap;
+}
+.notebook-filters button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.notebook-filters .notebook-filter-tag { color: var(--accent); }
+.notebook-filters .notebook-filter-tag[aria-pressed="true"] { color: #fff; }
+.notebook-chapter { margin-bottom: 12px; }
+.notebook-chapter-title { margin: 12px 0 6px; font-size: 0.9rem; color: var(--color-text-muted); }

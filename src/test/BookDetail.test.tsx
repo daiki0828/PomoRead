@@ -292,3 +292,57 @@ describe('メモの星と章（Issue #229）', () => {
     expect(within(entries()[1]).queryByRole('combobox', { name: '章' })).toBeNull()
   })
 })
+
+describe('読書ノートの絞り込みと章（Issue #229）', () => {
+  const many: ReadingNote[] = [
+    { ...notes[0], body: '#名言 主人公が気づく', chapter: '第2章' },
+    { id: 'n2', bookId: 'b1', sessionId: 's1', body: 'ふつう', starred: true, chapter: '第1章', createdAt: T(9, 22, 11), updatedAt: T(9, 22, 11) },
+    { id: 'n3', bookId: 'b1', body: '#名言 #あとで調べる', createdAt: T(11, 9), updatedAt: T(11, 9) },
+  ]
+  const filterBar = () => screen.getByRole('group', { name: '読書ノートの絞り込み' })
+
+  it('帯に「すべて」「★だけ」「章ごと」と、その本のタグ（よく使う順）が並ぶ', () => {
+    setup({ notes: many })
+    const names = within(filterBar()).getAllByRole('button').map(b => b.textContent)
+    expect(names).toEqual(['すべて', '★だけ', '章ごと', '#名言', '#あとで調べる'])
+    expect(within(filterBar()).getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('「★だけ」で星のメモだけ出す', () => {
+    setup({ notes: many })
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '★だけ' }))
+    expect(entries()).toHaveLength(1)
+    expect(within(entries()[0]).getByText('ふつう')).toBeInTheDocument()
+  })
+
+  it('帯のタグか、メモの中のタグの札を押すと、そのタグで絞る', () => {
+    setup({ notes: many })
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '#あとで調べる' }))
+    expect(entries()).toHaveLength(1)
+    fireEvent.click(within(filterBar()).getByRole('button', { name: 'すべて' }))
+    fireEvent.click(within(entries()[1]).getByRole('button', { name: 'タグ 名言' }))
+    expect(entries()).toHaveLength(2)
+    expect(within(filterBar()).getByRole('button', { name: '#名言' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('合うメモがないと「合うメモがありません」', () => {
+    setup()
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '★だけ' }))
+    expect(screen.getByText('合うメモがありません')).toBeInTheDocument()
+  })
+
+  it('「章ごと」で章の見出しの下にまとめ、章なしは最後', () => {
+    setup({ notes: many })
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '章ごと' }))
+    expect(screen.getAllByRole('heading', { level: 4 }).map(h => h.textContent)).toEqual(['第2章', '第1章', '章なし'])
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '章ごと' }))
+    expect(screen.queryAllByRole('heading', { level: 4 })).toHaveLength(0)
+  })
+
+  it('「メモのある回だけ」と一緒に効く', () => {
+    setup({ notes: many })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'メモのある回だけ' }))
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '章ごと' }))
+    expect(entries()).toHaveLength(3)
+  })
+})

@@ -1,4 +1,5 @@
 import type { ReadingNote, Session } from '../types'
+import { noteTags } from './noteMarkdown'
 
 // 本の詳しい画面の読書ノートの並べ方（Issue #223）
 
@@ -57,4 +58,45 @@ export function buildNotebook(bookId: string, sessions: Session[], notes: Readin
     items.push({ entry: { kind: 'note', note: n }, t: noteTime(n), order: ascending.length + i })
   })
   return items.sort((a, b) => b.t - a.t || b.order - a.order).map(x => x.entry)
+}
+
+// ---- 絞り込みと章（Issue #229） ----
+
+export type NotebookFilter = { kind: 'all' } | { kind: 'starred' } | { kind: 'tag'; tag: string }
+
+function entryNote(e: NotebookEntry): ReadingNote | undefined {
+  return e.note
+}
+
+/** 星・タグで絞る。「すべて」はそのまま。ほかは、合うメモのある回とメモだけ */
+export function filterNotebook(entries: NotebookEntry[], f: NotebookFilter): NotebookEntry[] {
+  if (f.kind === 'all') return entries
+  return entries.filter(e => {
+    const note = entryNote(e)
+    if (!note) return false
+    return f.kind === 'starred' ? !!note.starred : noteTags(note.body).includes(f.tag)
+  })
+}
+
+/** その本のメモのタグを、使ったメモの数の多い順に（同じ数は先に出た順） */
+export function bookTags(notes: ReadingNote[], bookId: string): string[] {
+  const count = new Map<string, number>()
+  for (const n of notes) {
+    if (n.bookId !== bookId) continue
+    for (const t of noteTags(n.body)) count.set(t, (count.get(t) ?? 0) + 1)
+  }
+  return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t)
+}
+
+/** 章ごとにまとめる。章は出てきた順、章のないもの（null）は最後。中の順は変えない */
+export function groupByChapter(entries: NotebookEntry[]): { chapter: string | null; entries: NotebookEntry[] }[] {
+  const groups = new Map<string | null, NotebookEntry[]>()
+  for (const e of entries) {
+    const ch = entryNote(e)?.chapter ?? null
+    if (!groups.has(ch)) groups.set(ch, [])
+    groups.get(ch)?.push(e)
+  }
+  const named = [...groups.entries()].filter(([c]) => c !== null)
+  const none = groups.get(null)
+  return [...named.map(([chapter, list]) => ({ chapter, entries: list })), ...(none ? [{ chapter: null, entries: none }] : [])]
 }
