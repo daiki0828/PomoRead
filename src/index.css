@@ -2306,7 +2306,24 @@ a.help-btn { text-decoration: none; }
 .note-view .note-checks label { display: flex; gap: 8px; align-items: flex-start; }
 .note-view .note-checks input { width: auto; padding: 0; flex: none; margin: 0.35em 0 0; accent-color: var(--accent); }
 .note-view .note-checks li.checked span { color: var(--color-text-muted); text-decoration: line-through; }
-.note-view blockquote { margin-left: 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--accent-light); color: var(--color-text-muted); }
+.note-view blockquote {
+  margin: 0.5em 0; padding: 6px 10px 6px 12px; border-left: 3px solid var(--accent-light);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--accent-dim); color: var(--color-text);
+}
+/* 引用のページ・タグの札（Issue #229） */
+.note-page {
+  display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px;
+  font-size: 0.72rem; line-height: 1.6; vertical-align: 0.1em; color: var(--accent); border: 1px solid var(--accent-light);
+}
+.note-tag {
+  display: inline-block; padding: 0 6px; border: none; border-radius: 999px; font: inherit; font-size: 0.8rem; line-height: 1.6;
+  background: var(--accent-dim); color: var(--accent);
+}
+button.note-tag { cursor: pointer; }
+button.note-tag:hover { background: var(--accent-light); color: #fff; }
+.note-quote-page { align-items: center; }
+.note-quote-page label { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--color-text-muted); }
+.note-quote-page input { width: 5.5em; padding: 4px 8px; }
 .note-view hr { border: none; border-top: 1px solid var(--color-border); margin: 0.8em 0; }
 .note-mark, .note-color { color: var(--color-text); border-radius: 3px; padding: 0 2px; }
 .mark-yellow { background: var(--mark-yellow); }

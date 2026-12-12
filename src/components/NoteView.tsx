@@ -14,14 +14,19 @@ function renderText(text: string, key: string): ReactNode {
   ))
 }
 
-function renderInline(list: Inline[], key: string): ReactNode {
+function renderInline(list: Inline[], key: string, onTagClick?: (tag: string) => void): ReactNode {
   return list.map((n, i) => {
     const k = `${key}-${i}`
     if (n.kind === 'text') return renderText(n.text, k)
-    if (n.kind === 'bold') return <strong key={k}>{renderInline(n.children, k)}</strong>
-    if (n.kind === 'tag') return <span key={k}>#{n.tag}</span>
-    if (n.kind === 'page') return <span key={k}>（p.{n.page}）</span>
-    return <mark key={k} className={`note-mark mark-${n.color}`}>{renderInline(n.children, k)}</mark>
+    if (n.kind === 'bold') return <strong key={k}>{renderInline(n.children, k, onTagClick)}</strong>
+    if (n.kind === 'tag') {
+      // タグ（Issue #229）。押せるときは、そのタグで絞り込む
+      return onTagClick
+        ? <button key={k} type="button" className="note-tag" aria-label={`タグ ${n.tag}`} onClick={() => onTagClick(n.tag)}>#{n.tag}</button>
+        : <span key={k} className="note-tag">#{n.tag}</span>
+    }
+    if (n.kind === 'page') return <span key={k} className="note-page" aria-label={`${n.page}ページ`}>p.{n.page}</span>
+    return <mark key={k} className={`note-mark mark-${n.color}`}>{renderInline(n.children, k, onTagClick)}</mark>
   })
 }
 
@@ -29,23 +34,26 @@ interface Props {
   body: string
   /** チェックを押したときに、印を入れかえた文章を渡す。渡さないときは押せない */
   onToggleCheck?: (nextBody: string) => void
+  /** タグを押したときに、タグ（# なし）を渡す。渡さないときは押せない（Issue #229） */
+  onTagClick?: (tag: string) => void
 }
 
-export default function NoteView({ body, onToggleCheck }: Props) {
+export default function NoteView({ body, onToggleCheck, onTagClick }: Props) {
+  const inline = (list: Inline[], key: string) => renderInline(list, key, onTagClick)
   const renderBlocks = (blocks: Block[], key: string): ReactNode =>
     blocks.map((b, i) => {
       const k = `${key}-${i}`
       switch (b.kind) {
         case 'heading': {
           const H = (['h4', 'h5', 'h6'] as const)[b.level - 1]
-          return <H key={k} className={`note-h note-h${b.level}`}>{renderInline(b.inline, k)}</H>
+          return <H key={k} className={`note-h note-h${b.level}`}>{inline(b.inline, k)}</H>
         }
         case 'paragraph':
-          return <p key={k}>{renderInline(b.inline, k)}</p>
+          return <p key={k}>{inline(b.inline, k)}</p>
         case 'bullet':
-          return <ul key={k}>{b.items.map((it, j) => <li key={j}>{renderInline(it, `${k}-${j}`)}</li>)}</ul>
+          return <ul key={k}>{b.items.map((it, j) => <li key={j}>{inline(it, `${k}-${j}`)}</li>)}</ul>
         case 'ordered':
-          return <ol key={k}>{b.items.map((it, j) => <li key={j}>{renderInline(it, `${k}-${j}`)}</li>)}</ol>
+          return <ol key={k}>{b.items.map((it, j) => <li key={j}>{inline(it, `${k}-${j}`)}</li>)}</ol>
         case 'check':
           return (
             <ul key={k} className="note-checks">
@@ -58,7 +66,7 @@ export default function NoteView({ body, onToggleCheck }: Props) {
                       disabled={!onToggleCheck}
                       onChange={() => onToggleCheck?.(toggleCheck(body, it.line))}
                     />
-                    <span>{renderInline(it.inline, `${k}-${it.line}`)}</span>
+                    <span>{inline(it.inline, `${k}-${it.line}`)}</span>
                   </label>
                 </li>
               ))}

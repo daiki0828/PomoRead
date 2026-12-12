@@ -194,7 +194,7 @@ export function toggleCheck(body: string, line: number): string {
 
 // ---- 入力欄のボタン ----
 
-export type Format = 'bold' | 'heading' | 'bullet' | 'ordered' | 'check' | 'quote' | 'rule' | { mark: MarkColor }
+export type Format = 'bold' | 'heading' | 'bullet' | 'ordered' | 'check' | 'quote' | 'rule' | { mark: MarkColor } | { quote: number | null }
 export interface Selection { start: number; end: number }
 
 function wrap(body: string, sel: Selection, before: string, after: string): { body: string; sel: Selection } {
@@ -211,6 +211,15 @@ function lineStart(body: string, pos: number): number {
 /** 入力欄のボタンを押したときに、記号を入れた文章と、新しい選択の位置を返す */
 export function applyFormat(body: string, sel: Selection, fmt: Format): { body: string; sel: Selection } {
   if (fmt === 'bold') return wrap(body, sel, '**', '**')
+  if (typeof fmt === 'object' && 'quote' in fmt) {
+    // 引用にページを付ける（Issue #229）: 行の頭に `> `、選んだ終わりの行の終わりに（p.数字）
+    const quoted = applyFormat(body, sel, 'quote')
+    if (fmt.quote === null) return quoted
+    const nl = quoted.body.indexOf('\n', quoted.sel.end)
+    const end = nl === -1 ? quoted.body.length : nl
+    const page = `（p.${fmt.quote}）`
+    return { body: quoted.body.slice(0, end) + page + quoted.body.slice(end), sel: quoted.sel }
+  }
   if (typeof fmt === 'object') return wrap(body, sel, fmt.mark === 'yellow' ? '==' : `=={"${fmt.mark}"}`, '==')
 
   const ls = lineStart(body, sel.start)

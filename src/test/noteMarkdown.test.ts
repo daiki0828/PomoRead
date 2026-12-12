@@ -195,3 +195,13 @@ describe('引用のページ（Issue #229）', () => {
     expect(parseInline('（p.42）のあと')).toEqual([{ kind: 'text', text: '（p.42）のあと' }])
   })
 })
+
+describe('引用にページを付ける（Issue #229）', () => {
+  it('行の頭に > を、行の終わりに（p.数字）を入れる', () => {
+    expect(applyFormat('本の言葉', { start: 0, end: 4 }, { quote: 42 }).body).toBe('> 本の言葉（p.42）')
+    expect(applyFormat('前\n本の言葉\n後', { start: 3, end: 3 }, { quote: 7 }).body).toBe('前\n> 本の言葉（p.7）\n後')
+  })
+  it('ページが空なら > だけ', () => {
+    expect(applyFormat('本の言葉', { start: 0, end: 4 }, { quote: null }).body).toBe('> 本の言葉')
+  })
+})

@@ -43,7 +43,11 @@ export const NOTE_MAX_LENGTH = 20000
 
 export default function NoteEditor({ value, onChange, placeholder, autoFocus, label = 'メモ' }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null)
-  const [menu, setMenu] = useState<'none' | 'mark' | 'more'>('none')
+  const [menu, setMenu] = useState<'none' | 'mark' | 'more' | 'quote'>('none')
+  // 引用のページの欄（Issue #229）。欄を開いたときの選択を覚えておき、「入れる」でその位置に引用を入れる
+  const [quotePage, setQuotePage] = useState('')
+  const quoteSel = useRef<{ start: number; end: number } | null>(null)
+  const quotePageValid = quotePage.trim() === '' || /^[1-9]\d{0,5}$/.test(quotePage.trim())
   const pendingSel = useRef<{ start: number; end: number } | null>(null)
 
   // 書いた分だけ高くする（はじめは 3 行）。
@@ -65,9 +69,14 @@ export default function NoteEditor({ value, onChange, placeholder, autoFocus, la
     }
   }, [value])
 
-  const apply = (fmt: Format) => {
+  const currentSel = () => {
     const el = ref.current
-    const sel = el ? { start: el.selectionStart, end: el.selectionEnd } : { start: value.length, end: value.length }
+    return el ? { start: el.selectionStart, end: el.selectionEnd } : { start: value.length, end: value.length }
+  }
+
+  const apply = (fmt: Format, at?: { start: number; end: number }) => {
+    const el = ref.current
+    const sel = at ?? currentSel()
     const next = applyFormat(value, sel, fmt)
     pendingSel.current = next.sel
     // 入力欄の値はすぐに変え、親にも伝える（テストや、書式を続けて押したときに、選択がずれないように）
@@ -93,7 +102,12 @@ export default function NoteEditor({ value, onChange, placeholder, autoFocus, la
         <ToolButton name="箇条書き" onClick={() => apply('bullet')}><IconList size={18} /></ToolButton>
         <ToolButton name="チェックリスト" onClick={() => apply('check')}><IconListCheck size={18} /></ToolButton>
         <ToolButton name="マーカー" expanded={menu === 'mark'} onClick={() => setMenu(m => (m === 'mark' ? 'none' : 'mark'))}><IconHighlight size={18} /></ToolButton>
-        <ToolButton name="引用" onClick={() => apply('quote')}><IconQuote size={18} /></ToolButton>
+        <ToolButton name="引用" expanded={menu === 'quote'} onClick={() => {
+          if (menu === 'quote') { setMenu('none'); return }
+          quoteSel.current = currentSel()
+          setQuotePage('')
+          setMenu('quote')
+        }}><IconQuote size={18} /></ToolButton>
         <ToolButton name="その他の書式" expanded={menu === 'more'} onClick={() => setMenu(m => (m === 'more' ? 'none' : 'more'))}><IconDots size={18} /></ToolButton>
       </div>
       {menu === 'mark' && (
@@ -104,6 +118,24 @@ export default function NoteEditor({ value, onChange, placeholder, autoFocus, la
             </button>
           ))}
         </div>
+      )}
+      {menu === 'quote' && (
+        <form
+          className="note-menu note-quote-page"
+          onKeyDown={closeOnEscape}
+          onSubmit={e => {
+            e.preventDefault()
+            if (!quotePageValid) return
+            const t = quotePage.trim()
+            apply({ quote: t === '' ? null : Number(t) }, quoteSel.current ?? undefined)
+          }}
+        >
+          <label>
+            ページ（空でもよい）
+            <input type="text" inputMode="numeric" value={quotePage} onChange={e => setQuotePage(e.target.value)} autoFocus aria-invalid={!quotePageValid} />
+          </label>
+          <button type="submit" disabled={!quotePageValid}>入れる</button>
+        </form>
       )}
       {menu === 'more' && (
         <div className="note-menu" onKeyDown={closeOnEscape}>
