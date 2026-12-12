@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { IconChevronLeft, IconPencil, IconTrash, IconPlus } from '@tabler/icons-react'
+import { IconChevronLeft, IconPencil, IconTrash, IconPlus, IconStar, IconStarFilled } from '@tabler/icons-react'
 import type { Book, ReadingNote, Session } from '../types'
 import { buildNotebook, type NotebookEntry } from '../lib/readingNotebook'
 import { pickNotePrompt } from '../lib/notePrompts'
 import { sessionNoteId } from '../lib/progress'
 import { formatAuthor } from '../lib/format'
+import { cleanChapter, NOTE_CHAPTER_MAX } from '../lib/noteChapter'
 import NoteView from './NoteView'
 import NoteEditor from './NoteEditor'
 import StatusPicker from './StatusPicker'
@@ -178,8 +179,52 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
     </div>
   )
 
+  // 星と章（Issue #229）。章は書いている間だけ手元の値を使い、欄を離れたら保存する
+  const [chapterDrafts, setChapterDrafts] = useState<Record<string, string>>({})
+  const bookChapters = [...new Set(notes.filter(n => n.bookId === book.id && n.chapter).map(n => n.chapter as string))]
+  const chapterListId = `chapters-${book.id}`
+  const toggleStar = (note: ReadingNote) => {
+    const { starred: _starred, ...rest } = note
+    onSaveNote({ ...rest, ...(note.starred ? {} : { starred: true }), updatedAt: new Date().toISOString() })
+  }
+  const saveChapter = (note: ReadingNote) => {
+    const draft = chapterDrafts[note.id]
+    setChapterDrafts(prev => {
+      const next = { ...prev }
+      delete next[note.id]
+      return next
+    })
+    if (draft === undefined) return
+    const chapter = cleanChapter(draft)
+    if (chapter === (note.chapter ?? null)) return
+    const { chapter: _chapter, ...rest } = note
+    onSaveNote({ ...rest, ...(chapter ? { chapter } : {}), updatedAt: new Date().toISOString() })
+  }
+
   const noteBlock = (note: ReadingNote) => editing?.noteId === note.id ? editor : (
     <div className="book-note">
+      <div className="book-note-meta">
+        <button
+          type="button"
+          className={`btn-ghost note-star${note.starred ? ' on' : ''}`}
+          aria-label="お気に入り"
+          aria-pressed={!!note.starred}
+          onClick={() => toggleStar(note)}
+        >
+          {note.starred ? <IconStarFilled size={18} /> : <IconStar size={18} />}
+        </button>
+        <input
+          type="text"
+          className="note-chapter"
+          aria-label="章"
+          placeholder="章（例: 第3章）"
+          list={chapterListId}
+          maxLength={NOTE_CHAPTER_MAX * 2}
+          value={chapterDrafts[note.id] ?? note.chapter ?? ''}
+          onChange={e => setChapterDrafts(prev => ({ ...prev, [note.id]: e.target.value }))}
+          onBlur={() => saveChapter(note)}
+        />
+      </div>
       <NoteView body={note.body} onToggleCheck={next => onSaveNote({ ...note, body: next, updatedAt: new Date().toISOString() })} />
       <div className="book-note-actions">
         <button type="button" className="btn-ghost" onClick={() => startEdit({
@@ -256,6 +301,9 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
         </label>
       </div>
       {entries.length === 0 && <p className="empty-msg">まだ記録がありません</p>}
+      <datalist id={chapterListId}>
+        {bookChapters.map(c => <option key={c} value={c} />)}
+      </datalist>
       <div className="notebook-list">
         {entries.map(e => e.kind === 'session' ? (
           <article key={e.session.id} className="notebook-entry">

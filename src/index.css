@@ -2425,3 +2425,13 @@ button.note-tag:hover { background: var(--accent-light); color: #fff; }
 .notebook-page-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.9rem; }
 .notebook-page-form input { width: 6em; }
 .notebook-page-form .hint { flex-basis: 100%; margin: 0; }
+
+/* 読書ノートの星と章（Issue #229） */
+.book-note-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.note-star { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; color: var(--color-text-muted); }
+.note-star.on { color: #E0A800; }
+.note-chapter {
+  flex: 1; min-width: 0; max-width: 16em; padding: 4px 8px; font-size: 0.85rem;
+  border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--color-text);
+}
+.note-chapter:hover, .note-chapter:focus { border-color: var(--color-border); background: var(--color-surface); }

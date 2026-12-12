@@ -1,4 +1,6 @@
 import type { Book, Session, ReadingNote, Profile, UserRole, AdminAction, AdminActionType, SuggestBookDB, SuggestStatus, Feedback, FeedbackStatus } from '../types'
+import { cleanChapter } from './noteChapter'
+export { NOTE_CHAPTER_MAX, cleanChapter } from './noteChapter'
 import { getBooks as lsGetBooks, saveBooks as lsSaveBooks, getSessions as lsGetSessions, saveSessions as lsSaveSessions, getReadingNotes as lsGetNotes, saveReadingNotes as lsSaveNotes } from '../storage'
 import { supabase } from './supabase'
 import { readingFor } from './japanese'
@@ -121,15 +123,6 @@ function sessionFromRow(row: SessionRow): Session {
  * - resend: 送り直し。端末で書いた時刻を送り、消した時刻より新しいときだけ書き込ませる
  * - それ以外: つながっているときの保存。書いた時刻を空で送り、いつも書き込ませる（印も外れる）
  */
-/** 章の長さの上限（表の制約 reading_notes_chapter_len と同じ。Issue #229） */
-export const NOTE_CHAPTER_MAX = 50
-
-/** 章を前後の空白を除いて上限で切る。空なら null */
-export function cleanChapter(chapter: string | undefined): string | null {
-  const c = [...(chapter ?? '').trim()].slice(0, NOTE_CHAPTER_MAX).join('').trim()
-  return c || null
-}
-
 function noteToRow(n: ReadingNote, userId: string, resend = false) {
   return {
     id: n.id,

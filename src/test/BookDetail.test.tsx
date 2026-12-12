@@ -229,3 +229,66 @@ describe('回の「何ページまで」を入れる・直す（Issue #235）', 
     expect(within(s2).queryByLabelText('何ページまで')).toBeNull()
   })
 })
+
+describe('メモの星と章（Issue #229）', () => {
+  const two: ReadingNote[] = [
+    ...notes,
+    { id: 'n2', bookId: 'b1', body: '自由なメモ', chapter: '第1章', createdAt: T(11, 9), updatedAt: T(11, 9) },
+  ]
+
+  it('星のボタンで、お気に入りを付け外しする', () => {
+    const p = setup({ notes: two })
+    const star = within(entries()[0]).getByRole('button', { name: 'お気に入り' })
+    expect(star).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(star)
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n2', starred: true }))
+    expect(p.onSaveNote.mock.calls[0][0].updatedAt).not.toBe(T(11, 9))
+  })
+
+  it('星の付いたメモは、押すと外れる', () => {
+    const p = setup({ notes: [{ ...notes[0], starred: true }] })
+    const star = screen.getByRole('button', { name: 'お気に入り' })
+    expect(star).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(star)
+    const saved = p.onSaveNote.mock.calls[0][0] as ReadingNote
+    expect(saved.id).toBe('n1')
+    expect(saved.starred).toBeUndefined()
+  })
+
+  it('章の欄に入れて離れると保存し、その本の章が候補に出る', () => {
+    const p = setup({ notes: two })
+    const box = within(entries()[1]).getByRole('combobox', { name: '章' })
+    const list = document.getElementById(box.getAttribute('list') ?? '')
+    expect([...(list?.querySelectorAll('option') ?? [])].map(o => o.getAttribute('value'))).toEqual(['第1章'])
+    fireEvent.change(box, { target: { value: '第3章' } })
+    fireEvent.blur(box)
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', chapter: '第3章' }))
+  })
+
+  it('章は 50 文字で切り、前と同じなら保存しない', () => {
+    const p = setup({ notes: two })
+    const box = within(entries()[0]).getByRole('combobox', { name: '章' })
+    expect(box).toHaveValue('第1章')
+    fireEvent.change(box, { target: { value: '第1章' } })
+    fireEvent.blur(box)
+    expect(p.onSaveNote).not.toHaveBeenCalled()
+    fireEvent.change(box, { target: { value: 'あ'.repeat(60) } })
+    fireEvent.blur(box)
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n2', chapter: 'あ'.repeat(50) }))
+  })
+
+  it('章を空にすると、章の項目を外す', () => {
+    const p = setup({ notes: two })
+    const box = within(entries()[0]).getByRole('combobox', { name: '章' })
+    fireEvent.change(box, { target: { value: '  ' } })
+    fireEvent.blur(box)
+    const saved = p.onSaveNote.mock.calls[0][0] as ReadingNote
+    expect(saved.chapter).toBeUndefined()
+  })
+
+  it('メモのない回には、星も章もない', () => {
+    setup()
+    expect(within(entries()[1]).queryByRole('button', { name: 'お気に入り' })).toBeNull()
+    expect(within(entries()[1]).queryByRole('combobox', { name: '章' })).toBeNull()
+  })
+})
