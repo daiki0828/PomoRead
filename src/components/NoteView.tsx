@@ -19,6 +19,8 @@ function renderInline(list: Inline[], key: string): ReactNode {
     const k = `${key}-${i}`
     if (n.kind === 'text') return renderText(n.text, k)
     if (n.kind === 'bold') return <strong key={k}>{renderInline(n.children, k)}</strong>
+    if (n.kind === 'tag') return <span key={k}>#{n.tag}</span>
+    if (n.kind === 'page') return <span key={k}>（p.{n.page}）</span>
     return <mark key={k} className={`note-mark mark-${n.color}`}>{renderInline(n.children, k)}</mark>
   })
 }

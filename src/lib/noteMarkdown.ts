@@ -5,6 +5,7 @@
 //   見出し `#`・`##`・`###` ／ 箇条書き `- ` ／ 番号つき `1. ` ／ チェック `- [ ] `・`- [x] `
 //   引用 `> ` ／ 区切り線 `---` ／ 太字 `**…**`
 //   マーカー `==…==`（黄）、`=={"red"}…==`・`=={"blue"}…==`・`=={"green"}…==`・`=={"yellow"}…==`
+//   タグ `#名言`（# のあとに空白がないもの。Issue #229）／ 行の終わりのページ `（p.42）`（引用のページ。Issue #229）
 
 export type MarkColor = 'yellow' | 'red' | 'blue' | 'green'
 
@@ -12,6 +13,8 @@ export type Inline =
   | { kind: 'text'; text: string }
   | { kind: 'bold'; children: Inline[] }
   | { kind: 'mark'; color: MarkColor; children: Inline[] }
+  | { kind: 'tag'; tag: string }
+  | { kind: 'page'; page: number }
 
 export type Block =
   | { kind: 'heading'; level: 1 | 2 | 3; inline: Inline[] }
@@ -43,15 +46,22 @@ function readColor(inner: string): { color: MarkColor; rest: string } {
   return { color: 'yellow', rest: inner }
 }
 
-export function parseInline(s: string): Inline[] {
+// タグの前に来てよい文字と、タグの終わりになる文字（空白・句読点・括弧・#）
+const TAG_BOUNDARY = /[\s、。,.!?！？「」『』()（）[\]#]/
+const PAGE_AT_END = /[（(]p\.(\d+)[）)]$/
+
+function parseInlineInner(s: string): Inline[] {
   const out: Inline[] = []
   let i = 0
+  // 直前がタグで終わったか（`#a#b` の 2 つ目もタグにする）
+  let afterTag = false
   while (i < s.length) {
     if (s.startsWith('**', i)) {
       const close = s.indexOf('**', i + 2)
       if (close > i + 2) {
-        out.push({ kind: 'bold', children: parseInline(s.slice(i + 2, close)) })
+        out.push({ kind: 'bold', children: parseInlineInner(s.slice(i + 2, close)) })
         i = close + 2
+        afterTag = false
         continue
       }
     }
@@ -59,15 +69,39 @@ export function parseInline(s: string): Inline[] {
       const close = s.indexOf('==', i + 2)
       if (close > i + 2) {
         const { color, rest } = readColor(s.slice(i + 2, close))
-        out.push({ kind: 'mark', color, children: parseInline(rest) })
+        out.push({ kind: 'mark', color, children: parseInlineInner(rest) })
         i = close + 2
+        afterTag = false
+        continue
+      }
+    }
+    if (s[i] === '#' && (i === 0 || afterTag || TAG_BOUNDARY.test(s[i - 1]))) {
+      let j = i + 1
+      while (j < s.length && !TAG_BOUNDARY.test(s[j])) j++
+      const tag = s.slice(i + 1, j)
+      if (tag && !/^\d+$/.test(tag)) {
+        out.push({ kind: 'tag', tag })
+        i = j
+        afterTag = true
         continue
       }
     }
     pushText(out, s[i])
     i++
+    afterTag = false
   }
   return out
+}
+
+/** 行の中の書式を読む。文字列の終わりの（p.数字）はページの札にする */
+export function parseInline(s: string): Inline[] {
+  const m = PAGE_AT_END.exec(s)
+  if (m) {
+    const out = parseInlineInner(s.slice(0, m.index))
+    out.push({ kind: 'page', page: Number(m[1]) })
+    return out
+  }
+  return parseInlineInner(s)
 }
 
 // ---- ブロック ----
@@ -203,4 +237,29 @@ export function applyFormat(body: string, sel: Selection, fmt: Format): { body: 
     body: body.slice(0, ls) + prefix + body.slice(ls),
     sel: { start: sel.start + prefix.length, end: sel.end + prefix.length },
   }
+}
+
+// ---- タグ ----
+
+function collectInline(list: Inline[], out: string[]): void {
+  for (const n of list) {
+    if (n.kind === 'tag') { if (!out.includes(n.tag)) out.push(n.tag) }
+    else if (n.kind === 'bold' || n.kind === 'mark') collectInline(n.children, out)
+  }
+}
+
+function collectBlocks(blocks: Block[], out: string[]): void {
+  for (const b of blocks) {
+    if (b.kind === 'heading' || b.kind === 'paragraph') collectInline(b.inline, out)
+    else if (b.kind === 'bullet' || b.kind === 'ordered') b.items.forEach(it => collectInline(it, out))
+    else if (b.kind === 'check') b.items.forEach(it => collectInline(it.inline, out))
+    else if (b.kind === 'quote') collectBlocks(b.blocks, out)
+  }
+}
+
+/** メモに書かれたタグ（# は付けない）を、出てきた順に重なりなく返す */
+export function noteTags(body: string): string[] {
+  const out: string[] = []
+  collectBlocks(parseNote(body), out)
+  return out
 }
