@@ -2306,7 +2306,24 @@ a.help-btn { text-decoration: none; }
 .note-view .note-checks label { display: flex; gap: 8px; align-items: flex-start; }
 .note-view .note-checks input { width: auto; padding: 0; flex: none; margin: 0.35em 0 0; accent-color: var(--accent); }
 .note-view .note-checks li.checked span { color: var(--color-text-muted); text-decoration: line-through; }
-.note-view blockquote { margin-left: 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--accent-light); color: var(--color-text-muted); }
+.note-view blockquote {
+  margin: 0.5em 0; padding: 6px 10px 6px 12px; border-left: 3px solid var(--accent-light);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--accent-dim); color: var(--color-text);
+}
+/* 引用のページ・タグの札（Issue #229） */
+.note-page {
+  display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px;
+  font-size: 0.72rem; line-height: 1.6; vertical-align: 0.1em; color: var(--accent); border: 1px solid var(--accent-light);
+}
+.note-tag {
+  display: inline-block; padding: 0 6px; border: none; border-radius: 999px; font: inherit; font-size: 0.8rem; line-height: 1.6;
+  background: var(--accent-dim); color: var(--accent);
+}
+button.note-tag { cursor: pointer; }
+button.note-tag:hover { background: var(--accent-light); color: #fff; }
+.note-quote-page { align-items: center; }
+.note-quote-page label { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--color-text-muted); }
+.note-quote-page input { width: 5.5em; padding: 4px 8px; }
 .note-view hr { border: none; border-top: 1px solid var(--color-border); margin: 0.8em 0; }
 .note-mark, .note-color { color: var(--color-text); border-radius: 3px; padding: 0 2px; }
 .mark-yellow { background: var(--mark-yellow); }
@@ -2408,3 +2425,26 @@ a.help-btn { text-decoration: none; }
 .notebook-page-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.9rem; }
 .notebook-page-form input { width: 6em; }
 .notebook-page-form .hint { flex-basis: 100%; margin: 0; }
+
+/* 読書ノートの星と章（Issue #229） */
+.book-note-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.note-star { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; color: var(--color-text-muted); }
+.note-star.on { color: #E0A800; }
+.note-chapter {
+  flex: 1; min-width: 0; max-width: 16em; padding: 4px 8px; font-size: 0.85rem;
+  border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--color-text);
+}
+.note-chapter:hover, .note-chapter:focus { border-color: var(--color-border); background: var(--color-surface); }
+
+/* 読書ノートの絞り込みの帯と章のまとまり（Issue #229） */
+.notebook-filters { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: none; }
+.notebook-filters::-webkit-scrollbar { display: none; }
+.notebook-filters button {
+  flex: none; border: 1px solid var(--color-border); border-radius: 999px; padding: 4px 12px;
+  background: var(--color-surface); color: var(--color-text); font-size: 0.85rem; cursor: pointer; white-space: nowrap;
+}
+.notebook-filters button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.notebook-filters .notebook-filter-tag { color: var(--accent); }
+.notebook-filters .notebook-filter-tag[aria-pressed="true"] { color: #fff; }
+.notebook-chapter { margin-bottom: 12px; }
+.notebook-chapter-title { margin: 12px 0 6px; font-size: 0.9rem; color: var(--color-text-muted); }

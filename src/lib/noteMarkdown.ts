@@ -5,6 +5,7 @@
 //   見出し `#`・`##`・`###` ／ 箇条書き `- ` ／ 番号つき `1. ` ／ チェック `- [ ] `・`- [x] `
 //   引用 `> ` ／ 区切り線 `---` ／ 太字 `**…**`
 //   マーカー `==…==`（黄）、`=={"red"}…==`・`=={"blue"}…==`・`=={"green"}…==`・`=={"yellow"}…==`
+//   タグ `#名言`（# のあとに空白がないもの。Issue #229）／ 行の終わりのページ `（p.42）`（引用のページ。Issue #229）
 
 export type MarkColor = 'yellow' | 'red' | 'blue' | 'green'
 
@@ -12,6 +13,8 @@ export type Inline =
   | { kind: 'text'; text: string }
   | { kind: 'bold'; children: Inline[] }
   | { kind: 'mark'; color: MarkColor; children: Inline[] }
+  | { kind: 'tag'; tag: string }
+  | { kind: 'page'; page: number }
 
 export type Block =
   | { kind: 'heading'; level: 1 | 2 | 3; inline: Inline[] }
@@ -43,15 +46,23 @@ function readColor(inner: string): { color: MarkColor; rest: string } {
   return { color: 'yellow', rest: inner }
 }
 
-export function parseInline(s: string): Inline[] {
+// タグの前に来てよい文字と、タグの終わりになる文字（空白・句読点・括弧・#）
+const TAG_BOUNDARY = /[\s、。,.!?！？「」『』()（）[\]#]/
+// 行の終わり（次が改行か、文の終わり）の（p.数字）
+const PAGE_AT_LINE_END = /[（(]p\.(\d+)[）)](?=\n|$)/
+
+function parseInlineInner(s: string): Inline[] {
   const out: Inline[] = []
   let i = 0
+  // 直前がタグで終わったか（`#a#b` の 2 つ目もタグにする）
+  let afterTag = false
   while (i < s.length) {
     if (s.startsWith('**', i)) {
       const close = s.indexOf('**', i + 2)
       if (close > i + 2) {
-        out.push({ kind: 'bold', children: parseInline(s.slice(i + 2, close)) })
+        out.push({ kind: 'bold', children: parseInlineInner(s.slice(i + 2, close)) })
         i = close + 2
+        afterTag = false
         continue
       }
     }
@@ -59,15 +70,64 @@ export function parseInline(s: string): Inline[] {
       const close = s.indexOf('==', i + 2)
       if (close > i + 2) {
         const { color, rest } = readColor(s.slice(i + 2, close))
-        out.push({ kind: 'mark', color, children: parseInline(rest) })
+        out.push({ kind: 'mark', color, children: parseInlineInner(rest) })
         i = close + 2
+        afterTag = false
+        continue
+      }
+    }
+    if (s[i] === '#' && (i === 0 || afterTag || TAG_BOUNDARY.test(s[i - 1]))) {
+      let j = i + 1
+      while (j < s.length && !TAG_BOUNDARY.test(s[j])) j++
+      const tag = s.slice(i + 1, j)
+      if (tag && !/^\d+$/.test(tag)) {
+        out.push({ kind: 'tag', tag })
+        i = j
+        afterTag = true
         continue
       }
     }
     pushText(out, s[i])
     i++
+    afterTag = false
   }
   return out
+}
+
+/** 行の中の書式を読む */
+export function parseInline(s: string): Inline[] {
+  return parseInlineInner(s)
+}
+
+/** 引用の中で、行の終わりの（p.数字）をページの札にする（Issue #229。引用の外の文章は変えない） */
+function pageChips(list: Inline[]): Inline[] {
+  const out: Inline[] = []
+  list.forEach((n, idx) => {
+    if (n.kind !== 'text') { out.push(n); return }
+    const isLast = idx === list.length - 1
+    const re = new RegExp(PAGE_AT_LINE_END.source, 'g')
+    let pos = 0
+    let m: RegExpExecArray | null
+    while ((m = re.exec(n.text))) {
+      const end = m.index + m[0].length
+      if (end < n.text.length || isLast) {
+        if (m.index > pos) pushText(out, n.text.slice(pos, m.index))
+        out.push({ kind: 'page', page: Number(m[1]) })
+        pos = end
+      }
+    }
+    if (pos < n.text.length) pushText(out, n.text.slice(pos))
+  })
+  return out
+}
+
+function quotePages(blocks: Block[]): Block[] {
+  return blocks.map(b => {
+    if (b.kind === 'paragraph' || b.kind === 'heading') return { ...b, inline: pageChips(b.inline) }
+    if (b.kind === 'bullet' || b.kind === 'ordered') return { ...b, items: b.items.map(pageChips) }
+    if (b.kind === 'check') return { ...b, items: b.items.map(it => ({ ...it, inline: pageChips(it.inline) })) }
+    return b
+  })
 }
 
 // ---- ブロック ----
@@ -104,7 +164,7 @@ function parseLines(lines: string[], lineOffset: number): Block[] {
         i++
       }
       i--
-      blocks.push({ kind: 'quote', blocks: parseLines(inner, lineOffset + start) })
+      blocks.push({ kind: 'quote', blocks: quotePages(parseLines(inner, lineOffset + start)) })
       continue
     }
     if (line.trim() === '---') { flushPara(); blocks.push({ kind: 'rule' }); continue }
@@ -160,7 +220,7 @@ export function toggleCheck(body: string, line: number): string {
 
 // ---- 入力欄のボタン ----
 
-export type Format = 'bold' | 'heading' | 'bullet' | 'ordered' | 'check' | 'quote' | 'rule' | { mark: MarkColor }
+export type Format = 'bold' | 'heading' | 'bullet' | 'ordered' | 'check' | 'quote' | 'rule' | { mark: MarkColor } | { quote: number | null }
 export interface Selection { start: number; end: number }
 
 function wrap(body: string, sel: Selection, before: string, after: string): { body: string; sel: Selection } {
@@ -177,6 +237,26 @@ function lineStart(body: string, pos: number): number {
 /** 入力欄のボタンを押したときに、記号を入れた文章と、新しい選択の位置を返す */
 export function applyFormat(body: string, sel: Selection, fmt: Format): { body: string; sel: Selection } {
   if (fmt === 'bold') return wrap(body, sel, '**', '**')
+  if (typeof fmt === 'object' && 'quote' in fmt) {
+    // 引用にページを付ける（Issue #229）: 行の頭に `> `、選んだ終わりの行の終わりに（p.数字）
+    // 選んだ行すべてを引用にする（下の行から入れて、上の行の位置をずらさない）
+    const starts: number[] = []
+    for (let p = lineStart(body, sel.start); ; ) {
+      starts.push(p)
+      const nl = body.indexOf('\n', p)
+      if (nl === -1 || nl >= sel.end) break
+      p = nl + 1
+    }
+    let qbody = body
+    for (const p of [...starts].reverse()) qbody = qbody.slice(0, p) + '> ' + qbody.slice(p)
+    const shift = 2 * starts.length
+    const quoted = { body: qbody, sel: { start: sel.start + 2, end: sel.end + shift } }
+    if (fmt.quote === null) return quoted
+    const nl = quoted.body.indexOf('\n', quoted.sel.end)
+    const end = nl === -1 ? quoted.body.length : nl
+    const page = `（p.${fmt.quote}）`
+    return { body: quoted.body.slice(0, end) + page + quoted.body.slice(end), sel: quoted.sel }
+  }
   if (typeof fmt === 'object') return wrap(body, sel, fmt.mark === 'yellow' ? '==' : `=={"${fmt.mark}"}`, '==')
 
   const ls = lineStart(body, sel.start)
@@ -203,4 +283,29 @@ export function applyFormat(body: string, sel: Selection, fmt: Format): { body: 
     body: body.slice(0, ls) + prefix + body.slice(ls),
     sel: { start: sel.start + prefix.length, end: sel.end + prefix.length },
   }
+}
+
+// ---- タグ ----
+
+function collectInline(list: Inline[], out: string[]): void {
+  for (const n of list) {
+    if (n.kind === 'tag') { if (!out.includes(n.tag)) out.push(n.tag) }
+    else if (n.kind === 'bold' || n.kind === 'mark') collectInline(n.children, out)
+  }
+}
+
+function collectBlocks(blocks: Block[], out: string[]): void {
+  for (const b of blocks) {
+    if (b.kind === 'heading' || b.kind === 'paragraph') collectInline(b.inline, out)
+    else if (b.kind === 'bullet' || b.kind === 'ordered') b.items.forEach(it => collectInline(it, out))
+    else if (b.kind === 'check') b.items.forEach(it => collectInline(it.inline, out))
+    else if (b.kind === 'quote') collectBlocks(b.blocks, out)
+  }
+}
+
+/** メモに書かれたタグ（# は付けない）を、出てきた順に重なりなく返す */
+export function noteTags(body: string): string[] {
+  const out: string[] = []
+  collectBlocks(parseNote(body), out)
+  return out
 }

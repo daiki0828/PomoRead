@@ -244,7 +244,27 @@ describe('読書メモと、集中の記録のページ・時刻（#223）', () 
   it('メモを保存すると、本人の行として upsert する（書いた時刻は空、消した印は外す）', async () => {
     await saveReadingNote(note)
     const up = calls.find(([t, op]) => t === 'reading_notes' && op === 'upsert')
-    expect(up?.[2][0]).toEqual({ id: 'n1', user_id: 'u1', book_id: 'b1', session_id: 's1', page: 120, body: '**大事**', created_at: '2026-12-10T12:00:00.000Z', updated_at: null, deleted_at: null })
+    expect(up?.[2][0]).toEqual({ id: 'n1', user_id: 'u1', book_id: 'b1', session_id: 's1', page: 120, body: '**大事**', created_at: '2026-12-10T12:00:00.000Z', updated_at: null, deleted_at: null, starred: false, chapter: null })
+  })
+
+  it('メモの星と章を送る（章は前後の空白を除いて 50 文字まで・空なら null。Issue #229）', async () => {
+    await saveReadingNote({ ...note, starred: true, chapter: ' ' + 'あ'.repeat(60) })
+    let up = calls.filter(([t, op]) => t === 'reading_notes' && op === 'upsert').slice(-1)[0]
+    expect(up?.[2][0]).toMatchObject({ starred: true, chapter: 'あ'.repeat(50) })
+    await saveReadingNote({ ...note, chapter: '  ' })
+    up = calls.filter(([t, op]) => t === 'reading_notes' && op === 'upsert').slice(-1)[0]
+    expect(up?.[2][0]).toMatchObject({ starred: false, chapter: null })
+  })
+
+  it('読み込んだ行の星と章をメモにする（星がないときと章が空のときは項目を付けない）', async () => {
+    rows = { reading_notes: [
+      { id: 'n1', book_id: 'b1', session_id: null, page: null, body: 'a', created_at: 'c', updated_at: 'u', starred: true, chapter: '第3章' },
+      { id: 'n2', book_id: 'b1', session_id: null, page: null, body: 'b', created_at: 'c', updated_at: 'u', starred: false, chapter: null },
+    ] }
+    expect(await getReadingNotes()).toEqual([
+      { id: 'n1', bookId: 'b1', body: 'a', createdAt: 'c', updatedAt: 'u', starred: true, chapter: '第3章' },
+      { id: 'n2', bookId: 'b1', body: 'b', createdAt: 'c', updatedAt: 'u' },
+    ])
   })
 
   it('集中と関係のないメモは、session_id と page を空で送る', async () => {

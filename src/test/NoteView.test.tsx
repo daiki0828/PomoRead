@@ -155,3 +155,49 @@ describe('メモの長さの上限（Issue #237）', () => {
     expect(screen.getByRole('textbox', { name: 'メモ' })).toHaveAttribute('maxLength', '20000')
   })
 })
+
+describe('タグとページの札（Issue #229）', () => {
+  it('タグは押せる札で出し、押すとタグを渡す', () => {
+    const onTagClick = vi.fn()
+    render(<NoteView body="とても #名言 だ" onTagClick={onTagClick} />)
+    fireEvent.click(screen.getByRole('button', { name: 'タグ 名言' }))
+    expect(onTagClick).toHaveBeenCalledWith('名言')
+  })
+  it('onTagClick がないときは、タグは押せない文字の札', () => {
+    render(<NoteView body="#名言" />)
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText('#名言')).toHaveClass('note-tag')
+  })
+  it('引用の終わりのページは「42ページ」と読める札', () => {
+    render(<NoteView body="> 本の言葉（p.42）" />)
+    expect(screen.getByLabelText('42ページ')).toHaveTextContent('p.42')
+    expect(screen.queryByText(/（p\.42）/)).toBeNull()
+  })
+})
+
+describe('NoteEditor: 引用のページ（Issue #229）', () => {
+  it('「引用」でページの欄が出て、入れるとページ付きの引用になる', () => {
+    render(<Editor initial="本の言葉" />)
+    const box = screen.getByRole('textbox', { name: 'メモ' }) as HTMLTextAreaElement
+    box.setSelectionRange(0, 4)
+    fireEvent.click(screen.getByRole('button', { name: '引用' }))
+    fireEvent.change(screen.getByLabelText('ページ（空でもよい）'), { target: { value: '42' } })
+    fireEvent.click(screen.getByRole('button', { name: '入れる' }))
+    expect(box.value).toBe('> 本の言葉（p.42）')
+    expect(screen.queryByLabelText('ページ（空でもよい）')).toBeNull()
+  })
+  it('ページが空のまま「入れる」と > だけ', () => {
+    render(<Editor initial="本の言葉" />)
+    const box = screen.getByRole('textbox', { name: 'メモ' }) as HTMLTextAreaElement
+    box.setSelectionRange(0, 0)
+    fireEvent.click(screen.getByRole('button', { name: '引用' }))
+    fireEvent.click(screen.getByRole('button', { name: '入れる' }))
+    expect(box.value).toBe('> 本の言葉')
+  })
+  it('数字でないページは入れられない', () => {
+    render(<Editor initial="本の言葉" />)
+    fireEvent.click(screen.getByRole('button', { name: '引用' }))
+    fireEvent.change(screen.getByLabelText('ページ（空でもよい）'), { target: { value: '0' } })
+    expect(screen.getByRole('button', { name: '入れる' })).toBeDisabled()
+  })
+})

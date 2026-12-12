@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { IconChevronLeft, IconPencil, IconTrash, IconPlus } from '@tabler/icons-react'
+import { IconChevronLeft, IconPencil, IconTrash, IconPlus, IconStar, IconStarFilled } from '@tabler/icons-react'
 import type { Book, ReadingNote, Session } from '../types'
-import { buildNotebook, type NotebookEntry } from '../lib/readingNotebook'
+import { buildNotebook, filterNotebook, bookTags, groupByChapter, type NotebookEntry, type NotebookFilter } from '../lib/readingNotebook'
 import { pickNotePrompt } from '../lib/notePrompts'
 import { sessionNoteId } from '../lib/progress'
 import { formatAuthor } from '../lib/format'
+import { cleanChapter, NOTE_CHAPTER_MAX } from '../lib/noteChapter'
 import NoteView from './NoteView'
 import NoteEditor from './NoteEditor'
 import StatusPicker from './StatusPicker'
@@ -134,7 +135,14 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
   const [deletingNote, setDeletingNote] = useState<ReadingNote | null>(null)
   const [prompt] = useState(() => pickNotePrompt(Date.now()))
 
-  const entries = buildNotebook(book.id, sessions, notes, onlyWithNotes)
+  // 絞り込みと章ごとのまとまり（Issue #229）
+  const [filter, setFilter] = useState<NotebookFilter>({ kind: 'all' })
+  const [byChapter, setByChapter] = useState(false)
+  const allEntries = buildNotebook(book.id, sessions, notes, onlyWithNotes)
+  const tags = bookTags(notes, book.id)
+  // 絞っていたタグがメモから消えたら「すべて」として扱う
+  const activeFilter: NotebookFilter = filter.kind === 'tag' && !tags.includes(filter.tag) ? { kind: 'all' } : filter
+  const entries = filterNotebook(allEntries, activeFilter)
   const progress = book.totalPages > 0 ? Math.min(100, (book.currentPage / book.totalPages) * 100) : 0
 
   const startEdit = (e: Editing, body: string) => {
@@ -178,9 +186,57 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
     </div>
   )
 
+  // 星と章（Issue #229）。章は書いている間だけ手元の値を使い、欄を離れたら保存する
+  const [chapterDrafts, setChapterDrafts] = useState<Record<string, string>>({})
+  const bookChapters = [...new Set(notes.filter(n => n.bookId === book.id && n.chapter).map(n => n.chapter as string))]
+  const chapterListId = `chapters-${book.id}`
+  const toggleStar = (note: ReadingNote) => {
+    const { starred: _starred, ...rest } = note
+    onSaveNote({ ...rest, ...(note.starred ? {} : { starred: true }), updatedAt: new Date().toISOString() })
+  }
+  const saveChapter = (note: ReadingNote) => {
+    const draft = chapterDrafts[note.id]
+    setChapterDrafts(prev => {
+      const next = { ...prev }
+      delete next[note.id]
+      return next
+    })
+    if (draft === undefined) return
+    const chapter = cleanChapter(draft)
+    if (chapter === (note.chapter ?? null)) return
+    const { chapter: _chapter, ...rest } = note
+    onSaveNote({ ...rest, ...(chapter ? { chapter } : {}), updatedAt: new Date().toISOString() })
+  }
+
   const noteBlock = (note: ReadingNote) => editing?.noteId === note.id ? editor : (
     <div className="book-note">
-      <NoteView body={note.body} onToggleCheck={next => onSaveNote({ ...note, body: next, updatedAt: new Date().toISOString() })} />
+      <div className="book-note-meta">
+        <button
+          type="button"
+          className={`btn-ghost note-star${note.starred ? ' on' : ''}`}
+          aria-label="お気に入り"
+          aria-pressed={!!note.starred}
+          onClick={() => toggleStar(note)}
+        >
+          {note.starred ? <IconStarFilled size={18} /> : <IconStar size={18} />}
+        </button>
+        <input
+          type="text"
+          className="note-chapter"
+          aria-label="章"
+          placeholder="章（例: 第3章）"
+          list={chapterListId}
+          maxLength={NOTE_CHAPTER_MAX * 2}
+          value={chapterDrafts[note.id] ?? note.chapter ?? ''}
+          onChange={e => setChapterDrafts(prev => ({ ...prev, [note.id]: e.target.value }))}
+          onBlur={() => saveChapter(note)}
+        />
+      </div>
+      <NoteView
+        body={note.body}
+        onToggleCheck={next => onSaveNote({ ...note, body: next, updatedAt: new Date().toISOString() })}
+        onTagClick={tag => setFilter({ kind: 'tag', tag })}
+      />
       <div className="book-note-actions">
         <button type="button" className="btn-ghost" onClick={() => startEdit({
           key: note.id,
@@ -192,6 +248,44 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
       </div>
     </div>
   )
+
+  const renderEntry = (e: NotebookEntry) => e.kind === 'session' ? (
+          <article key={e.session.id} className="notebook-entry">
+            <header className="notebook-entry-head">
+              <span>{sessionHeading(e.session)}</span>
+              {pagesText(e) && <span>{pagesText(e)}</span>}
+              <span>{e.session.duration}分</span>
+              {onSetPage && pageEditing !== e.session.id && (
+                <button type="button" className="btn-ghost notebook-page-btn" onClick={() => setPageEditing(e.session.id)}>
+                  {e.session.endPage === undefined || e.session.endPage === null ? 'ページを入れる' : 'ページを直す'}
+                </button>
+              )}
+            </header>
+            {onSetPage && pageEditing === e.session.id && (
+              <PageForm
+                sessionId={e.session.id}
+                initial={e.session.endPage ?? undefined}
+                totalPages={book.totalPages}
+                onCancel={() => setPageEditing(null)}
+                onSave={page => { onSetPage(e.session.id, page); setPageEditing(null) }}
+              />
+            )}
+            {e.note ? noteBlock(e.note) : (editing?.key === e.session.id || editing?.sessionId === e.session.id) ? editor : (
+              <button type="button" className="btn-ghost notebook-add"
+                onClick={() => startEdit({ key: e.session.id, sessionId: e.session.id, page: e.session.endPage ?? undefined }, '')}>
+                <IconPlus size={14} />メモを足す
+              </button>
+            )}
+          </article>
+        ) : (
+          <article key={e.note.id} className="notebook-entry free">
+            <header className="notebook-entry-head">
+              <span>{dateTime(e.note.createdAt)}</span>
+              <span>メモ</span>
+            </header>
+            {noteBlock(e.note)}
+          </article>
+        )
 
   return (
     <div className="book-detail">
@@ -255,46 +349,31 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
           メモのある回だけ
         </label>
       </div>
-      {entries.length === 0 && <p className="empty-msg">まだ記録がありません</p>}
-      <div className="notebook-list">
-        {entries.map(e => e.kind === 'session' ? (
-          <article key={e.session.id} className="notebook-entry">
-            <header className="notebook-entry-head">
-              <span>{sessionHeading(e.session)}</span>
-              {pagesText(e) && <span>{pagesText(e)}</span>}
-              <span>{e.session.duration}分</span>
-              {onSetPage && pageEditing !== e.session.id && (
-                <button type="button" className="btn-ghost notebook-page-btn" onClick={() => setPageEditing(e.session.id)}>
-                  {e.session.endPage === undefined || e.session.endPage === null ? 'ページを入れる' : 'ページを直す'}
-                </button>
-              )}
-            </header>
-            {onSetPage && pageEditing === e.session.id && (
-              <PageForm
-                sessionId={e.session.id}
-                initial={e.session.endPage ?? undefined}
-                totalPages={book.totalPages}
-                onCancel={() => setPageEditing(null)}
-                onSave={page => { onSetPage(e.session.id, page); setPageEditing(null) }}
-              />
-            )}
-            {e.note ? noteBlock(e.note) : (editing?.key === e.session.id || editing?.sessionId === e.session.id) ? editor : (
-              <button type="button" className="btn-ghost notebook-add"
-                onClick={() => startEdit({ key: e.session.id, sessionId: e.session.id, page: e.session.endPage ?? undefined }, '')}>
-                <IconPlus size={14} />メモを足す
-              </button>
-            )}
-          </article>
-        ) : (
-          <article key={e.note.id} className="notebook-entry free">
-            <header className="notebook-entry-head">
-              <span>{dateTime(e.note.createdAt)}</span>
-              <span>メモ</span>
-            </header>
-            {noteBlock(e.note)}
-          </article>
-        ))}
-      </div>
+      {allEntries.length > 0 && (
+        <div className="notebook-filters" role="group" aria-label="読書ノートの絞り込み">
+          <button type="button" aria-pressed={activeFilter.kind === 'all'} onClick={() => setFilter({ kind: 'all' })}>すべて</button>
+          <button type="button" aria-pressed={activeFilter.kind === 'starred'} onClick={() => setFilter({ kind: 'starred' })}>★だけ</button>
+          <button type="button" aria-pressed={byChapter} onClick={() => setByChapter(v => !v)}>章ごと</button>
+          {tags.map(t => (
+            <button key={t} type="button" className="notebook-filter-tag" aria-pressed={activeFilter.kind === 'tag' && activeFilter.tag === t} onClick={() => setFilter({ kind: 'tag', tag: t })}>#{t}</button>
+          ))}
+        </div>
+      )}
+      {allEntries.length === 0 && <p className="empty-msg">まだ記録がありません</p>}
+      <datalist id={chapterListId}>
+        {bookChapters.map(c => <option key={c} value={c} />)}
+      </datalist>
+      {allEntries.length > 0 && entries.length === 0 && <p className="empty-msg">合うメモがありません</p>}
+      {byChapter ? (
+        groupByChapter(entries).map(g => (
+          <section key={g.chapter ?? ''} className="notebook-chapter">
+            <h4 className="notebook-chapter-title">{g.chapter ?? '章なし'}</h4>
+            <div className="notebook-list">{g.entries.map(renderEntry)}</div>
+          </section>
+        ))
+      ) : (
+        <div className="notebook-list">{entries.map(renderEntry)}</div>
+      )}
       {editing?.key === 'new' ? editor : (
         <button type="button" className="btn-secondary notebook-add-free" onClick={() => startEdit({ key: 'new' }, '')}>
           <IconPlus size={15} />この本のメモを足す

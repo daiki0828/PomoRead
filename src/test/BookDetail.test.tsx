@@ -229,3 +229,130 @@ describe('回の「何ページまで」を入れる・直す（Issue #235）', 
     expect(within(s2).queryByLabelText('何ページまで')).toBeNull()
   })
 })
+
+describe('メモの星と章（Issue #229）', () => {
+  const two: ReadingNote[] = [
+    ...notes,
+    { id: 'n2', bookId: 'b1', body: '自由なメモ', chapter: '第1章', createdAt: T(11, 9), updatedAt: T(11, 9) },
+  ]
+
+  it('星のボタンで、お気に入りを付け外しする', () => {
+    const p = setup({ notes: two })
+    const star = within(entries()[0]).getByRole('button', { name: 'お気に入り' })
+    expect(star).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(star)
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n2', starred: true }))
+    expect(p.onSaveNote.mock.calls[0][0].updatedAt).not.toBe(T(11, 9))
+  })
+
+  it('星の付いたメモは、押すと外れる', () => {
+    const p = setup({ notes: [{ ...notes[0], starred: true }] })
+    const star = screen.getByRole('button', { name: 'お気に入り' })
+    expect(star).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(star)
+    const saved = p.onSaveNote.mock.calls[0][0] as ReadingNote
+    expect(saved.id).toBe('n1')
+    expect(saved.starred).toBeUndefined()
+  })
+
+  it('章の欄に入れて離れると保存し、その本の章が候補に出る', () => {
+    const p = setup({ notes: two })
+    const box = within(entries()[1]).getByRole('combobox', { name: '章' })
+    const list = document.getElementById(box.getAttribute('list') ?? '')
+    expect([...(list?.querySelectorAll('option') ?? [])].map(o => o.getAttribute('value'))).toEqual(['第1章'])
+    fireEvent.change(box, { target: { value: '第3章' } })
+    fireEvent.blur(box)
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', chapter: '第3章' }))
+  })
+
+  it('章は 50 文字で切り、前と同じなら保存しない', () => {
+    const p = setup({ notes: two })
+    const box = within(entries()[0]).getByRole('combobox', { name: '章' })
+    expect(box).toHaveValue('第1章')
+    fireEvent.change(box, { target: { value: '第1章' } })
+    fireEvent.blur(box)
+    expect(p.onSaveNote).not.toHaveBeenCalled()
+    fireEvent.change(box, { target: { value: 'あ'.repeat(60) } })
+    fireEvent.blur(box)
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n2', chapter: 'あ'.repeat(50) }))
+  })
+
+  it('章を空にすると、章の項目を外す', () => {
+    const p = setup({ notes: two })
+    const box = within(entries()[0]).getByRole('combobox', { name: '章' })
+    fireEvent.change(box, { target: { value: '  ' } })
+    fireEvent.blur(box)
+    const saved = p.onSaveNote.mock.calls[0][0] as ReadingNote
+    expect(saved.chapter).toBeUndefined()
+  })
+
+  it('メモのない回には、星も章もない', () => {
+    setup()
+    expect(within(entries()[1]).queryByRole('button', { name: 'お気に入り' })).toBeNull()
+    expect(within(entries()[1]).queryByRole('combobox', { name: '章' })).toBeNull()
+  })
+})
+
+describe('読書ノートの絞り込みと章（Issue #229）', () => {
+  const many: ReadingNote[] = [
+    { ...notes[0], body: '#名言 主人公が気づく', chapter: '第2章' },
+    { id: 'n2', bookId: 'b1', sessionId: 's1', body: 'ふつう', starred: true, chapter: '第1章', createdAt: T(9, 22, 11), updatedAt: T(9, 22, 11) },
+    { id: 'n3', bookId: 'b1', body: '#名言 #あとで調べる', createdAt: T(11, 9), updatedAt: T(11, 9) },
+  ]
+  const filterBar = () => screen.getByRole('group', { name: '読書ノートの絞り込み' })
+
+  it('帯に「すべて」「★だけ」「章ごと」と、その本のタグ（よく使う順）が並ぶ', () => {
+    setup({ notes: many })
+    const names = within(filterBar()).getAllByRole('button').map(b => b.textContent)
+    expect(names).toEqual(['すべて', '★だけ', '章ごと', '#名言', '#あとで調べる'])
+    expect(within(filterBar()).getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('「★だけ」で星のメモだけ出す', () => {
+    setup({ notes: many })
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '★だけ' }))
+    expect(entries()).toHaveLength(1)
+    expect(within(entries()[0]).getByText('ふつう')).toBeInTheDocument()
+  })
+
+  it('帯のタグか、メモの中のタグの札を押すと、そのタグで絞る', () => {
+    setup({ notes: many })
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '#あとで調べる' }))
+    expect(entries()).toHaveLength(1)
+    fireEvent.click(within(filterBar()).getByRole('button', { name: 'すべて' }))
+    fireEvent.click(within(entries()[1]).getByRole('button', { name: 'タグ 名言' }))
+    expect(entries()).toHaveLength(2)
+    expect(within(filterBar()).getByRole('button', { name: '#名言' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('合うメモがないと「合うメモがありません」', () => {
+    setup()
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '★だけ' }))
+    expect(screen.getByText('合うメモがありません')).toBeInTheDocument()
+  })
+
+  it('「章ごと」で章の見出しの下にまとめ、章なしは最後', () => {
+    setup({ notes: many })
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '章ごと' }))
+    expect(screen.getAllByRole('heading', { level: 4 }).map(h => h.textContent)).toEqual(['第2章', '第1章', '章なし'])
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '章ごと' }))
+    expect(screen.queryAllByRole('heading', { level: 4 })).toHaveLength(0)
+  })
+
+  it('「メモのある回だけ」と一緒に効く', () => {
+    setup({ notes: many })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'メモのある回だけ' }))
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '章ごと' }))
+    expect(entries()).toHaveLength(3)
+  })
+
+  it('絞っていたタグがメモから消えたら、すべてに戻る', () => {
+    const p = { onBack: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn(), onSaveNote: vi.fn(), onDeleteNote: vi.fn() }
+    const { rerender } = render(<BookDetail book={book} sessions={sessions} notes={many} {...p} />)
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '#あとで調べる' }))
+    expect(entries()).toHaveLength(1)
+    rerender(<BookDetail book={book} sessions={sessions} notes={[many[0], many[1], { ...many[2], body: '#名言' }]} {...p} />)
+    expect(within(filterBar()).getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'true')
+    expect(entries()).toHaveLength(4)
+  })
+})

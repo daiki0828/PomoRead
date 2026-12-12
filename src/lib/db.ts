@@ -1,4 +1,6 @@
 import type { Book, Session, ReadingNote, Profile, UserRole, AdminAction, AdminActionType, SuggestBookDB, SuggestStatus, Feedback, FeedbackStatus } from '../types'
+import { cleanChapter } from './noteChapter'
+export { NOTE_CHAPTER_MAX, cleanChapter } from './noteChapter'
 import { getBooks as lsGetBooks, saveBooks as lsSaveBooks, getSessions as lsGetSessions, saveSessions as lsSaveSessions, getReadingNotes as lsGetNotes, saveReadingNotes as lsSaveNotes } from '../storage'
 import { supabase } from './supabase'
 import { readingFor } from './japanese'
@@ -23,6 +25,7 @@ interface SessionRow {
 interface ReadingNoteRow {
   id: string; book_id: string; session_id: string | null; page: number | null
   body: string; created_at: string; updated_at: string
+  starred?: boolean | null; chapter?: string | null
 }
 
 interface ProfileRow {
@@ -131,6 +134,8 @@ function noteToRow(n: ReadingNote, userId: string, resend = false) {
     created_at: n.createdAt,
     updated_at: resend ? n.updatedAt : null,
     deleted_at: null,
+    starred: n.starred ?? false,
+    chapter: cleanChapter(n.chapter),
   }
 }
 
@@ -143,6 +148,8 @@ function noteFromRow(row: ReadingNoteRow): ReadingNote {
   const n: ReadingNote = { id: row.id, bookId: row.book_id, body: row.body, createdAt: row.created_at, updatedAt: row.updated_at }
   if (row.session_id != null) n.sessionId = row.session_id
   if (row.page != null) n.page = row.page
+  if (row.starred) n.starred = true
+  if (row.chapter) n.chapter = row.chapter
   return n
 }
 

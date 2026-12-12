@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseNote, toggleCheck, applyFormat, type Block, type Inline } from '../lib/noteMarkdown'
+import { parseNote, parseInline, noteTags, toggleCheck, applyFormat, type Block, type Inline } from '../lib/noteMarkdown'
 
 const text = (t: string): Inline => ({ kind: 'text', text: t })
 const para = (...inline: Inline[]): Block => ({ kind: 'paragraph', inline })
@@ -15,7 +15,7 @@ describe('parseNote: ブロック', () => {
 
   it('#### 以上や、空白のない # は見出しにしない', () => {
     expect(parseNote('#### 四')).toEqual([para(text('#### 四'))])
-    expect(parseNote('#タグ')).toEqual([para(text('#タグ'))])
+    expect(parseNote('#タグ')).toEqual([para({ kind: 'tag', tag: 'タグ' })]) // 見出しではなくタグ（Issue #229）
   })
 
   it('箇条書き・番号つき・チェックリスト', () => {
@@ -158,5 +158,55 @@ describe('チェックの切りかえ（Issue #236）', () => {
     const body = 'x\r- [ ] a'
     const check = parseNote(body).find(b => b.kind === 'check') as Extract<Block, { kind: 'check' }>
     expect(toggleCheck(body, check.items[0].line)).toBe('x\n- [x] a')
+  })
+})
+
+describe('タグ（Issue #229）', () => {
+  it('#のあとに空白のない言葉をタグにする', () => {
+    expect(parseInline('とても #名言 だ')).toEqual([
+      { kind: 'text', text: 'とても ' }, { kind: 'tag', tag: '名言' }, { kind: 'text', text: ' だ' },
+    ])
+  })
+  it('句読点・括弧・次の # の手前で切る', () => {
+    expect(noteTags('#あとで調べる、#名言（大事）#a#b')).toEqual(['あとで調べる', '名言', 'a', 'b'])
+  })
+  it('数字だけ・前に文字が続く・見出しはタグにしない', () => {
+    expect(noteTags('#1 と C#言語 と https://x.jp/#top')).toEqual([])
+    expect(noteTags('# 見出し')).toEqual([])
+  })
+  it('重なりは 1 つにする（引用・箇条書きの中も数える）', () => {
+    expect(noteTags('#名言 #名言\n> #名言\n- #読む')).toEqual(['名言', '読む'])
+  })
+  it('太字やマーカーの中のタグも読む', () => {
+    expect(noteTags('**#大事** =={"red"}#疑問==')).toEqual(['大事', '疑問'])
+  })
+})
+
+describe('引用のページ（Issue #229）', () => {
+  it('引用の行の終わりの（p.数字）を札にする', () => {
+    expect(parseNote('> 本の言葉（p.42）')).toEqual([{ kind: 'quote', blocks: [para(text('本の言葉'), { kind: 'page', page: 42 })] }])
+    expect(parseNote('> 本の言葉 (p.7)')).toEqual([{ kind: 'quote', blocks: [para(text('本の言葉 '), { kind: 'page', page: 7 })] }])
+  })
+  it('続けて書いた引用は、行ごとに札にする', () => {
+    expect(parseNote('> 言葉A（p.10）\n> 言葉B（p.20）')).toEqual([{ kind: 'quote', blocks: [
+      para(text('言葉A'), { kind: 'page', page: 10 }, text('\n言葉B'), { kind: 'page', page: 20 }),
+    ] }])
+  })
+  it('行の途中の（p.数字）と、引用の外の（p.数字）は文字のまま', () => {
+    expect(parseNote('> （p.42）のあと')).toEqual([{ kind: 'quote', blocks: [para(text('（p.42）のあと'))] }])
+    expect(parseNote('参考文献（p.3）')).toEqual([para(text('参考文献（p.3）'))])
+  })
+})
+
+describe('引用にページを付ける（Issue #229）', () => {
+  it('行の頭に > を、行の終わりに（p.数字）を入れる', () => {
+    expect(applyFormat('本の言葉', { start: 0, end: 4 }, { quote: 42 }).body).toBe('> 本の言葉（p.42）')
+    expect(applyFormat('前\n本の言葉\n後', { start: 3, end: 3 }, { quote: 7 }).body).toBe('前\n> 本の言葉（p.7）\n後')
+  })
+  it('何行も選んだときは、どの行も引用にして、最後の行にページを付ける', () => {
+    expect(applyFormat('一行目\n二行目', { start: 0, end: 7 }, { quote: 5 }).body).toBe('> 一行目\n> 二行目（p.5）')
+  })
+  it('ページが空なら > だけ', () => {
+    expect(applyFormat('本の言葉', { start: 0, end: 4 }, { quote: null }).body).toBe('> 本の言葉')
   })
 })

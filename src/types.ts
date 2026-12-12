@@ -49,6 +49,10 @@ export interface ReadingNote {
   page?: number
   /** 書式の記号（見出し・太字・マーカーなど）を含んだままの文章 */
   body: string
+  /** お気に入りの星（Issue #229） */
+  starred?: boolean
+  /** 章（「第 3 章」など。50 文字まで。Issue #229） */
+  chapter?: string
   createdAt: string
   updatedAt: string
 }
