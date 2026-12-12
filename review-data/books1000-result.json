@@ -689,24 +689,14 @@
   "pick": {
    "title": "風の又三郎",
    "author": "宮沢賢治",
-   "publisher": "KADOKAWA",
+   "publisher": "講談社",
    "titleReading": "かぜのまたさぶろう",
    "authorReading": "みやざわけんじ",
-   "totalPages": 188,
-   "isbn": "978-4-04-631547-2",
-   "year": 2016
+   "totalPages": 246,
+   "isbn": "978-4-06-215739-1",
+   "year": 2009
   },
   "options": [
-   {
-    "title": "風の又三郎",
-    "author": "宮沢賢治",
-    "publisher": "KADOKAWA",
-    "titleReading": "かぜのまたさぶろう",
-    "authorReading": "みやざわけんじ",
-    "totalPages": 188,
-    "isbn": "978-4-04-631547-2",
-    "year": 2016
-   },
    {
     "title": "風の又三郎",
     "author": "宮沢賢治",
@@ -746,9 +736,19 @@
     "totalPages": 198,
     "isbn": "4-04-104009-4",
     "year": 1996
+   },
+   {
+    "title": "風の又三郎",
+    "author": "宮沢賢治",
+    "publisher": "岩波書店",
+    "titleReading": "かぜのまたさぶろう",
+    "authorReading": "みやざわけんじ",
+    "totalPages": 475,
+    "isbn": "4-00-115709-8",
+    "year": 1994
    }
   ],
-  "note": "候補 9 件から"
+  "note": "候補 8 件から"
  },
  {
   "local": {
@@ -1594,37 +1594,14 @@
   "pick": {
    "title": "金色夜叉 上",
    "author": "尾崎紅葉",
-   "publisher": "フロンティアニセン",
+   "publisher": "岩波書店",
    "titleReading": "こんじきやしゃ",
    "authorReading": "おざきこうよう",
-   "totalPages": 205,
-   "isbn": "4-86197-071-7",
-   "year": 2005
+   "totalPages": 344,
+   "isbn": "4-00-310141-3",
+   "year": 2003
   },
-  "note": "フロンティアニセン 全 3 巻"
- },
- {
-  "local": {
-   "title": "金色夜叉",
-   "author": "尾崎紅葉",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "a1130c5f9183.xml",
-   "file2": "5d9148f216f1.xml",
-   "file3": "3445cd34fbd3.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "金色夜叉 中",
-   "author": "尾崎紅葉",
-   "publisher": "フロンティアニセン",
-   "titleReading": "こんじきやしゃ",
-   "authorReading": "おざきこうよう",
-   "totalPages": 190,
-   "isbn": "4-86197-072-5",
-   "year": 2005
-  },
-  "note": "フロンティアニセン 全 3 巻"
+  "note": "岩波書店 全 2 巻"
  },
  {
   "local": {
@@ -1640,14 +1617,14 @@
   "pick": {
    "title": "金色夜叉 下",
    "author": "尾崎紅葉",
-   "publisher": "フロンティアニセン",
+   "publisher": "岩波書店",
    "titleReading": "こんじきやしゃ",
    "authorReading": "おざきこうよう",
-   "totalPages": 178,
-   "isbn": "4-86197-073-3",
-   "year": 2005
+   "totalPages": 265,
+   "isbn": "4-00-310142-1",
+   "year": 2003
   },
-  "note": "フロンティアニセン 全 3 巻"
+  "note": "岩波書店 全 2 巻"
  },
  {
   "local": {
@@ -3289,407 +3266,8 @@
    "file2": "973129087f40.xml",
    "file3": "18f1a75b083d.xml"
   },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第1巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 188,
-   "isbn": "978-4-02-275521-6",
-   "year": 2016
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第2巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 188,
-   "isbn": "978-4-02-275522-3",
-   "year": 2016
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第3巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 186,
-   "isbn": "978-4-02-275523-0",
-   "year": 2016
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第4巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 179,
-   "isbn": "978-4-02-275524-7",
-   "year": 2016
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第5巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 175,
-   "isbn": "978-4-02-275525-4",
-   "year": 2016
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第6巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 187,
-   "isbn": "978-4-02-275526-1",
-   "year": 2016
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第7巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 186,
-   "isbn": "978-4-02-275527-8",
-   "year": 2017
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第8巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 174,
-   "isbn": "978-4-02-275528-5",
-   "year": 2017
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第9巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 190,
-   "isbn": "978-4-02-275529-2",
-   "year": 2017
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第10巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 187,
-   "isbn": "978-4-02-275530-8",
-   "year": 2017
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第11巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 190,
-   "isbn": "978-4-02-275531-5",
-   "year": 2018
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第12巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "isbn": "978-4-02-275532-2",
-   "year": 2018
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第13巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "isbn": "978-4-02-275533-9",
-   "year": 2018
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第14巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 185,
-   "isbn": "978-4-02-275534-6",
-   "year": 2018
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第15巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 189,
-   "isbn": "978-4-02-275535-3",
-   "year": 2019
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第16巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 190,
-   "isbn": "978-4-02-275536-0",
-   "year": 2019
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第17巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 172,
-   "isbn": "978-4-02-275537-7",
-   "year": 2019
-  },
-  "note": "朝日新聞出版 全 18 巻"
- },
- {
-  "local": {
-   "title": "真田太平記",
-   "author": "池波正太郎",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "f5fa8a6ea4d1.xml",
-   "file2": "973129087f40.xml",
-   "file3": "18f1a75b083d.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "真田太平記 第18巻",
-   "author": "池波正太郎",
-   "publisher": "朝日新聞出版",
-   "titleReading": "さなだたいへいき",
-   "authorReading": "いけなみしょうたろう",
-   "totalPages": 189,
-   "isbn": "978-4-02-275538-4",
-   "year": 2019
-  },
-  "note": "朝日新聞出版 全 18 巻"
+  "kind": "見つからない",
+  "note": "確認で外した"
  },
  {
   "local": {
@@ -4254,39 +3832,7 @@
    "publisher": "新潮社",
    "file": "ec5f34a165cf.xml"
   },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "華麗なる一族 1",
-   "author": "山崎豊子",
-   "publisher": "新潮社",
-   "titleReading": "かれいなるいちぞく",
-   "authorReading": "やまざきとよこ",
-   "totalPages": 741,
-   "isbn": "4-10-644520-4",
-   "year": 2004
-  },
-  "note": "新潮社 全 2 巻"
- },
- {
-  "local": {
-   "title": "華麗なる一族",
-   "author": "山崎豊子",
-   "genre": "小説",
-   "publisher": "新潮社",
-   "file": "ec5f34a165cf.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "華麗なる一族 2",
-   "author": "山崎豊子",
-   "publisher": "新潮社",
-   "titleReading": "かれいなるいちぞく",
-   "authorReading": "やまざきとよこ",
-   "totalPages": 627,
-   "isbn": "4-10-644521-2",
-   "year": 2004
-  },
-  "note": "新潮社 全 2 巻"
+  "kind": "見つからない"
  },
  {
   "local": {
@@ -4303,9 +3849,9 @@
    "publisher": "新潮社",
    "titleReading": "ふもうちたい",
    "authorReading": "やまざきとよこ",
-   "totalPages": 554,
-   "isbn": "4-10-644522-0",
-   "year": 2004
+   "totalPages": 624,
+   "isbn": "4-10-110415-8",
+   "year": 1983
   },
   "note": "新潮社 全 4 巻"
  },
@@ -4324,9 +3870,9 @@
    "publisher": "新潮社",
    "titleReading": "ふもうちたい",
    "authorReading": "やまざきとよこ",
-   "totalPages": 557,
-   "isbn": "4-10-644523-9",
-   "year": 2005
+   "totalPages": 643,
+   "isbn": "4-10-110416-6",
+   "year": 1983
   },
   "note": "新潮社 全 4 巻"
  },
@@ -4345,9 +3891,9 @@
    "publisher": "新潮社",
    "titleReading": "ふもうちたい",
    "authorReading": "やまざきとよこ",
-   "totalPages": 555,
-   "isbn": "4-10-644524-7",
-   "year": 2005
+   "totalPages": 632,
+   "isbn": "4-10-110417-4",
+   "year": 1983
   },
   "note": "新潮社 全 4 巻"
  },
@@ -4366,9 +3912,9 @@
    "publisher": "新潮社",
    "titleReading": "ふもうちたい",
    "authorReading": "やまざきとよこ",
-   "totalPages": 549,
-   "isbn": "4-10-644525-5",
-   "year": 2005
+   "totalPages": 634,
+   "isbn": "4-10-110418-2",
+   "year": 1983
   },
   "note": "新潮社 全 4 巻"
  },
@@ -7287,97 +6833,7 @@
    "publisher": "ポプラ社",
    "file": "4c7c2f889af8.xml"
   },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "かがみの孤城 1",
-   "author": "辻村深月",
-   "publisher": "集英社",
-   "titleReading": "かがみのこじょう",
-   "authorReading": "つじむらみずき",
-   "isbn": "978-4-08-891450-3",
-   "year": 2019
-  },
-  "note": "集英社 全 5 巻"
- },
- {
-  "local": {
-   "title": "かがみの孤城",
-   "author": "辻村深月",
-   "genre": "小説",
-   "publisher": "ポプラ社",
-   "file": "4c7c2f889af8.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "かがみの孤城 2",
-   "author": "辻村深月",
-   "publisher": "集英社",
-   "titleReading": "かがみのこじょう",
-   "authorReading": "つじむらみずき",
-   "isbn": "978-4-08-891612-5",
-   "year": 2020
-  },
-  "note": "集英社 全 5 巻"
- },
- {
-  "local": {
-   "title": "かがみの孤城",
-   "author": "辻村深月",
-   "genre": "小説",
-   "publisher": "ポプラ社",
-   "file": "4c7c2f889af8.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "かがみの孤城 3",
-   "author": "辻村深月",
-   "publisher": "集英社",
-   "titleReading": "かがみのこじょう",
-   "authorReading": "つじむらみずき",
-   "isbn": "978-4-08-891782-5",
-   "year": 2021
-  },
-  "note": "集英社 全 5 巻"
- },
- {
-  "local": {
-   "title": "かがみの孤城",
-   "author": "辻村深月",
-   "genre": "小説",
-   "publisher": "ポプラ社",
-   "file": "4c7c2f889af8.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "かがみの孤城 4",
-   "author": "辻村深月",
-   "publisher": "集英社",
-   "titleReading": "かがみのこじょう",
-   "authorReading": "つじむらみずき",
-   "isbn": "978-4-08-892101-3",
-   "year": 2021
-  },
-  "note": "集英社 全 5 巻"
- },
- {
-  "local": {
-   "title": "かがみの孤城",
-   "author": "辻村深月",
-   "genre": "小説",
-   "publisher": "ポプラ社",
-   "file": "4c7c2f889af8.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "かがみの孤城 5",
-   "author": "辻村深月",
-   "publisher": "集英社",
-   "titleReading": "かがみのこじょう",
-   "authorReading": "つじむらみずき",
-   "isbn": "978-4-08-892305-5",
-   "year": 2022
-  },
-  "note": "集英社 全 5 巻"
+  "kind": "見つからない"
  },
  {
   "local": {
@@ -8201,11 +7657,10 @@
    "publisher": "角川書店",
    "titleReading": "ばってりー",
    "authorReading": "あさのあつこ",
-   "totalPages": 265,
-   "isbn": "978-4-04-631100-9",
-   "year": 2010
-  },
-  "note": "同じ出版社の版 2 件から最新"
+   "totalPages": 262,
+   "isbn": "4-04-372101-3",
+   "year": 2003
+  }
  },
  {
   "local": {
@@ -8863,7 +8318,7 @@
    "isbn": "978-4-04-106773-4",
    "year": 2019
   },
-  "note": "同じ出版社の版 3 件から最新"
+  "note": "同じ出版社の版 2 件から最新"
  },
  {
   "local": {
@@ -9028,11 +8483,11 @@
    "publisher": "角川書店",
    "titleReading": "ときおかけるしょうじょ",
    "authorReading": "つついやすたか",
-   "totalPages": 158,
-   "isbn": "978-4-04-631007-1",
-   "year": 2009
+   "totalPages": 238,
+   "isbn": "4-04-130521-7",
+   "year": 2006
   },
-  "note": "同じ出版社の版 4 件から最新"
+  "note": "同じ出版社の版 3 件から最新"
  },
  {
   "local": {
@@ -9115,123 +8570,8 @@
    "publisher": "TOブックス",
    "file": "4f7ba007ae33.xml"
   },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "本好きの下剋上 1",
-   "author": "香月美夜",
-   "publisher": "TOブックス",
-   "titleReading": "ほんずきのげこくじょう",
-   "authorReading": "かずきみや",
-   "totalPages": 144,
-   "isbn": "978-4-86472-830-0",
-   "year": 2019
-  },
-  "note": "TOブックス 全 6 巻"
- },
- {
-  "local": {
-   "title": "本好きの下剋上",
-   "author": "香月美夜",
-   "genre": "小説",
-   "publisher": "TOブックス",
-   "file": "4f7ba007ae33.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "本好きの下剋上 2",
-   "author": "香月美夜",
-   "publisher": "TOブックス",
-   "titleReading": "ほんずきのげこくじょう",
-   "authorReading": "かずきみや",
-   "totalPages": 146,
-   "isbn": "978-4-86472-850-8",
-   "year": 2019
-  },
-  "note": "TOブックス 全 6 巻"
- },
- {
-  "local": {
-   "title": "本好きの下剋上",
-   "author": "香月美夜",
-   "genre": "小説",
-   "publisher": "TOブックス",
-   "file": "4f7ba007ae33.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "本好きの下剋上 3",
-   "author": "香月美夜",
-   "publisher": "TOブックス",
-   "titleReading": "ほんずきのげこくじょう",
-   "authorReading": "かずきみや",
-   "totalPages": 134,
-   "isbn": "978-4-86472-882-9",
-   "year": 2019
-  },
-  "note": "TOブックス 全 6 巻"
- },
- {
-  "local": {
-   "title": "本好きの下剋上",
-   "author": "香月美夜",
-   "genre": "小説",
-   "publisher": "TOブックス",
-   "file": "4f7ba007ae33.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "本好きの下剋上 4",
-   "author": "香月美夜",
-   "publisher": "TOブックス",
-   "titleReading": "ほんずきのげこくじょう",
-   "authorReading": "かずきみや",
-   "totalPages": 138,
-   "isbn": "978-4-86472-934-5",
-   "year": 2020
-  },
-  "note": "TOブックス 全 6 巻"
- },
- {
-  "local": {
-   "title": "本好きの下剋上",
-   "author": "香月美夜",
-   "genre": "小説",
-   "publisher": "TOブックス",
-   "file": "4f7ba007ae33.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "本好きの下剋上 5",
-   "author": "香月美夜",
-   "publisher": "TOブックス",
-   "titleReading": "ほんずきのげこくじょう",
-   "authorReading": "かずきみや",
-   "totalPages": 150,
-   "isbn": "978-4-86699-002-6",
-   "year": 2020
-  },
-  "note": "TOブックス 全 6 巻"
- },
- {
-  "local": {
-   "title": "本好きの下剋上",
-   "author": "香月美夜",
-   "genre": "小説",
-   "publisher": "TOブックス",
-   "file": "4f7ba007ae33.xml"
-  },
-  "kind": "巻ごと",
-  "pick": {
-   "title": "本好きの下剋上 6",
-   "author": "香月美夜",
-   "publisher": "TOブックス",
-   "titleReading": "ほんずきのげこくじょう",
-   "authorReading": "かずきみや",
-   "totalPages": 142,
-   "isbn": "978-4-86699-083-5",
-   "year": 2020
-  },
-  "note": "TOブックス 全 6 巻"
+  "kind": "見つからない",
+  "note": "確認で外した"
  },
  {
   "local": {
@@ -9241,17 +8581,7 @@
    "publisher": "KADOKAWA",
    "file": "5573ac287ef9.xml"
   },
-  "kind": "決定",
-  "pick": {
-   "title": "ビブリア古書堂の事件手帖",
-   "author": "三上延",
-   "publisher": "KADOKAWA",
-   "titleReading": "びぶりあこしょどうのじけんてちょう",
-   "authorReading": "みかみえん",
-   "totalPages": 309,
-   "isbn": "978-4-04-631636-3",
-   "year": 2016
-  }
+  "kind": "見つからない"
  },
  {
   "local": {
@@ -9976,8 +9306,7 @@
    "authorReading": "しんかいまこと",
    "isbn": "978-4-04-109656-7",
    "year": 2020
-  },
-  "note": "同じ出版社の版 2 件から最新"
+  }
  },
  {
   "local": {
@@ -9998,7 +9327,7 @@
    "isbn": "978-4-04-117715-0",
    "year": 2026
   },
-  "note": "同じ出版社の版 4 件から最新"
+  "note": "同じ出版社の版 3 件から最新"
  },
  {
   "local": {
@@ -10017,8 +9346,7 @@
    "authorReading": "しんかいまこと",
    "isbn": "978-4-04-114072-7",
    "year": 2023
-  },
-  "note": "同じ出版社の版 2 件から最新"
+  }
  },
  {
   "local": {
@@ -10035,11 +9363,10 @@
    "publisher": "KADOKAWA",
    "titleReading": "びょうそくごせんちめーとる",
    "authorReading": "しんかいまこと",
-   "totalPages": 172,
-   "isbn": "978-4-04-632380-4",
-   "year": 2025
-  },
-  "note": "同じ出版社の版 2 件から最新"
+   "totalPages": 327,
+   "isbn": "978-4-04-105883-1",
+   "year": 2017
+  }
  },
  {
   "local": {
@@ -10521,16 +9848,6 @@
    {
     "title": "ロミオとジュリエット",
     "author": "William Shakespeare",
-    "publisher": "KADOKAWA",
-    "titleReading": "ろみおとじゅりえっと",
-    "authorReading": "かわいしょういちろう",
-    "totalPages": 227,
-    "isbn": "978-4-04-631881-7",
-    "year": 2019
-   },
-   {
-    "title": "ロミオとジュリエット",
-    "author": "William Shakespeare",
     "publisher": "角川書店",
     "titleReading": "ろみおとじゅりえっと",
     "authorReading": "みかみいさお",
@@ -10549,7 +9866,7 @@
     "year": 1989
    }
   ],
-  "note": "候補 5 件から"
+  "note": "候補 4 件から"
  },
  {
   "local": {
@@ -12965,24 +12282,14 @@
   "pick": {
    "title": "レ・ミゼラブル",
    "author": "Victor Hugo",
-   "publisher": "KADOKAWA",
+   "publisher": "講談社",
    "titleReading": "れみぜらぶる",
-   "authorReading": "ばんゆみこ",
-   "totalPages": 239,
-   "isbn": "978-4-04-632057-5",
-   "year": 2021
+   "authorReading": "つじとおる",
+   "totalPages": 605,
+   "isbn": "4-06-203403-4",
+   "year": 1987
   },
   "options": [
-   {
-    "title": "レ・ミゼラブル",
-    "author": "Victor Hugo",
-    "publisher": "KADOKAWA",
-    "titleReading": "れみぜらぶる",
-    "authorReading": "ばんゆみこ",
-    "totalPages": 239,
-    "isbn": "978-4-04-632057-5",
-    "year": 2021
-   },
    {
     "title": "レ・ミゼラブル",
     "author": "Victor Hugo",
@@ -12994,7 +12301,7 @@
     "year": 1987
    }
   ],
-  "note": "候補 2 件から"
+  "note": "候補 1 件から"
  },
  {
   "local": {
