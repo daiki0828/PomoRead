@@ -139,8 +139,10 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
   const [filter, setFilter] = useState<NotebookFilter>({ kind: 'all' })
   const [byChapter, setByChapter] = useState(false)
   const allEntries = buildNotebook(book.id, sessions, notes, onlyWithNotes)
-  const entries = filterNotebook(allEntries, filter)
   const tags = bookTags(notes, book.id)
+  // 絞っていたタグがメモから消えたら「すべて」として扱う
+  const activeFilter: NotebookFilter = filter.kind === 'tag' && !tags.includes(filter.tag) ? { kind: 'all' } : filter
+  const entries = filterNotebook(allEntries, activeFilter)
   const progress = book.totalPages > 0 ? Math.min(100, (book.currentPage / book.totalPages) * 100) : 0
 
   const startEdit = (e: Editing, body: string) => {
@@ -349,11 +351,11 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
       </div>
       {allEntries.length > 0 && (
         <div className="notebook-filters" role="group" aria-label="読書ノートの絞り込み">
-          <button type="button" aria-pressed={filter.kind === 'all'} onClick={() => setFilter({ kind: 'all' })}>すべて</button>
-          <button type="button" aria-pressed={filter.kind === 'starred'} onClick={() => setFilter({ kind: 'starred' })}>★だけ</button>
+          <button type="button" aria-pressed={activeFilter.kind === 'all'} onClick={() => setFilter({ kind: 'all' })}>すべて</button>
+          <button type="button" aria-pressed={activeFilter.kind === 'starred'} onClick={() => setFilter({ kind: 'starred' })}>★だけ</button>
           <button type="button" aria-pressed={byChapter} onClick={() => setByChapter(v => !v)}>章ごと</button>
           {tags.map(t => (
-            <button key={t} type="button" className="notebook-filter-tag" aria-pressed={filter.kind === 'tag' && filter.tag === t} onClick={() => setFilter({ kind: 'tag', tag: t })}>#{t}</button>
+            <button key={t} type="button" className="notebook-filter-tag" aria-pressed={activeFilter.kind === 'tag' && activeFilter.tag === t} onClick={() => setFilter({ kind: 'tag', tag: t })}>#{t}</button>
           ))}
         </div>
       )}

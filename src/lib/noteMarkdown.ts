@@ -48,7 +48,8 @@ function readColor(inner: string): { color: MarkColor; rest: string } {
 
 // タグの前に来てよい文字と、タグの終わりになる文字（空白・句読点・括弧・#）
 const TAG_BOUNDARY = /[\s、。,.!?！？「」『』()（）[\]#]/
-const PAGE_AT_END = /[（(]p\.(\d+)[）)]$/
+// 行の終わり（次が改行か、文の終わり）の（p.数字）
+const PAGE_AT_LINE_END = /[（(]p\.(\d+)[）)](?=\n|$)/
 
 function parseInlineInner(s: string): Inline[] {
   const out: Inline[] = []
@@ -93,15 +94,40 @@ function parseInlineInner(s: string): Inline[] {
   return out
 }
 
-/** 行の中の書式を読む。文字列の終わりの（p.数字）はページの札にする */
+/** 行の中の書式を読む */
 export function parseInline(s: string): Inline[] {
-  const m = PAGE_AT_END.exec(s)
-  if (m) {
-    const out = parseInlineInner(s.slice(0, m.index))
-    out.push({ kind: 'page', page: Number(m[1]) })
-    return out
-  }
   return parseInlineInner(s)
+}
+
+/** 引用の中で、行の終わりの（p.数字）をページの札にする（Issue #229。引用の外の文章は変えない） */
+function pageChips(list: Inline[]): Inline[] {
+  const out: Inline[] = []
+  list.forEach((n, idx) => {
+    if (n.kind !== 'text') { out.push(n); return }
+    const isLast = idx === list.length - 1
+    const re = new RegExp(PAGE_AT_LINE_END.source, 'g')
+    let pos = 0
+    let m: RegExpExecArray | null
+    while ((m = re.exec(n.text))) {
+      const end = m.index + m[0].length
+      if (end < n.text.length || isLast) {
+        if (m.index > pos) pushText(out, n.text.slice(pos, m.index))
+        out.push({ kind: 'page', page: Number(m[1]) })
+        pos = end
+      }
+    }
+    if (pos < n.text.length) pushText(out, n.text.slice(pos))
+  })
+  return out
+}
+
+function quotePages(blocks: Block[]): Block[] {
+  return blocks.map(b => {
+    if (b.kind === 'paragraph' || b.kind === 'heading') return { ...b, inline: pageChips(b.inline) }
+    if (b.kind === 'bullet' || b.kind === 'ordered') return { ...b, items: b.items.map(pageChips) }
+    if (b.kind === 'check') return { ...b, items: b.items.map(it => ({ ...it, inline: pageChips(it.inline) })) }
+    return b
+  })
 }
 
 // ---- ブロック ----
@@ -138,7 +164,7 @@ function parseLines(lines: string[], lineOffset: number): Block[] {
         i++
       }
       i--
-      blocks.push({ kind: 'quote', blocks: parseLines(inner, lineOffset + start) })
+      blocks.push({ kind: 'quote', blocks: quotePages(parseLines(inner, lineOffset + start)) })
       continue
     }
     if (line.trim() === '---') { flushPara(); blocks.push({ kind: 'rule' }); continue }
@@ -213,7 +239,18 @@ export function applyFormat(body: string, sel: Selection, fmt: Format): { body: 
   if (fmt === 'bold') return wrap(body, sel, '**', '**')
   if (typeof fmt === 'object' && 'quote' in fmt) {
     // 引用にページを付ける（Issue #229）: 行の頭に `> `、選んだ終わりの行の終わりに（p.数字）
-    const quoted = applyFormat(body, sel, 'quote')
+    // 選んだ行すべてを引用にする（下の行から入れて、上の行の位置をずらさない）
+    const starts: number[] = []
+    for (let p = lineStart(body, sel.start); ; ) {
+      starts.push(p)
+      const nl = body.indexOf('\n', p)
+      if (nl === -1 || nl >= sel.end) break
+      p = nl + 1
+    }
+    let qbody = body
+    for (const p of [...starts].reverse()) qbody = qbody.slice(0, p) + '> ' + qbody.slice(p)
+    const shift = 2 * starts.length
+    const quoted = { body: qbody, sel: { start: sel.start + 2, end: sel.end + shift } }
     if (fmt.quote === null) return quoted
     const nl = quoted.body.indexOf('\n', quoted.sel.end)
     const end = nl === -1 ? quoted.body.length : nl

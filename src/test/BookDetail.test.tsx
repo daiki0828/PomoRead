@@ -345,4 +345,14 @@ describe('読書ノートの絞り込みと章（Issue #229）', () => {
     fireEvent.click(within(filterBar()).getByRole('button', { name: '章ごと' }))
     expect(entries()).toHaveLength(3)
   })
+
+  it('絞っていたタグがメモから消えたら、すべてに戻る', () => {
+    const p = { onBack: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn(), onSaveNote: vi.fn(), onDeleteNote: vi.fn() }
+    const { rerender } = render(<BookDetail book={book} sessions={sessions} notes={many} {...p} />)
+    fireEvent.click(within(filterBar()).getByRole('button', { name: '#あとで調べる' }))
+    expect(entries()).toHaveLength(1)
+    rerender(<BookDetail book={book} sessions={sessions} notes={[many[0], many[1], { ...many[2], body: '#名言' }]} {...p} />)
+    expect(within(filterBar()).getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'true')
+    expect(entries()).toHaveLength(4)
+  })
 })

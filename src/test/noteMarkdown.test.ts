@@ -183,16 +183,18 @@ describe('タグ（Issue #229）', () => {
 })
 
 describe('引用のページ（Issue #229）', () => {
-  it('行の終わりの（p.数字）を札にする', () => {
-    expect(parseInline('本の言葉（p.42）')).toEqual([
-      { kind: 'text', text: '本の言葉' }, { kind: 'page', page: 42 },
-    ])
-    expect(parseInline('本の言葉 (p.7)')).toEqual([
-      { kind: 'text', text: '本の言葉 ' }, { kind: 'page', page: 7 },
-    ])
+  it('引用の行の終わりの（p.数字）を札にする', () => {
+    expect(parseNote('> 本の言葉（p.42）')).toEqual([{ kind: 'quote', blocks: [para(text('本の言葉'), { kind: 'page', page: 42 })] }])
+    expect(parseNote('> 本の言葉 (p.7)')).toEqual([{ kind: 'quote', blocks: [para(text('本の言葉 '), { kind: 'page', page: 7 })] }])
   })
-  it('行の途中の（p.数字）は文字のまま', () => {
-    expect(parseInline('（p.42）のあと')).toEqual([{ kind: 'text', text: '（p.42）のあと' }])
+  it('続けて書いた引用は、行ごとに札にする', () => {
+    expect(parseNote('> 言葉A（p.10）\n> 言葉B（p.20）')).toEqual([{ kind: 'quote', blocks: [
+      para(text('言葉A'), { kind: 'page', page: 10 }, text('\n言葉B'), { kind: 'page', page: 20 }),
+    ] }])
+  })
+  it('行の途中の（p.数字）と、引用の外の（p.数字）は文字のまま', () => {
+    expect(parseNote('> （p.42）のあと')).toEqual([{ kind: 'quote', blocks: [para(text('（p.42）のあと'))] }])
+    expect(parseNote('参考文献（p.3）')).toEqual([para(text('参考文献（p.3）'))])
   })
 })
 
@@ -200,6 +202,9 @@ describe('引用にページを付ける（Issue #229）', () => {
   it('行の頭に > を、行の終わりに（p.数字）を入れる', () => {
     expect(applyFormat('本の言葉', { start: 0, end: 4 }, { quote: 42 }).body).toBe('> 本の言葉（p.42）')
     expect(applyFormat('前\n本の言葉\n後', { start: 3, end: 3 }, { quote: 7 }).body).toBe('前\n> 本の言葉（p.7）\n後')
+  })
+  it('何行も選んだときは、どの行も引用にして、最後の行にページを付ける', () => {
+    expect(applyFormat('一行目\n二行目', { start: 0, end: 7 }, { quote: 5 }).body).toBe('> 一行目\n> 二行目（p.5）')
   })
   it('ページが空なら > だけ', () => {
     expect(applyFormat('本の言葉', { start: 0, end: 4 }, { quote: null }).body).toBe('> 本の言葉')
