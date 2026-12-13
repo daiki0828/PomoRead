@@ -453,9 +453,13 @@ export async function drawNoteImage(card: NoteCard, shape: ImageShape = 'portrai
   brand(ctx, pad, 107)
   pill(ctx, '読書メモ', cw - pad, 105, 26, C.accent, C.accentDim)
 
-  const cardY = 170
   const cardW = cw - pad * 2
-  const cardH = wide ? 520 : 820
+  const cardH = wide ? 490 : 820
+  // カードとその下の本の名前・著者のまとまりを、上のマークと下の文字のあいだの上下のまんなかに置く
+  const blockH = cardH + (wide ? 70 + 48 : 84 + 56)
+  const top = 150
+  const bottom = ch - (wide ? 90 : 110)
+  const cardY = Math.max(top, Math.round(top + (bottom - top - blockH) / 2))
   purpleCard(ctx, pad, cardY, cardW, cardH)
   text(ctx, card.kind === 'quote' ? '本の言葉' : 'ひとこと', pad + IN, cardY + 66, 28, 600, 'rgba(255,255,255,0.85)')
 
