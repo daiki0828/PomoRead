@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Book, ReadingNote, Session } from '../types'
 import NoteView from './NoteView'
+import ExportSheet from './ExportSheet'
 import { createSearchIndex, searchNotes, parseQuery, groupByDay, allTags } from '../lib/noteSearch'
 
 // すべての本の読書メモを、日付ごとに読み、言葉で探す（Issue #230）
@@ -64,6 +65,7 @@ export default function AllNotes({ books, notes, sessions, onOpenBook, initial }
   const [composing, setComposing] = useState(false)
   const [query, setQuery] = useState(initial?.draft ?? '')
   const [filter, setFilter] = useState<BarFilter>(initial?.filter ?? { kind: 'all' })
+  const [exporting, setExporting] = useState(false)
   const [more, setMore] = useState(initial?.more ?? { key: '', count: PAGE_SIZE })
   // 下ごしらえを作る関数は 1 回だけ作り、メモや本が変わったときに呼ぶ（変わらないメモは使い回す）
   const [index] = useState(() => createSearchIndex())
@@ -111,6 +113,10 @@ export default function AllNotes({ books, notes, sessions, onOpenBook, initial }
         onCompositionStart={() => setComposing(true)}
         onCompositionEnd={e => { setComposing(false); setDraft((e.target as HTMLInputElement).value) }}
       />
+      <div className="all-notes-tools">
+        <button type="button" className="notebook-export" disabled={hits.length === 0} onClick={() => setExporting(true)}>書き出す</button>
+      </div>
+      {exporting && <ExportSheet books={books} notes={hits.map(h => h.note)} sessions={sessions} onClose={() => setExporting(false)} />}
       {items.length > 0 && (
         <div className="notebook-filters" role="group" aria-label="メモの絞り込み">
           <button type="button" aria-pressed={active.kind === 'all'} onClick={() => setFilter({ kind: 'all' })}>すべて</button>

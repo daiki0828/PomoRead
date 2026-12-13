@@ -356,3 +356,15 @@ describe('読書ノートの絞り込みと章（Issue #229）', () => {
     expect(entries()).toHaveLength(4)
   })
 })
+
+describe('本の詳しい画面の書き出す（Issue #273）', () => {
+  it('書き出すボタンがあり、押すとシートが開き、メモが0件なら押せない', () => {
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: '書き出す' }))
+    expect(screen.getByRole('dialog', { name: 'メモを書き出す' })).toBeInTheDocument()
+  })
+  it('メモがないときは押せない', () => {
+    setup({ notes: [] })
+    expect(screen.getByRole('button', { name: '書き出す' })).toBeDisabled()
+  })
+})

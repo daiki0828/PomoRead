@@ -12,7 +12,7 @@ const indexOf = (a: Uint8Array, sub: Uint8Array) => {
 describe('makeZip', () => {
   it('zipの頭と終わりの印が正しく、ファイルの数と名前が入る', async () => {
     const a = await bytes(makeZip([{ name: '三四郎.md', text: 'こんにちは' }, { name: 'b.md', text: 'b' }], new Date(2026, 11, 13)))
-    expect([...a.slice(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04])
+    expect(Array.from(a.slice(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04])
     const end = indexOf(a, new Uint8Array([0x50, 0x4b, 0x05, 0x06]))
     expect(end).toBeGreaterThan(0)
     expect(u16(a, end + 10)).toBe(2)
