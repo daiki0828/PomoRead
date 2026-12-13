@@ -93,6 +93,8 @@ GitHub へのつなぎ方が変わり、GitHub の MCP ツール（`mcp__github_
 - Ready for review: `gh api -X POST repos/daiki0828/PomoRead/pulls/<番号>/ccr/ready_for_review`（ドラフトに戻すときは `convert_to_draft`）
 - CI の結果: `gh api repos/daiki0828/PomoRead/commits/<sha>/check-runs` と `.../status`
 - プロジェクト（GitHub Projects）は GraphQL でしか触れないので、Claude からは操作できない（`deploy.yml` の `project` ジョブは Actions の中で動くので問題ない）
+- **Template リポジトリ（`daiki0828/Template`）の作業は、子のセッションに任せる**（利用者と決めたこと）。`create_session` で `source_url` を `https://github.com/daiki0828/Template` にした子のセッションを作り、やること（ブランチ・PR・ラベル・マイルストーン・CI のあとの Ready for review など）を書いて頼む。終わったら結果を `send_message` で返してもらい、利用者に知らせる
+  - 理由: 名前が `0daiki0-s-organization/template` から変わったため、PomoRead のセッションに付いている古い名前では PR やラベルの操作が断られ、同じ名前（template）のリポジトリは 1 つのセッションに 2 つ付けられない（PR #32 で起きた）
 
 ### スマホで承認・却下する
 
