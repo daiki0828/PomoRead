@@ -88,7 +88,7 @@ export default function NoteShareSheet({ note, book, onClose }: Props) {
 
   return createPortal(
     <div className="confirm-overlay" onClick={onClose}>
-      <div className="share-sheet" role="dialog" aria-modal="true" aria-label="メモを共有" onClick={e => e.stopPropagation()}>
+      <div className={`share-sheet note-share-sheet${shape === 'landscape' ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label="メモを共有" onClick={e => e.stopPropagation()}>
         <div className="share-sheet-head">
           <h2>メモを共有</h2>
           <button className="share-close" aria-label="閉じる" onClick={onClose}><IconX size={18} /></button>
@@ -96,14 +96,19 @@ export default function NoteShareSheet({ note, book, onClose }: Props) {
         <fieldset className="note-share-choices">
           <legend>載せるもの</legend>
           {quotes.map((q, i) => (
-            <label key={i} className="note-share-choice">
+            <label key={i} className={`note-share-choice${choice === i ? ' checked' : ''}`}>
               <input type="radio" name="note-share" checked={choice === i} onChange={() => { setChoice(i); setError(null) }} />
-              <span>「{short(q.text)}」{q.page !== undefined && ` p.${q.page}`}</span>
+              <span className="note-share-choice-body">
+                <span className="note-share-choice-kind">本の言葉{q.page !== undefined && ` p.${q.page}`}</span>
+                <span className="note-share-choice-text">「{short(q.text)}」</span>
+              </span>
             </label>
           ))}
-          <label className="note-share-choice">
+          <label className={`note-share-choice${choice === 'words' ? ' checked' : ''}`}>
             <input type="radio" name="note-share" checked={choice === 'words'} onChange={() => { setChoice('words'); setError(null) }} />
-            <span>一言</span>
+            <span className="note-share-choice-body">
+              <span className="note-share-choice-kind">一言</span>
+            </span>
           </label>
           {choice === 'words' && (
             <textarea
