@@ -49,11 +49,19 @@ const isCancel = (e: unknown): boolean =>
 
 /** 画像を共有する。iPhone アプリは iOS の共有の画面、Web は共有できればそれ、できなければダウンロード */
 export async function shareImage(opts: { blob: Blob; text: string; fileName: string }): Promise<'shared' | 'saved' | 'cancelled'> {
+  return shareFile(opts)
+}
+
+/**
+ * ファイルを共有する（画像・Markdown・zip など。Issue #273）。iPhone アプリは共有の画面、
+ * Web は共有できればその画面、できなければファイルの保存
+ */
+export async function shareFile(opts: { blob: Blob; fileName: string; text?: string }): Promise<'shared' | 'saved' | 'cancelled'> {
   const { blob, text, fileName } = opts
   if (isApp()) {
     try {
       const { uri } = await Filesystem.writeFile({ path: fileName, data: await blobToBase64(blob), directory: Directory.Cache })
-      await Share.share({ text, files: [uri] })
+      await Share.share(text === undefined ? { files: [uri] } : { text, files: [uri] })
       return 'shared'
     } catch (e) {
       if (isCancel(e)) return 'cancelled'
@@ -63,7 +71,7 @@ export async function shareImage(opts: { blob: Blob; text: string; fileName: str
   const file = new File([blob], fileName, { type: blob.type })
   if (typeof navigator.canShare === 'function' && typeof navigator.share === 'function' && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], text })
+      await navigator.share(text === undefined ? { files: [file] } : { files: [file], text })
       return 'shared'
     } catch (e) {
       if (isCancel(e)) return 'cancelled'
@@ -136,5 +144,16 @@ export async function setKeepAwake(on: boolean): Promise<void> {
     const lock = wakeLock
     wakeLock = null
     await lock.release().catch(() => {})
+  }
+}
+
+/** 文をコピーする（Issue #273）。コピーできたら true、できないときは false（投げない） */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (!navigator.clipboard?.writeText) return false
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
   }
 }

@@ -10,6 +10,7 @@ import NoteView from './NoteView'
 import NoteEditor from './NoteEditor'
 import StatusPicker from './StatusPicker'
 import ConfirmDialog from './ConfirmDialog'
+import ExportSheet from './ExportSheet'
 
 interface Props {
   book: Book
@@ -137,12 +138,15 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
 
   // 絞り込みと章ごとのまとまり（Issue #229）
   const [filter, setFilter] = useState<NotebookFilter>({ kind: 'all' })
+  const [exporting, setExporting] = useState(false)
   const [byChapter, setByChapter] = useState(false)
   const allEntries = buildNotebook(book.id, sessions, notes, onlyWithNotes)
   const tags = bookTags(notes, book.id)
   // 絞っていたタグがメモから消えたら「すべて」として扱う
   const activeFilter: NotebookFilter = filter.kind === 'tag' && !tags.includes(filter.tag) ? { kind: 'all' } : filter
   const entries = filterNotebook(allEntries, activeFilter)
+  // 書き出すのは、いま帯で絞った分のメモ（Issue #273）
+  const exportNotesList = entries.flatMap(e => (e.kind === 'note' ? [e.note] : e.note ? [e.note] : []))
   const progress = book.totalPages > 0 ? Math.min(100, (book.currentPage / book.totalPages) * 100) : 0
 
   const startEdit = (e: Editing, body: string) => {
@@ -342,8 +346,10 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
         placeholder="本全体の感想・まとめなど..."
       />
 
+      {exporting && <ExportSheet books={[book]} notes={exportNotesList} sessions={sessions} onClose={() => setExporting(false)} />}
       <div className="notebook-head">
         <h3>読書ノート</h3>
+        <button type="button" className="notebook-export" disabled={exportNotesList.length === 0} onClick={() => setExporting(true)}>書き出す</button>
         <label className="notebook-filter">
           <input type="checkbox" checked={onlyWithNotes} onChange={e => setOnlyWithNotes(e.target.checked)} />
           メモのある回だけ

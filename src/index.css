@@ -2468,3 +2468,13 @@ button.note-tag:hover { background: var(--accent-light); color: #fff; }
 .bookshelf-view-switch { display: flex; gap: 4px; padding: 3px; margin-bottom: 12px; background: var(--accent-dim); border-radius: 999px; }
 .bookshelf-view-switch button { flex: 1; padding: 7px 0; border: none; border-radius: 999px; background: transparent; color: var(--color-text-muted); font-size: 14px; font-weight: 600; cursor: pointer; }
 .bookshelf-view-switch button[aria-pressed="true"] { background: var(--color-surface); color: var(--accent); box-shadow: var(--shadow); }
+
+/* 読書メモの書き出し（Issue #273） */
+.notebook-export { margin-left: auto; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--accent); font-size: 13px; cursor: pointer; }
+.notebook-export:disabled { color: var(--color-text-muted); cursor: default; opacity: 0.6; }
+.all-notes-tools { display: flex; justify-content: flex-end; }
+.export-count { margin: 0 0 10px; color: var(--color-text-muted); font-size: 13px; }
+.export-hint { margin: 8px 0 12px; color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }
+.export-ok { color: var(--accent); font-size: 13px; margin: 0 0 8px; }
+.export-actions { display: flex; gap: 8px; }
+.export-actions button { flex: 1; }

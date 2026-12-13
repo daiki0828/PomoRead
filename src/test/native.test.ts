@@ -17,7 +17,7 @@ vi.mock('@capacitor/share', () => ({ Share: { share: m.share } }))
 vi.mock('@capacitor/filesystem', () => ({ Filesystem: { writeFile: m.writeFile }, Directory: { Cache: 'CACHE' } }))
 vi.mock('@capacitor/status-bar', () => ({ StatusBar: { setStyle: m.setStyle }, Style: { Light: 'LIGHT', Dark: 'DARK', Default: 'DEFAULT' } }))
 
-import { haptic, nativeConfirm, setKeepAwake, shareImage } from '../lib/native'
+import { haptic, nativeConfirm, setKeepAwake, shareImage, shareFile, copyText } from '../lib/native'
 
 const blob = () => new Blob(['png'], { type: 'image/png' })
 
@@ -116,5 +116,26 @@ describe('画面を消さない（iPhone アプリ）', () => {
   it('部品のない古い版のアプリでも止まらない', async () => {
     m.keepAwakeSet.mockRejectedValueOnce(new Error('not implemented'))
     await expect(setKeepAwake(true)).resolves.toBeUndefined()
+  })
+})
+
+describe('shareFile・copyText（Issue #273）', () => {
+  it('アプリで shareFile は文がないとき text を渡さない', async () => {
+    env.native = true
+    m.writeFile.mockResolvedValue({ uri: 'file:///cache/a.md' })
+    expect(await shareFile({ blob: new Blob(['x'], { type: 'text/markdown' }), fileName: 'a.md' })).toBe('shared')
+    expect(m.share).toHaveBeenCalledWith({ files: ['file:///cache/a.md'] })
+  })
+  it('コピーできたら true', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    expect(await copyText('abc')).toBe(true)
+    expect(writeText).toHaveBeenCalledWith('abc')
+  })
+  it('clipboard がない・失敗するときは false（投げない）', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined })
+    expect(await copyText('abc')).toBe(false)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
+    expect(await copyText('abc')).toBe(false)
   })
 })
