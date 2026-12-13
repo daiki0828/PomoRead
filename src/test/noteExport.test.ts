@@ -22,6 +22,19 @@ describe('noteBodyToMarkdown', () => {
   })
 })
 
+describe('noteBodyToMarkdown: アプリと同じ区切りになるよう空行を足す（レビュー）', () => {
+  it('区切り線の前に空行を足す（前の行が見出しにならないように）', () => {
+    expect(noteBodyToMarkdown('前の段落\n---\n次', 'obsidian')).toBe('前の段落\n\n---\n次')
+  })
+  it('引用や箇条書きのすぐ後のふつうの行の前に空行を足す', () => {
+    expect(noteBodyToMarkdown('> 引用（p.4）\n感想', 'notion')).toBe('> 引用（p.4）\n\n感想')
+    expect(noteBodyToMarkdown('- a\nb', 'notion')).toBe('- a\n\nb')
+    expect(noteBodyToMarkdown('- [ ] a\nb', 'notion')).toBe('- [ ] a\n\nb')
+    expect(noteBodyToMarkdown('1. a\nb', 'notion')).toBe('1. a\n\nb')
+    expect(noteBodyToMarkdown('> a\n> b\n- c\n- d', 'notion')).toBe('> a\n> b\n- c\n- d')
+  })
+})
+
 describe('exportNotes', () => {
   it('メモの1行目に日付・ページ・★・章を付ける', () => {
     const sessions: Session[] = [{ id: 's1', bookId: 'b1', bookTitle: '三四郎', date: '2026-12-10', duration: 25, endPage: 88 }]
@@ -87,9 +100,24 @@ describe('exportNotes', () => {
   })
 })
 
+describe('ファイル名のぶつかり（レビュー）', () => {
+  it('付けた名前とぶつからないよう番号を上げ、大文字小文字の違いもぶつかりとみなす', () => {
+    const r = exportNotes([book('b1', 'X'), book('b2', 'X'), book('b3', 'X (2)'), book('b4', 'abc'), book('b5', 'ABC')],
+      ['b1', 'b2', 'b3', 'b4', 'b5'].map((id, i) => note(`n${i}`, 'x', { bookId: id, createdAt: at(10, i) })), [], 'obsidian', NOW)
+    const names = r.files.map(f => f.name.normalize('NFC').toLowerCase())
+    expect(new Set(names).size).toBe(5)
+  })
+})
+
 describe('safeFileName', () => {
   it('ファイル名に使えない文字を置き換え、80文字で切る', () => {
     expect(safeFileName('a/b:c*?')).toBe('a-b-c--')
-    expect(safeFileName('あ'.repeat(200))).toHaveLength(80)
+    expect(safeFileName('a'.repeat(200))).toHaveLength(80)
+    expect(safeFileName('あ'.repeat(200))).toHaveLength(66) // 3 バイトの文字は 200 バイトで止まる
+  })
+  it('UTF-8 で 200 バイトまでに切る（絵文字の名前でも保存できるように）', () => {
+    const name = safeFileName('😀'.repeat(90))
+    expect(new TextEncoder().encode(name).length).toBeLessThanOrEqual(200)
+    expect(name).toBe('😀'.repeat(50))
   })
 })

@@ -9,19 +9,44 @@ export interface ExportFile { name: string; text: string }
 const STATUS_LABEL: Record<BookStatus, string> = { want: '読みたい', reading: '読書中', done: '読了' }
 const MARK = /==(?:\{"(?:yellow|red|blue|green)"\})?(.+?)==/g
 
-/** 本文を書き出し用に直す。見出しの段を 3 つ下げ（6 段まで）、マーカーを置き換える */
+type LineKind = 'blank' | 'quote' | 'list' | 'heading' | 'rule' | 'text'
+function lineKind(line: string): LineKind {
+  if (line.trim() === '') return 'blank'
+  if (line.trim() === '---') return 'rule'
+  if (line.startsWith('>')) return 'quote'
+  if (/^(- |\d+\. )/.test(line)) return 'list'
+  if (/^#{1,6} /.test(line)) return 'heading'
+  return 'text'
+}
+
+/**
+ * 本文を書き出し用に直す。見出しの段を 3 つ下げ（6 段まで）、マーカーを置き換える。
+ * アプリは引用・箇条書きを次のふつうの行で終え、区切り線の上の行は見出しにしないので、
+ * ふつうの Markdown でも同じ見え方になるよう、そこに空行を足す
+ */
 export function noteBodyToMarkdown(body: string, format: ExportFormat): string {
-  return body.split('\n').map(line => {
+  const out: string[] = []
+  let prev: LineKind = 'blank'
+  for (const line of body.split('\n')) {
+    const kind = lineKind(line)
+    if (kind === 'rule' && prev !== 'blank') out.push('')
+    else if (kind === 'text' && (prev === 'quote' || prev === 'list')) out.push('')
     const h = /^(#{1,6}) /.exec(line)
-    const out = h ? `${'#'.repeat(Math.min(6, h[1].length + 3))} ${line.slice(h[0].length)}` : line
-    return out.replace(MARK, (_, inner: string) => format === 'obsidian' ? `==${inner}==` : `**${inner}**`)
-  }).join('\n')
+    const shifted = h ? `${'#'.repeat(Math.min(6, h[1].length + 3))} ${line.slice(h[0].length)}` : line
+    out.push(shifted.replace(MARK, (_, inner: string) => format === 'obsidian' ? `==${inner}==` : `**${inner}**`))
+    prev = kind
+  }
+  return out.join('\n')
 }
 
 /** ファイル名に使えない文字を - にし、80 文字で切る */
 export function safeFileName(name: string): string {
   const s = name.replace(/[\\/:*?"<>|\r\n]/g, '-').trim() || 'notes'
-  return [...s].slice(0, 80).join('')
+  // 80 文字まで。さらに、ファイル名の上限（255 バイト）に番号と .md の分を残して、UTF-8 で 200 バイトまで
+  const chars = [...s].slice(0, 80)
+  const enc = new TextEncoder()
+  while (enc.encode(chars.join('')).length > 200) chars.pop()
+  return chars.join('')
 }
 
 function ms(iso: string): number {
@@ -77,12 +102,15 @@ export function exportNotes(books: Book[], notes: ReadingNote[], sessions: Sessi
   const text = ordered.map(g => bookBody(g.book, g.notes)).join('\n\n---\n\n') + (ordered.length ? '\n' : '')
   let files: ExportFile[]
   if (format === 'obsidian') {
-    const used = new Map<string, number>()
+    // 付けた名前とぶつからないよう番号を上げる。iPhone・Mac は大文字小文字や合成の違いを同じ名前とみなすので、そろえて比べる
+    const used = new Set<string>()
+    const key = (n: string) => n.normalize('NFC').toLowerCase()
     files = ordered.map(g => {
       const base = safeFileName(g.book.title)
-      const count = (used.get(base) ?? 0) + 1
-      used.set(base, count)
-      return { name: count === 1 ? `${base}.md` : `${base} (${count}).md`, text: `${properties(g.book, now)}\n\n${bookBody(g.book, g.notes)}\n` }
+      let name = `${base}.md`
+      for (let i = 2; used.has(key(name)); i++) name = `${base} (${i}).md`
+      used.add(key(name))
+      return { name, text: `${properties(g.book, now)}\n\n${bookBody(g.book, g.notes)}\n` }
     })
   } else {
     files = [{ name: `pomoread-notes-${toLocalDate(now)}.md`, text }]
