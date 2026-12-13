@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import {
   IconPlus,
   IconBook,
@@ -97,7 +97,7 @@ const STATUS_LABELS: Record<BookStatus, string> = {
 import { formatAuthor } from '../lib/format'
 import { clearDraft } from '../lib/noteDrafts'
 import BookDetail from './BookDetail'
-import AllNotes from './AllNotes'
+import AllNotes, { type AllNotesMemory } from './AllNotes'
 import StatusPicker from './StatusPicker'
 
 interface Props {
@@ -189,6 +189,9 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
   const [openBookId, setOpenBookId] = useState<string | null>(null)
   // 本棚の「本｜メモ」の切り替え（Issue #230）。本棚を開くといつも「本」から
   const [view, setView] = useState<'books' | 'notes'>('books')
+  // 「メモ」で探した言葉などは、本の詳しい画面から戻ったときに元に戻す
+  const [notesMemory, setNotesMemory] = useState<AllNotesMemory | undefined>(undefined)
+  const openFromNotes = useCallback((bookId: string, m: AllNotesMemory) => { setNotesMemory(m); setOpenBookId(bookId) }, [])
   // サジェストは入力欄ごとに分ける（タイトル・著者名・出版社）
   const titleSuggest = useSuggest<SuggestBook>()
   // 著者名・出版社の欄には、名前の候補と、その名前の本の候補を出す
@@ -543,7 +546,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
         {showHelp && <HelpModal title="本棚の使い方" items={BOOKSHELF_HELP} onClose={() => setShowHelp(false)} />}
         {helpRow}
         {viewSwitch}
-        <AllNotes books={books} notes={notes} sessions={sessions} onOpenBook={setOpenBookId} />
+        <AllNotes books={books} notes={notes} sessions={sessions} onOpenBook={openFromNotes} initial={notesMemory} />
       </div>
     )
   }

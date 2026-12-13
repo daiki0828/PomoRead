@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, act } from '@testing-library/react'
 import type { Book, ReadingNote } from '../types'
 
 vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ user: null }) }))
@@ -37,5 +37,26 @@ describe('本棚の「本｜メモ」の切り替え（Issue #230）', () => {
     fireEvent.click(screen.getByRole('button', { name: '本棚' }))
     expect(screen.getByText('海の話のメモ')).toBeInTheDocument()
     expect(switcher().getByRole('button', { name: 'メモ' })).toHaveAttribute('aria-pressed', 'true')
+  })
+})
+
+describe('詳しい画面から戻ったとき（Issue #230 のレビュー）', () => {
+  it('探した言葉と絞り込みが残っている', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const other: ReadingNote = { ...note, id: 'n2', body: 'ほかのメモ #名言' }
+    render(<BookshelfTab books={[book]} notes={[note, other]} onAdd={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    fireEvent.click(switcher().getByRole('button', { name: 'メモ' }))
+    fireEvent.change(screen.getByRole('searchbox', { name: 'メモを探す' }), { target: { value: '海' } })
+    act(() => { vi.advanceTimersByTime(200) })
+    expect(screen.queryByText(/ほかのメモ/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '白鯨（上）' }))
+    fireEvent.click(screen.getByRole('button', { name: '本棚' }))
+    expect(screen.getByRole('searchbox', { name: 'メモを探す' })).toHaveValue('海')
+    // 探した言葉に色が付いて文字が分かれるので、カードの中身で確かめる
+    const cards = document.querySelectorAll('.all-note')
+    expect(cards).toHaveLength(1)
+    expect(cards[0].textContent).toContain('海の話のメモ')
+    expect(screen.queryByText(/ほかのメモ/)).toBeNull()
+    vi.useRealTimers()
   })
 })

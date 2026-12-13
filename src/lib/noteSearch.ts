@@ -38,6 +38,9 @@ export function notePlainText(body: string): string {
   return blocksText(parseNote(body)).join('\n')
 }
 
+// 項目（段落・本の名前など）の区切り。normalize は空白や改行を消すので、消えない文字でつなぎ、項目をまたいで合わないようにする
+const SEP = '\u0000'
+
 export interface NoteQuery { words: string[]; tags: string[] }
 
 /** 半角・全角の空白で区切る。# から始まる語はタグ。# だけの語と空の語は捨てる */
@@ -60,7 +63,7 @@ export function parseQuery(q: string): NoteQuery {
 export interface SearchItem {
   note: ReadingNote
   book: Book
-  /** 本文の見えている文字・本の名前・著者名・章を改行でつないで、そろえたもの */
+  /** 本文の段落ごとの見えている文字・本の名前・著者名・章を、それぞれそろえて SEP でつないだもの */
   key: string
   /** そろえたタグ */
   tags: string[]
@@ -97,7 +100,7 @@ export function createSearchIndex(): (notes: ReadingNote[], books: Book[]) => Se
         item = {
           note,
           book,
-          key: normalize([notePlainText(note.body), book.title, book.author, note.chapter ?? ''].join('\n')),
+          key: [...blocksText(parseNote(note.body)), book.title, book.author, note.chapter ?? ''].map(normalize).join(SEP),
           tags: rawTags.map(normalize),
           rawTags,
         }

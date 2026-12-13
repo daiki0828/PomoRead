@@ -41,6 +41,11 @@ describe('searchNotes', () => {
     expect(run(notes, '第三章', books)).toEqual(['c'])
   })
 
+  it('本文と本の名前、段落と段落をまたいでは合わない', () => {
+    expect(run([note('a', 'あ')], 'あい', [book('b1', 'いぬ')])).toEqual([])
+    expect(run([note('a', '# 見出しあ\n\nい本文')], 'あい')).toEqual([])
+  })
+
   it('ひらがなとカタカナ、全角と半角、大文字と小文字の違いを気にしない', () => {
     expect(run([note('a', 'ｶﾀｶﾅとＡＢＣ')], 'かたかな abc')).toEqual(['a'])
   })

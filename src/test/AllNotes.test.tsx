@@ -109,7 +109,7 @@ describe('AllNotes: すべてのメモ（Issue #230）', () => {
   it('本の名前を押すと onOpenBook にその本の id を渡す', () => {
     const { onOpenBook } = setup([note('a', 'x', { bookId: 'b2' })])
     fireEvent.click(screen.getByRole('button', { name: 'こころ' }))
-    expect(onOpenBook).toHaveBeenCalledWith('b2')
+    expect(onOpenBook).toHaveBeenCalledWith('b2', expect.anything())
   })
 
   it('ページは、メモのページか、その回の読み終えたページを出す', () => {
@@ -117,5 +117,20 @@ describe('AllNotes: すべてのメモ（Issue #230）', () => {
     const { container } = setup([note('a', 'x', { page: 12 }), note('b', 'y', { sessionId: 's1', createdAt: T(9) })], sessions)
     expect(cards(container)[0].textContent).toContain('p.12')
     expect(cards(container)[1].textContent).toContain('p.88')
+  })
+})
+
+describe('AllNotes: 打っている間の重さ（Issue #230 のレビュー）', () => {
+  it('打っている間（0.2 秒たつまで）は、メモの表示を作り直さない', async () => {
+    vi.resetModules()
+    const renders = vi.fn()
+    vi.doMock('../components/NoteView', () => ({ default: (p: { body: string }) => { renders(p.body); return <p>{p.body}</p> } }))
+    const { default: Fresh } = await import('../components/AllNotes')
+    render(<Fresh books={books} notes={[note('a', '漱石の友情'), note('b', 'ほかの話')]} sessions={[]} onOpenBook={vi.fn()} />)
+    renders.mockClear()
+    type('友')
+    type('友情')
+    expect(renders).not.toHaveBeenCalled()
+    vi.doUnmock('../components/NoteView')
   })
 })

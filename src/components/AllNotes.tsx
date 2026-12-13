@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Book, ReadingNote, Session } from '../types'
 import NoteView from './NoteView'
 import { createSearchIndex, searchNotes, parseQuery, groupByDay, allTags } from '../lib/noteSearch'
@@ -8,14 +8,45 @@ import { createSearchIndex, searchNotes, parseQuery, groupByDay, allTags } from 
 const PAGE_SIZE = 30
 const WAIT_MS = 200
 
+export type BarFilter = { kind: 'all' } | { kind: 'starred' } | { kind: 'tag'; tag: string }
+
+/** 本の詳しい画面から戻ったときに元に戻すための、探した言葉・絞り込み・出した数 */
+export type AllNotesMemory = { draft: string; filter: BarFilter; more: { key: string; count: number } }
+
 type Props = {
   books: Book[]
   notes: ReadingNote[]
   sessions: Session[]
-  onOpenBook: (bookId: string) => void
+  /** 本の名前を押したとき。戻ってきたときに元に戻すための状態もいっしょに渡す */
+  onOpenBook: (bookId: string, memory: AllNotesMemory) => void
+  initial?: AllNotesMemory
 }
 
-type BarFilter = { kind: 'all' } | { kind: 'starred' } | { kind: 'tag'; tag: string }
+type CardProps = {
+  note: ReadingNote
+  book: Book
+  page: number | undefined
+  highlight: string[] | undefined
+  onOpenBook: (bookId: string) => void
+  onTagClick: (tag: string) => void
+}
+
+// 1 件のメモ。打っている間に作り直さないよう、中身が変わらないときは描き直さない
+const NoteCard = memo(function NoteCard({ note, book, page, highlight, onOpenBook, onTagClick }: CardProps) {
+  return (
+    <article className="all-note">
+      <div className="all-note-head">
+        <button type="button" className="all-note-book" onClick={() => onOpenBook(book.id)}>{book.title}</button>
+        <span className="all-note-meta">
+          {timeLabel(note.createdAt)}
+          {page !== undefined && page !== null && ` ・ p.${page}`}
+          {note.starred && <span aria-label="お気に入り"> ★</span>}
+        </span>
+      </div>
+      <NoteView body={note.body} highlight={highlight} onTagClick={onTagClick} />
+    </article>
+  )
+})
 
 function dayLabel(day: string): string {
   const [y, m, d] = day.split('-').map(Number)
@@ -28,12 +59,12 @@ function timeLabel(iso: string): string {
   return `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}`
 }
 
-export default function AllNotes({ books, notes, sessions, onOpenBook }: Props) {
-  const [draft, setDraft] = useState('')
+export default function AllNotes({ books, notes, sessions, onOpenBook, initial }: Props) {
+  const [draft, setDraft] = useState(initial?.draft ?? '')
   const [composing, setComposing] = useState(false)
-  const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<BarFilter>({ kind: 'all' })
-  const [more, setMore] = useState({ key: '', count: PAGE_SIZE })
+  const [query, setQuery] = useState(initial?.draft ?? '')
+  const [filter, setFilter] = useState<BarFilter>(initial?.filter ?? { kind: 'all' })
+  const [more, setMore] = useState(initial?.more ?? { key: '', count: PAGE_SIZE })
   // 下ごしらえを作る関数は 1 回だけ作り、メモや本が変わったときに呼ぶ（変わらないメモは使い回す）
   const [index] = useState(() => createSearchIndex())
   const items = useMemo(() => index(notes, books), [index, notes, books])
@@ -45,10 +76,18 @@ export default function AllNotes({ books, notes, sessions, onOpenBook }: Props) 
     return () => clearTimeout(id)
   }, [draft, composing])
 
-  const tags = allTags(items)
+  // 詳しい画面から戻ったときのために、いまの状態を覚えておく（打つたびに描き直さないよう ref に置く）
+  const memoryRef = useRef<AllNotesMemory>({ draft, filter, more })
+  useEffect(() => { memoryRef.current = { draft, filter, more } }, [draft, filter, more])
+  const openBook = useCallback((bookId: string) => onOpenBook(bookId, memoryRef.current), [onOpenBook])
+
+  // 打っている間（draft だけが変わる間）は、探し直しも描き直しもしない
+  const tags = useMemo(() => allTags(items), [items])
   const active: BarFilter = filter.kind === 'tag' && !tags.includes(filter.tag) ? { kind: 'all' } : filter
-  const parsed = parseQuery(query)
-  const hits = searchNotes(items, parsed, active.kind === 'starred', active.kind === 'tag' ? active.tag : null)
+  const activeTag = active.kind === 'tag' ? active.tag : null
+  const parsed = useMemo(() => parseQuery(query), [query])
+  const hits = useMemo(() => searchNotes(items, parsed, active.kind === 'starred', activeTag), [items, parsed, active.kind, activeTag])
+  const onTagClick = useCallback((t: string) => setFilter({ kind: 'tag', tag: t }), [])
 
   // 言葉や絞り込みを変えたら 30 件に戻す
   const filterKey = `${query}\u0000${active.kind}\u0000${active.kind === 'tag' ? active.tag : ''}`
@@ -58,7 +97,7 @@ export default function AllNotes({ books, notes, sessions, onOpenBook }: Props) 
   const endPageOf = useMemo(() => new Map(sessions.map(s => [s.id, s.endPage])), [sessions])
   const pageOf = (n: ReadingNote) => n.page ?? (n.sessionId ? endPageOf.get(n.sessionId) : undefined)
 
-  const searching = parsed.words.length > 0 || parsed.tags.length > 0 || active.kind !== 'all'
+  const highlight = parsed.words.length > 0 ? parsed.words : undefined
 
   return (
     <div className="all-notes">
@@ -91,22 +130,9 @@ export default function AllNotes({ books, notes, sessions, onOpenBook }: Props) 
           {groupByDay(shown).map(g => (
             <section key={g.day} className="all-notes-day">
               <h3>{dayLabel(g.day)}</h3>
-              {g.items.map(({ note, book }) => {
-                const page = pageOf(note)
-                return (
-                  <article key={note.id} className="all-note">
-                    <div className="all-note-head">
-                      <button type="button" className="all-note-book" onClick={() => onOpenBook(book.id)}>{book.title}</button>
-                      <span className="all-note-meta">
-                        {timeLabel(note.createdAt)}
-                        {page !== undefined && page !== null && ` ・ p.${page}`}
-                        {note.starred && <span aria-label="お気に入り"> ★</span>}
-                      </span>
-                    </div>
-                    <NoteView body={note.body} highlight={searching ? parsed.words : undefined} onTagClick={t => setFilter({ kind: 'tag', tag: t })} />
-                  </article>
-                )
-              })}
+              {g.items.map(({ note, book }) => (
+                <NoteCard key={note.id} note={note} book={book} page={pageOf(note)} highlight={highlight} onOpenBook={openBook} onTagClick={onTagClick} />
+              ))}
             </section>
           ))}
           {hits.length > limit && (
