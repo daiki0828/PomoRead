@@ -1,0 +1,32 @@
+name: Cleanup Branches
+
+# 使い終わったブランチをまとめて消す（Issue #290）。Actions の画面の「Run workflow」から手で動かす。
+# master に取り込み済みのブランチと、閉じた PR のブランチを消す。master と、開いている PR のブランチは消さない。
+# はじめは「試し」（消す一覧を出すだけ）。消すときは dry_run のチェックを外して動かす。
+# 中身は .github/scripts/cleanup-branches.sh（テストは .github/scripts/tests/cleanup-branches.test.sh）
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '消さずに、消す予定のブランチだけを表示する'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Delete finished branches
+        run: .github/scripts/cleanup-branches.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          DRY_RUN: ${{ inputs.dry_run }}
