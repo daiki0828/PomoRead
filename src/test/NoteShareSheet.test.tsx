@@ -78,6 +78,13 @@ describe('読書メモを画像で共有する', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('共有できませんでした。もう一度お試しください')
   })
 
+  it('日本語の変換中の Escape では閉じない（打った一言が消えないように。レビュー）', () => {
+    const onClose = vi.fn()
+    render(<NoteShareSheet book={book} note={note('本文')} onClose={onClose} />)
+    fireEvent.keyDown(window, { key: 'Escape', isComposing: true })
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
   it('Escape で閉じる', () => {
     const onClose = vi.fn()
     render(<NoteShareSheet book={book} note={note('本文')} onClose={onClose} />)

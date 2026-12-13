@@ -67,7 +67,8 @@ export default function NoteShareSheet({ note, book, onClose }: Props) {
   }, [drawnUrl])
 
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    // 日本語の変換中の Escape は変換の取り消しなので、閉じない（打った一言が消えないように）
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing) onClose() }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [onClose])

@@ -400,18 +400,28 @@ export async function drawCelebrationImage(c: Celebration): Promise<Blob> {
 export const NOTE_SIZES = [72, 60, 48, 40] as const
 const NOTE_LINE_H = 1.5
 
-/** 1 つの段落を幅 maxW で折り返す。閉じかっこや句読点は行の頭に来ないように前の行に残す */
+/**
+ * 1 つの段落を幅 maxW で折り返す。閉じかっこや句読点は行の頭に来ないよう、前の字といっしょに次の行へ送る
+ * （前の行にはみ出させると、カードの外に字が出るため）
+ */
 function wrapParagraph(t: string, maxW: number, size: number, measure: (s: string, size: number) => number): string[] {
   const lines: string[] = []
-  let cur = ''
+  let cur: string[] = []
   for (const ch of Array.from(t)) {
-    if (cur && measure(cur + ch, size) > maxW && !NO_LINE_START.includes(ch)) {
-      lines.push(cur)
-      cur = ''
+    if (cur.length > 0 && measure(cur.join('') + ch, size) > maxW) {
+      // 行の頭に来てはいけない字なら、前の行の終わりの字（それも句読点ならさらに前の字まで）を次の行へ送る
+      let carry = 0
+      if (NO_LINE_START.includes(ch)) {
+        carry = 1
+        while (carry < cur.length - 1 && NO_LINE_START.includes(cur[cur.length - carry])) carry++
+        if (carry >= cur.length) carry = 0
+      }
+      lines.push(cur.slice(0, cur.length - carry).join(''))
+      cur = cur.slice(cur.length - carry)
     }
-    cur += ch
+    cur.push(ch)
   }
-  lines.push(cur)
+  lines.push(cur.join(''))
   return lines
 }
 

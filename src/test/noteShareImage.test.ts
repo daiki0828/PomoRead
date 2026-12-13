@@ -32,4 +32,10 @@ describe('fitText', () => {
     const r = fitText('ああああ。', 72 * 3, 700, measure)
     expect(r.lines.some(l => l.startsWith('。'))).toBe(false)
   })
+  it('句読点が 2 つ続いても、行が幅からはみ出さない（前の字といっしょに次の行へ送る。レビュー）', () => {
+    const r = fitText('あああ。」あ', 72 * 3, 700, measure)
+    expect(r.lines.every(l => measure(l, r.size) <= 72 * 3)).toBe(true)
+    expect(r.lines.some(l => l.startsWith('。') || l.startsWith('」'))).toBe(false)
+    expect(r.lines.join('')).toBe('あああ。」あ')
+  })
 })
