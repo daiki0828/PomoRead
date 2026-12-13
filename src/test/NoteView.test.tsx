@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import NoteView from '../components/NoteView'
+import { normalize } from '../../supabase/functions/_shared/ndlBook'
 import NoteEditor from '../components/NoteEditor'
 import { pickNotePrompt, NOTE_PROMPTS } from '../lib/notePrompts'
 import { useState } from 'react'
@@ -199,5 +200,32 @@ describe('NoteEditor: 引用のページ（Issue #229）', () => {
     fireEvent.click(screen.getByRole('button', { name: '引用' }))
     fireEvent.change(screen.getByLabelText('ページ（空でもよい）'), { target: { value: '0' } })
     expect(screen.getByRole('button', { name: '入れる' })).toBeDisabled()
+  })
+})
+
+describe('NoteView: 合った言葉の色付け（Issue #230）', () => {
+  it('合った言葉に色を付ける', () => {
+    const { container } = render(<NoteView body="漱石の友情の話" highlight={[normalize('友情')]} />)
+    expect(container.querySelector('mark.note-hit')?.textContent).toBe('友情')
+  })
+
+  it('カタカナのメモをひらがなで探しても、元の文字に色が付く', () => {
+    const { container } = render(<NoteView body="これはカタカナです" highlight={[normalize('かたかな')]} />)
+    expect(container.querySelector('mark.note-hit')?.textContent).toBe('カタカナ')
+  })
+
+  it('半角の濁点も、元の 2 文字ごと色が付く', () => {
+    const { container } = render(<NoteView body="ｶﾞｲﾄﾞ本" highlight={[normalize('ガイド')]} />)
+    expect(container.querySelector('mark.note-hit')?.textContent).toBe('ｶﾞｲﾄﾞ')
+  })
+
+  it('太字やマーカーの中でも色が付く', () => {
+    const { container } = render(<NoteView body={'**大事な友情**と==友情=='} highlight={[normalize('友情')]} />)
+    expect(container.querySelectorAll('mark.note-hit')).toHaveLength(2)
+  })
+
+  it('highlight がないときは色を付けない', () => {
+    const { container } = render(<NoteView body="漱石の友情の話" />)
+    expect(container.querySelector('mark.note-hit')).toBeNull()
   })
 })
