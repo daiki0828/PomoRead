@@ -20,7 +20,17 @@ function lineKind(line: string): LineKind {
 }
 
 /**
- * 本文を書き出し用に直す。見出しの段を 3 つ下げ（6 段まで）、マーカーを置き換える。
+ * 本文の見出しの段。1 段目は本の名前、2 段目は日付に使うので、本文の見出しはその下にする。
+ * Obsidian は 3 つ下げる（6 段まで）。Notion は見出しが 4 段までで 5・6 段目は 4 段目にそろえられるため、
+ * 大見出しを 3 段、それより小さい見出しを 4 段にして、大見出しとの違いを残す
+ */
+function headingLevel(level: number, format: ExportFormat): number {
+  if (format === 'notion') return level === 1 ? 3 : 4
+  return Math.min(6, level + 3)
+}
+
+/**
+ * 本文を書き出し用に直す。見出しの段を下げ（headingLevel）、マーカーを置き換える。
  * アプリは引用・箇条書きを次のふつうの行で終え、区切り線の上の行は見出しにしないので、
  * ふつうの Markdown でも同じ見え方になるよう、そこに空行を足す
  */
@@ -32,7 +42,7 @@ export function noteBodyToMarkdown(body: string, format: ExportFormat): string {
     if (kind === 'rule' && prev !== 'blank') out.push('')
     else if (kind === 'text' && (prev === 'quote' || prev === 'list')) out.push('')
     const h = /^(#{1,6}) /.exec(line)
-    const shifted = h ? `${'#'.repeat(Math.min(6, h[1].length + 3))} ${line.slice(h[0].length)}` : line
+    const shifted = h ? `${'#'.repeat(headingLevel(h[1].length, format))} ${line.slice(h[0].length)}` : line
     out.push(shifted.replace(MARK, (_, inner: string) => format === 'obsidian' ? `==${inner}==` : `**${inner}**`))
     prev = kind
   }

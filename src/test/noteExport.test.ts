@@ -15,6 +15,10 @@ describe('noteBodyToMarkdown', () => {
     expect(noteBodyToMarkdown('# A\n## B\n### C\n本文', 'obsidian')).toBe('#### A\n##### B\n###### C\n本文')
   })
 
+  it('Notionは見出しが4段までなので、本文の大見出しを3段、それより小さい見出しを4段にする', () => {
+    expect(noteBodyToMarkdown('# A\n## B\n### C\n本文', 'notion')).toBe('### A\n#### B\n#### C\n本文')
+  })
+
   it('Obsidianはマーカーを==…==に、Notionは太字にする', () => {
     const body = '=={"red"}赤==と==黄==、閉じない==のまま'
     expect(noteBodyToMarkdown(body, 'obsidian')).toBe('==赤==と==黄==、閉じない==のまま')
