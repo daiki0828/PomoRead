@@ -75,16 +75,25 @@ export async function shareFile(opts: { blob: Blob; fileName: string; text?: str
       return 'shared'
     } catch (e) {
       if (isCancel(e)) return 'cancelled'
-      throw e
+      // 共有できると答えたのに、ファイルの種類などで断るブラウザがある（パソコンの Safari・Chrome など。Issue #278）。
+      // そのときはダウンロードに切り替える
     }
   }
+  downloadBlob(blob, fileName)
+  return 'saved'
+}
+
+/** ファイルをダウンロードする。URL をすぐに取り消すと保存されないブラウザがあるので、少し待ってから取り消す */
+function downloadBlob(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
   a.download = fileName
+  a.style.display = 'none'
+  document.body.appendChild(a)
   a.click()
-  URL.revokeObjectURL(url)
-  return 'saved'
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 /** ステータスバーの文字の色を、アプリの明るさに合わせる */

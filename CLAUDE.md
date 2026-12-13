@@ -15,6 +15,10 @@
 ### PR からマージ・本番反映までの流れ
 
 1. 変更はすべて作業用ブランチで行い、PR は**ドラフト**で作る。ドラフトは「作業中なのでマージしない」という目印
+   - ブランチの名前は `<種類>/<Issue の番号>-<中身>`（例: `feature/274-note-share`）。先頭に `claude/` は付けない。中身は短い英語で、単語は `-` でつなぐ
+   - 種類は `feature`（機能）・`fix`（不具合）・`design`（見た目）・`ci`（CI・デプロイ）・`docs`（文書）・`refactor`・`test`・`setup`（開発環境・パッケージ）
+   - Issue のない小さな直しは番号を除く（例: `fix/login-gap`）
+   - Dependabot（`dependabot/...`）・毎月の候補の本（`bot/bundled-books-<年月>`）・Revert（`revert-...`）は、GitHub や仕組みが付ける名前のまま
 2. 作業が終わり、CI がすべて成功したら、Claude が PR を **Ready for review** に切り替えて、チャットでも知らせる。**Ready for review の PR だけマージしてよい**
 3. マージは利用者が行う。Claude はマージしない
 4. 開いている PR にあとから変更を足すときは、push の**前に** PR をドラフトに戻し、チャットでも伝える（push とマージが重なると、追加分が master に入らない。PR #102 で実際に起きた）
@@ -49,6 +53,7 @@ PR を作ったら、毎回ラベルとマイルストーンを付ける（PR �
   - 列は日本語の名前にしている。`move-released-to-done.sh` は列を名前で探すので、名前を変えるときはスクリプトも直す
   - 未着手: 開いた Issue と PR が自動で入る（Auto-add）
   - 作業中: PR を開いた（ドラフトも含む）・開き直した・説明を書き直したときに、`project-in-progress.yml` がその PR と、説明の `Closes #番号` で結び付いた開いている Issue を移す（「未着手」か列が空のものだけ。`.github/scripts/move-opened-to-in-progress.sh`、テストは `bash .github/scripts/tests/move-opened-to-in-progress.test.sh`）。Issue だけで作業するときは手で移す
+  - 種類: 選択肢の項目「種類」（`PR`・`Issue`）。PR を開いた・開き直した・説明を書き直したときに、`project-in-progress.yml` が PR に「PR」を入れる（Issue には入れない）。Dependabot の PR や毎月の候補の本の PR では、この仕組みが動かないので、本番反映の承認のたびに `deploy.yml` の `project` ジョブが「種類」の空の PR に「PR」を入れる（`.github/scripts/move-released-to-done.sh`、テストは `bash .github/scripts/tests/move-released-to-done.test.sh`）。ボードの並べ方を「種類」→「優先度」にして、どの列でも PR を Issue より上に出す。項目の名前と選択肢の名前を変えるときはスクリプトも直す
   - 承認待ち: PR をマージすると移る（プロジェクトの「Pull request merged」の設定）。master には入ったが、本番にはまだ出ていない
   - 本番反映済み: 本番への反映が承認されると、`deploy.yml` の `project` ジョブが、今回反映した版に含まれる PR を移す（`.github/scripts/move-released-to-done.sh`）。閉じた Issue もここに移る
   - マージせずに閉じた PR（Dependabot の PR をまとめて取り込んだときなど）は、どの列にも自動で動かないので、`project` ジョブが承認のたびにアーカイブする（プロジェクトの「Item closed」は Issue だけが対象のため）

@@ -3,6 +3,7 @@ name: Move PR to 作業中
 # PR を開いたとき（ドラフトも含む）・開き直したとき・説明を書き直したときに、
 # GitHub Projects「PomoRead」で、その PR と、説明の「Closes #番号」で結び付いた開いている Issue を「作業中」に移す。
 # 「未着手」か、列が空のものだけを移す（.github/scripts/move-opened-to-in-progress.sh）。
+# あわせて、PR の項目「種類」に「PR」を入れる（ボードで PR を Issue より上に並べるため）。
 # トークンは deploy.yml の project ジョブと同じ PROJECT_TOKEN。Dependabot の PR などでは Secrets が渡らないので何もしない
 on:
   pull_request:

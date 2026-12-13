@@ -41,14 +41,19 @@ FAKE
   chmod +x "$dir/gh"
 }
 
-PROJECT='{"data":{"user":{"projectsV2":{"nodes":[{"id":"P1","title":"PomoRead","field":{"id":"F1","options":[{"id":"O-todo","name":"未着手"},{"id":"O-doing","name":"作業中"},{"id":"O-wait","name":"承認待ち"}]}}]}}}}'
+# プロジェクトの項目の一覧（GitHub は、ない項目を名前で問い合わせるとエラーになるので、一覧から名前で探す）
+STATUS_FIELD='{"id":"F1","name":"Status","options":[{"id":"O-todo","name":"未着手"},{"id":"O-doing","name":"作業中"},{"id":"O-wait","name":"承認待ち"}]}'
+KIND_FIELD='{"id":"F2","name":"種類","options":[{"id":"O-pr","name":"PR"},{"id":"O-issue","name":"Issue"}]}'
+PROJECT='{"data":{"user":{"projectsV2":{"nodes":[{"id":"P1","title":"PomoRead","fields":{"nodes":[{"id":"F0","name":"Title"},'"$STATUS_FIELD"','"$KIND_FIELD"']}}]}}}}'
+# 「種類」の項目がまだないプロジェクト
+PROJECT_NO_KIND='{"data":{"user":{"projectsV2":{"nodes":[{"id":"P1","title":"PomoRead","fields":{"nodes":[{"id":"F0","name":"Title"},'"$STATUS_FIELD"']}}]}}}}'
 
 run_case() {
-  local name=$1 pr=$2 status=$3 expected=$4
+  local name=$1 pr=$2 status=$3 expected=$4 project=${5:-$PROJECT}
   local dir; dir=$(mktemp -d)
   make_fake "$dir"
   : > "$dir/log"
-  PATH="$dir:$PATH" LOG="$dir/log" FAKE_PROJECT="$PROJECT" FAKE_PR="$pr" FAKE_STATUS="$status" \
+  PATH="$dir:$PATH" LOG="$dir/log" FAKE_PROJECT="$project" FAKE_PR="$pr" FAKE_STATUS="$status" \
     GH_TOKEN=x PROJECT_OWNER=daiki0828 PROJECT_TITLE=PomoRead REPOSITORY=daiki0828/PomoRead PR_NUMBER=7 \
     bash "$script" > "$dir/out" 2>&1 || { echo "NG: $name（終了コードが 0 でない）"; cat "$dir/out"; fails=$((fails+1)); return; }
   if [ "$(cat "$dir/log")" = "$expected" ]; then
@@ -63,6 +68,7 @@ run_case "開いた PR と、結び付いた開いている Issue を作業中�
   '{"data":{"repository":{"pullRequest":{"id":"PR7","state":"OPEN","closingIssuesReferences":{"nodes":[{"id":"I1","state":"OPEN"},{"id":"I2","state":"CLOSED"}]}}}}}' \
   '{"item-PR7":"未着手"}' \
   "add PR7
+set item-PR7 O-pr
 set item-PR7 O-doing
 add I1
 set item-I1 O-doing"
@@ -71,12 +77,20 @@ run_case "ほかの列にあるものは戻さない" \
   '{"data":{"repository":{"pullRequest":{"id":"PR7","state":"OPEN","closingIssuesReferences":{"nodes":[{"id":"I1","state":"OPEN"}]}}}}}' \
   '{"item-PR7":"作業中","item-I1":"承認待ち"}' \
   "add PR7
+set item-PR7 O-pr
 add I1"
 
 run_case "閉じた PR は何もしない" \
   '{"data":{"repository":{"pullRequest":{"id":"PR7","state":"MERGED","closingIssuesReferences":{"nodes":[{"id":"I1","state":"OPEN"}]}}}}}' \
   '{}' \
   ""
+
+run_case "「種類」の項目がなければ、種類は入れずに列だけ移す" \
+  '{"data":{"repository":{"pullRequest":{"id":"PR7","state":"OPEN","closingIssuesReferences":{"nodes":[]}}}}}' \
+  '{}' \
+  "add PR7
+set item-PR7 O-doing" \
+  "$PROJECT_NO_KIND"
 
 if [ "$fails" -gt 0 ]; then echo "$fails 件失敗"; exit 1; fi
 echo "すべて OK"
