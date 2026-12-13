@@ -1,5 +1,6 @@
 import { ellipsize, formatMinutes, showBarLabel, type ShareSummary } from './shareStats'
 import type { Celebration } from './celebrations'
+import type { NoteShareKind } from './noteShare'
 
 const W = 1080
 const H = 1350
@@ -390,5 +391,114 @@ export async function drawCelebrationImage(c: Celebration): Promise<Blob> {
   }
 
   text(ctx, '#PomoRead  ·  pomoread.com', W / 2, H - 60, 26, 500, C.muted, 'center')
+  return await toPng(canvas)
+}
+
+// ---- 読書メモの画像（Issue #274）----
+
+/** メモの言葉の字の大きさ。大きい順に試し、全部が収まるいちばん大きい字を使う */
+export const NOTE_SIZES = [72, 60, 48, 40] as const
+const NOTE_LINE_H = 1.5
+
+/**
+ * 1 つの段落を幅 maxW で折り返す。閉じかっこや句読点は行の頭に来ないよう、前の字といっしょに次の行へ送る
+ * （前の行にはみ出させると、カードの外に字が出るため）
+ */
+function wrapParagraph(t: string, maxW: number, size: number, measure: (s: string, size: number) => number): string[] {
+  const lines: string[] = []
+  let cur: string[] = []
+  for (const ch of Array.from(t)) {
+    if (cur.length > 0 && measure(cur.join('') + ch, size) > maxW) {
+      // 行の頭に来てはいけない字なら、前の行の終わりの字（それも句読点ならさらに前の字まで）を次の行へ送る
+      let carry = 0
+      if (NO_LINE_START.includes(ch)) {
+        carry = 1
+        while (carry < cur.length - 1 && NO_LINE_START.includes(cur[cur.length - carry])) carry++
+        if (carry >= cur.length) carry = 0
+      }
+      lines.push(cur.slice(0, cur.length - carry).join(''))
+      cur = cur.slice(cur.length - carry)
+    }
+    cur.push(ch)
+  }
+  lines.push(cur.join(''))
+  return lines
+}
+
+/**
+ * 言葉を幅 maxW・高さ maxH に収める字の大きさと行を決める。行の高さは字の 1.5 倍、改行は段落の区切り。
+ * いちばん小さい字でも入らなければ、入る行数まで残して最後の行の終わりを「…」にする
+ */
+export function fitText(t: string, maxW: number, maxH: number, measure: (s: string, size: number) => number): { size: number; lines: string[] } {
+  const paragraphs = t.split('\n')
+  for (const size of NOTE_SIZES) {
+    const maxLines = Math.max(1, Math.floor(maxH / (size * NOTE_LINE_H)))
+    const lines = paragraphs.flatMap(p => wrapParagraph(p, maxW, size, measure))
+    if (lines.length <= maxLines || size === NOTE_SIZES[NOTE_SIZES.length - 1]) {
+      if (lines.length <= maxLines) return { size, lines }
+      const kept = lines.slice(0, maxLines - 1)
+      const rest = lines.slice(maxLines - 1).join('')
+      kept.push(ellipsize(rest, maxW, s => measure(s, size)))
+      return { size, lines: kept }
+    }
+  }
+  return { size: NOTE_SIZES[0], lines: [] }
+}
+
+export interface NoteCard {
+  kind: NoteShareKind
+  text: string
+  page?: number
+  title: string
+  author: string
+}
+
+/** 読書メモの画像。縦長 1080 × 1350・横長 1600 × 900。紫のカードに引用か一言、その下に本の名前と著者 */
+export async function drawNoteImage(card: NoteCard, shape: ImageShape = 'portrait'): Promise<Blob> {
+  const wide = shape === 'landscape'
+  const cw = wide ? 1600 : W
+  const ch = wide ? 900 : H
+  const pad = wide ? 64 : PAD
+  const { canvas, ctx } = newCanvas(cw, ch)
+  brand(ctx, pad, 107)
+  pill(ctx, '読書メモ', cw - pad, 105, 26, C.accent, C.accentDim)
+
+  const cardW = cw - pad * 2
+  const cardH = wide ? 490 : 820
+  // カードとその下の本の名前・著者のまとまりを、上のマークと下の文字のあいだの上下のまんなかに置く
+  const blockH = cardH + (wide ? 70 + 48 : 84 + 56)
+  const top = 150
+  const bottom = ch - (wide ? 90 : 110)
+  const cardY = Math.max(top, Math.round(top + (bottom - top - blockH) / 2))
+  purpleCard(ctx, pad, cardY, cardW, cardH)
+  text(ctx, card.kind === 'quote' ? '本の言葉' : 'ひとこと', pad + IN, cardY + 66, 28, 600, 'rgba(255,255,255,0.85)')
+
+  const areaTop = cardY + 110
+  const areaH = cardH - 110 - 56
+  const maxW = cardW - IN * 2
+  const measure = (s: string, size: number) => {
+    ctx.font = `700 ${size}px ${FONT}`
+    return ctx.measureText(s).width
+  }
+  const words = card.kind === 'quote' ? `「${card.text}」` : card.text
+  const fit = fitText(words, maxW, areaH, measure)
+  const lineH = fit.size * NOTE_LINE_H
+  // 行のまとまりを、言葉の場所の上下のまんなかに置く
+  const startY = areaTop + (areaH - fit.lines.length * lineH) / 2 + fit.size
+  fit.lines.forEach((line, i) => text(ctx, line, pad + IN, startY + i * lineH, fit.size, 700, '#FFFFFF'))
+
+  // カードの下に、ページ・本の名前・著者
+  let y = cardY + cardH + (wide ? 70 : 84)
+  ctx.font = `800 40px ${FONT}`
+  const title = ellipsize(`『${card.title}』`, cardW, s => ctx.measureText(s).width)
+  text(ctx, title, pad, y, 40, 800, C.text)
+  y += wide ? 48 : 56
+  const sub = [card.author.trim(), card.kind === 'quote' && card.page !== undefined ? `p.${card.page}` : ''].filter(Boolean).join('  ·  ')
+  if (sub) {
+    ctx.font = `500 30px ${FONT}`
+    text(ctx, ellipsize(sub, cardW, s => ctx.measureText(s).width), pad, y, 30, 500, C.muted)
+  }
+
+  text(ctx, '#PomoRead  ·  pomoread.com', cw / 2, ch - (wide ? 44 : 60), 26, 500, C.muted, 'center')
   return await toPng(canvas)
 }

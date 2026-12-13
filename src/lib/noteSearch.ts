@@ -5,7 +5,7 @@ import { toLocalDate } from './format'
 
 // すべての本の読書メモを探す（Issue #230）。メモは端末に読み込み済みなので、サーバーには問い合わせない
 
-function inlineText(list: Inline[]): string {
+export function inlineText(list: Inline[]): string {
   return list.map(n => {
     switch (n.kind) {
       case 'text': return n.text
@@ -17,7 +17,7 @@ function inlineText(list: Inline[]): string {
   }).join('')
 }
 
-function blocksText(blocks: Block[]): string[] {
+export function blocksText(blocks: Block[]): string[] {
   const out: string[] = []
   for (const b of blocks) {
     switch (b.kind) {

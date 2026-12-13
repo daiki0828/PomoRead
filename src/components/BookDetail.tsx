@@ -11,6 +11,7 @@ import NoteEditor from './NoteEditor'
 import StatusPicker from './StatusPicker'
 import ConfirmDialog from './ConfirmDialog'
 import ExportSheet from './ExportSheet'
+import NoteShareSheet from './NoteShareSheet'
 
 interface Props {
   book: Book
@@ -139,6 +140,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
   // 絞り込みと章ごとのまとまり（Issue #229）
   const [filter, setFilter] = useState<NotebookFilter>({ kind: 'all' })
   const [exporting, setExporting] = useState(false)
+  const [sharing, setSharing] = useState<ReadingNote | null>(null)
   const [byChapter, setByChapter] = useState(false)
   const allEntries = buildNotebook(book.id, sessions, notes, onlyWithNotes)
   const tags = bookTags(notes, book.id)
@@ -249,6 +251,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
           ...(note.page !== undefined && note.page !== null ? { page: note.page } : {}),
         }, note.body)}>直す</button>
         <button type="button" className="btn-ghost" onClick={() => setDeletingNote(note)}>消す</button>
+        <button type="button" className="btn-ghost" onClick={() => setSharing(note)}>共有</button>
       </div>
     </div>
   )
@@ -347,6 +350,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
       />
 
       {exporting && <ExportSheet books={[book]} notes={exportNotesList} sessions={sessions} onClose={() => setExporting(false)} />}
+      {sharing && <NoteShareSheet note={sharing} book={book} onClose={() => setSharing(null)} />}
       <div className="notebook-head">
         <h3>読書ノート</h3>
         <button type="button" className="notebook-export" disabled={exportNotesList.length === 0} onClick={() => setExporting(true)}>書き出す</button>

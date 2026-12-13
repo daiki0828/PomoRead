@@ -4,6 +4,7 @@ import BookDetail from '../components/BookDetail'
 import type { Book, ReadingNote, Session } from '../types'
 
 vi.mock('../lib/native', () => ({ nativeConfirm: vi.fn(), haptic: vi.fn() }))
+vi.mock('../lib/shareImage', () => ({ drawNoteImage: vi.fn(async () => new Blob(['png'])) }))
 
 const book = {
   id: 'b1', title: '星を継ぐもの', author: 'ホーガン', totalPages: 300, currentPage: 120,
@@ -366,5 +367,15 @@ describe('本の詳しい画面の書き出す（Issue #273）', () => {
   it('メモがないときは押せない', () => {
     setup({ notes: [] })
     expect(screen.getByRole('button', { name: '書き出す' })).toBeDisabled()
+  })
+})
+
+describe('メモを画像で共有する（Issue #274）', () => {
+  it('メモの「共有」を押すと、共有の画面が開く', () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    setup()
+    fireEvent.click(within(entries()[0]).getByRole('button', { name: '共有' }))
+    expect(screen.getByRole('dialog', { name: 'メモを共有' })).toBeInTheDocument()
   })
 })

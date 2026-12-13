@@ -1,7 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { IconShare } from '@tabler/icons-react'
 import type { Book, ReadingNote, Session } from '../types'
 import NoteView from './NoteView'
 import ExportSheet from './ExportSheet'
+import NoteShareSheet from './NoteShareSheet'
 import { createSearchIndex, searchNotes, parseQuery, groupByDay, allTags } from '../lib/noteSearch'
 
 // すべての本の読書メモを、日付ごとに読み、言葉で探す（Issue #230）
@@ -30,10 +32,11 @@ type CardProps = {
   highlight: string[] | undefined
   onOpenBook: (bookId: string) => void
   onTagClick: (tag: string) => void
+  onShare: (note: ReadingNote) => void
 }
 
 // 1 件のメモ。打っている間に作り直さないよう、中身が変わらないときは描き直さない
-const NoteCard = memo(function NoteCard({ note, book, page, highlight, onOpenBook, onTagClick }: CardProps) {
+const NoteCard = memo(function NoteCard({ note, book, page, highlight, onOpenBook, onTagClick, onShare }: CardProps) {
   return (
     <article className="all-note">
       <div className="all-note-head">
@@ -43,6 +46,7 @@ const NoteCard = memo(function NoteCard({ note, book, page, highlight, onOpenBoo
           {page !== undefined && page !== null && ` ・ p.${page}`}
           {note.starred && <span aria-label="お気に入り"> ★</span>}
         </span>
+        <button type="button" className="btn-ghost all-note-share" aria-label="共有" onClick={() => onShare(note)}><IconShare size={16} /></button>
       </div>
       <NoteView body={note.body} highlight={highlight} onTagClick={onTagClick} />
     </article>
@@ -66,6 +70,8 @@ export default function AllNotes({ books, notes, sessions, onOpenBook, initial }
   const [query, setQuery] = useState(initial?.draft ?? '')
   const [filter, setFilter] = useState<BarFilter>(initial?.filter ?? { kind: 'all' })
   const [exporting, setExporting] = useState(false)
+  const [sharing, setSharing] = useState<ReadingNote | null>(null)
+  const sharingBook = sharing ? books.find(b => b.id === sharing.bookId) : undefined
   const [more, setMore] = useState(initial?.more ?? { key: '', count: PAGE_SIZE })
   // 下ごしらえを作る関数は 1 回だけ作り、メモや本が変わったときに呼ぶ（変わらないメモは使い回す）
   const [index] = useState(() => createSearchIndex())
@@ -117,6 +123,7 @@ export default function AllNotes({ books, notes, sessions, onOpenBook, initial }
         <button type="button" className="notebook-export" disabled={hits.length === 0} onClick={() => setExporting(true)}>書き出す</button>
       </div>
       {exporting && <ExportSheet books={books} notes={hits.map(h => h.note)} sessions={sessions} onClose={() => setExporting(false)} />}
+      {sharing && sharingBook && <NoteShareSheet note={sharing} book={sharingBook} onClose={() => setSharing(null)} />}
       {items.length > 0 && (
         <div className="notebook-filters" role="group" aria-label="メモの絞り込み">
           <button type="button" aria-pressed={active.kind === 'all'} onClick={() => setFilter({ kind: 'all' })}>すべて</button>
@@ -137,7 +144,7 @@ export default function AllNotes({ books, notes, sessions, onOpenBook, initial }
             <section key={g.day} className="all-notes-day">
               <h3>{dayLabel(g.day)}</h3>
               {g.items.map(({ note, book }) => (
-                <NoteCard key={note.id} note={note} book={book} page={pageOf(note)} highlight={highlight} onOpenBook={openBook} onTagClick={onTagClick} />
+                <NoteCard key={note.id} note={note} book={book} page={pageOf(note)} highlight={highlight} onOpenBook={openBook} onTagClick={onTagClick} onShare={setSharing} />
               ))}
             </section>
           ))}
