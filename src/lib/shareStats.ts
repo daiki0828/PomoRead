@@ -135,7 +135,7 @@ export function showBarLabel(period: SharePeriod, i: number, n: number): boolean
   return (i === 0 || (i + 1) % 5 === 0) && n - 1 - i > 2
 }
 
-const TITLE_MAX = 60
+export const TITLE_MAX = 60
 
 export function shareText(s: ShareSummary): string {
   const others = s.books.length - 1 + s.moreBooks
