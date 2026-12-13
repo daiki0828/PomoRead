@@ -23,6 +23,20 @@ function quoteLine(list: Inline[], takePage: boolean): { text: string; page?: nu
 }
 
 /** メモの中の引用を、引用ごとに 1 つ取り出す。段落は改行でつなぐ。空の引用は除く */
+// 言葉全体を囲む括弧の組。画像では「」を付けるので、メモに書いた括弧は外す（二重にならないように）
+const WRAPS: [string, string][] = [['「', '」'], ['『', '』'], ['“', '”'], ['"', '"']]
+
+// 言葉全体が 1 組の括弧で囲まれていて、中にその括弧がなければ外す（「A」と「B」のようなものは外さない）
+function unwrap(text: string): string {
+  for (const [open, close] of WRAPS) {
+    if (text.length < 2 || !text.startsWith(open) || !text.endsWith(close)) continue
+    const inner = text.slice(open.length, text.length - close.length)
+    if (inner.includes(open) || inner.includes(close)) continue
+    return inner.trim()
+  }
+  return text
+}
+
 export function noteQuotes(body: string): NoteQuote[] {
   const out: NoteQuote[] = []
   for (const b of parseNote(body)) {
@@ -39,7 +53,7 @@ export function noteQuotes(body: string): NoteQuote[] {
         lines.push(...blocksText([inner]))
       }
     })
-    const text = lines.map(l => l.trim()).filter(l => l !== '').join('\n')
+    const text = unwrap(lines.map(l => l.trim()).filter(l => l !== '').join('\n'))
     if (text === '') continue
     out.push(page === undefined ? { text } : { text, page })
   }

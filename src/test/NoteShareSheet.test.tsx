@@ -36,6 +36,21 @@ describe('読書メモを画像で共有する', () => {
     expect(drawNoteImage).toHaveBeenLastCalledWith({ kind: 'quote', text: '一つ目の言葉', page: 42, title: 'こころ', author: '夏目漱石' }, 'portrait')
   })
 
+  it('選ぶものは、引用が「本の言葉」とページ、一言が「一言」と分かる名前で並ぶ', () => {
+    render(<NoteShareSheet book={book} note={note('> 一つ目の言葉（p.42）\n\n> 二つ目')} onClose={() => {}} />)
+    expect(screen.getByRole('radio', { name: /^本の言葉 p\.42\s*「一つ目の言葉」$/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /^本の言葉\s*「二つ目」$/ })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: '一言' })).not.toBeChecked()
+  })
+
+  it('横長にすると、見本が大きく見えるようにシートを広げる', () => {
+    render(<NoteShareSheet book={book} note={note('> 言葉')} onClose={() => {}} />)
+    const dialog = screen.getByRole('dialog', { name: 'メモを共有' })
+    expect(dialog).not.toHaveClass('wide')
+    fireEvent.click(screen.getByRole('button', { name: '横長（X 向け）' }))
+    expect(dialog).toHaveClass('wide')
+  })
+
   it('引用がないと一言が選ばれ、欄に最初の行が入っている', () => {
     render(<NoteShareSheet book={book} note={note('**感想**の行\n次')} onClose={() => {}} />)
     expect(screen.getByRole('radio', { name: '一言' })).toBeChecked()
