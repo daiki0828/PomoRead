@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import {
   IconPlus,
   IconBook,
@@ -97,6 +97,7 @@ const STATUS_LABELS: Record<BookStatus, string> = {
 import { formatAuthor } from '../lib/format'
 import { clearDraft } from '../lib/noteDrafts'
 import BookDetail from './BookDetail'
+import AllNotes, { type AllNotesMemory } from './AllNotes'
 import StatusPicker from './StatusPicker'
 
 interface Props {
@@ -186,6 +187,11 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
   const [pageInput, setPageInput] = useState('')
   // 詳しい画面を開いている本
   const [openBookId, setOpenBookId] = useState<string | null>(null)
+  // 本棚の「本｜メモ」の切り替え（Issue #230）。本棚を開くといつも「本」から
+  const [view, setView] = useState<'books' | 'notes'>('books')
+  // 「メモ」で探した言葉などは、本の詳しい画面から戻ったときに元に戻す
+  const [notesMemory, setNotesMemory] = useState<AllNotesMemory | undefined>(undefined)
+  const openFromNotes = useCallback((bookId: string, m: AllNotesMemory) => { setNotesMemory(m); setOpenBookId(bookId) }, [])
   // サジェストは入力欄ごとに分ける（タイトル・著者名・出版社）
   const titleSuggest = useSuggest<SuggestBook>()
   // 著者名・出版社の欄には、名前の候補と、その名前の本の候補を出す
@@ -519,16 +525,38 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
     )
   }
 
+  const viewSwitch = (
+    <div className="bookshelf-view-switch" role="group" aria-label="表示の切り替え">
+      <button type="button" aria-pressed={view === 'books'} onClick={() => setView('books')}>本</button>
+      <button type="button" aria-pressed={view === 'notes'} onClick={() => setView('notes')}>メモ</button>
+    </div>
+  )
+  const helpRow = (
+    <div className="tab-help-row">
+      <button className="help-btn" onClick={() => setShowHelp(true)}>
+        <IconQuestionMark size={15} />
+        使い方
+      </button>
+    </div>
+  )
+
+  if (view === 'notes') {
+    return (
+      <div className="bookshelf-tab">
+        {showHelp && <HelpModal title="本棚の使い方" items={BOOKSHELF_HELP} onClose={() => setShowHelp(false)} />}
+        {helpRow}
+        {viewSwitch}
+        <AllNotes books={books} notes={notes} sessions={sessions} onOpenBook={openFromNotes} initial={notesMemory} />
+      </div>
+    )
+  }
+
   return (
     <div className="bookshelf-tab">
       {showHelp && <HelpModal title="本棚の使い方" items={BOOKSHELF_HELP} onClose={() => setShowHelp(false)} />}
       {deleteDialog}
-      <div className="tab-help-row">
-        <button className="help-btn" onClick={() => setShowHelp(true)}>
-          <IconQuestionMark size={15} />
-          使い方
-        </button>
-      </div>
+      {helpRow}
+      {viewSwitch}
       <div className="quick-add-card">
         <div className="quick-add-header">
           <span>本を追加</span>
