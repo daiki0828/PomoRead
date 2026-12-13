@@ -14,6 +14,10 @@
 ### PR からマージ・本番反映までの流れ
 
 1. 変更はすべて作業用ブランチで行い、PR は**ドラフト**で作る。ドラフトは「作業中なのでマージしない」という目印
+   - ブランチの名前は `<種類>/<Issue の番号>-<中身>`（例: `feature/274-note-share`）。先頭に `claude/` は付けない。中身は短い英語で、単語は `-` でつなぐ
+   - 種類は `feature`（機能）・`fix`（不具合）・`design`（見た目）・`ci`（CI・デプロイ）・`docs`（文書）・`refactor`・`test`・`setup`（開発環境・パッケージ）
+   - Issue のない小さな直しは番号を除く（例: `fix/login-gap`）
+   - Dependabot（`dependabot/...`）・毎月の候補の本（`bot/bundled-books-<年月>`）・Revert（`revert-...`）は、GitHub や仕組みが付ける名前のまま
 2. 作業が終わり、CI がすべて成功したら、Claude が PR を **Ready for review** に切り替えて、チャットでも知らせる。**Ready for review の PR だけマージしてよい**
 3. マージは利用者が行う。Claude はマージしない
 4. 開いている PR にあとから変更を足すときは、push の**前に** PR をドラフトに戻し、チャットでも伝える（push とマージが重なると、追加分が master に入らない。PR #102 で実際に起きた）
