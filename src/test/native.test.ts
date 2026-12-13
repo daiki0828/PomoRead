@@ -126,6 +126,30 @@ describe('shareFile・copyText（Issue #273）', () => {
     expect(await shareFile({ blob: new Blob(['x'], { type: 'text/markdown' }), fileName: 'a.md' })).toBe('shared')
     expect(m.share).toHaveBeenCalledWith({ files: ['file:///cache/a.md'] })
   })
+  it('Web で共有が取り消し以外で失敗したら（ファイルの種類を断られたなど）、ダウンロードして saved（Issue #278）', async () => {
+    for (const err of [Object.assign(new Error('not allowed'), { name: 'NotAllowedError' }), new TypeError('unsupported')]) {
+      vi.stubGlobal('navigator', { ...navigator, canShare: () => true, share: vi.fn().mockRejectedValue(err) })
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+      URL.createObjectURL = vi.fn(() => 'blob:x')
+      URL.revokeObjectURL = vi.fn()
+      expect(await shareFile({ blob: new Blob(['x'], { type: 'text/markdown' }), fileName: 'a.md' })).toBe('saved')
+      expect(click).toHaveBeenCalled()
+      click.mockRestore()
+    }
+  })
+  it('Web のダウンロードは、URL をすぐには取り消さない（取り消すと保存されないブラウザがある。Issue #278）', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('navigator', { ...navigator, canShare: undefined, share: undefined })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    expect(await shareFile({ blob: new Blob(['x']), fileName: 'a.zip' })).toBe('saved')
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+    vi.runAllTimers()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x')
+    click.mockRestore()
+    vi.useRealTimers()
+  })
   it('コピーできたら true', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
