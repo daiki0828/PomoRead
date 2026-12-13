@@ -24,11 +24,8 @@ project=$(gh api graphql -f owner="$PROJECT_OWNER" -f q="$PROJECT_TITLE" -f quer
       projectsV2(first: 20, query: $q) {
         nodes {
           id title
-          field(name: "Status") {
-            ... on ProjectV2SingleSelectField { id options { id name } }
-          }
-          kind: field(name: "種類") {
-            ... on ProjectV2SingleSelectField { id options { id name } }
+          fields(first: 50) {
+            nodes { ... on ProjectV2SingleSelectField { id name options { id name } } }
           }
         }
       }
@@ -41,14 +38,17 @@ if [ -z "$project" ] || [ "$project" = "null" ]; then
 fi
 
 project_id=$(jq -r '.id' <<<"$project")
-field_id=$(jq -r '.field.id' <<<"$project")
-doing_id=$(jq -r --arg n "$DOING" '.field.options[] | select(.name == $n) | .id' <<<"$project")
+# 項目は一覧から名前で探す（GitHub は、ない項目を名前で問い合わせるとエラーにするため）
+status_field=$(jq -c '.fields.nodes[] | select(.name == "Status")' <<<"$project")
+kind_field=$(jq -c --arg n "$KIND_FIELD" '.fields.nodes[] | select(.name == $n)' <<<"$project")
+field_id=$(jq -r '.id // empty' <<<"$status_field")
+doing_id=$(jq -r --arg n "$DOING" '.options[]? | select(.name == $n) | .id' <<<"$status_field")
 if [ -z "$doing_id" ]; then
   echo "::warning::Status に「$DOING」がないので、列の移動はしない"
   exit 0
 fi
-kind_field_id=$(jq -r '.kind.id // empty' <<<"$project")
-kind_pr_id=$(jq -r --arg n "$KIND_PR" '.kind.options[]? | select(.name == $n) | .id' <<<"$project")
+kind_field_id=$(jq -r '.id // empty' <<<"$kind_field")
+kind_pr_id=$(jq -r --arg n "$KIND_PR" '.options[]? | select(.name == $n) | .id' <<<"$kind_field")
 if [ -z "$kind_field_id" ] || [ -z "$kind_pr_id" ]; then
   echo "::notice::項目「$KIND_FIELD」（選択肢「$KIND_PR」）がないので、種類は入れない"
 fi

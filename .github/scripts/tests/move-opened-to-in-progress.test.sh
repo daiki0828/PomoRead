@@ -41,9 +41,12 @@ FAKE
   chmod +x "$dir/gh"
 }
 
-PROJECT='{"data":{"user":{"projectsV2":{"nodes":[{"id":"P1","title":"PomoRead","field":{"id":"F1","options":[{"id":"O-todo","name":"未着手"},{"id":"O-doing","name":"作業中"},{"id":"O-wait","name":"承認待ち"}]},"kind":{"id":"F2","options":[{"id":"O-pr","name":"PR"},{"id":"O-issue","name":"Issue"}]}}]}}}}'
+# プロジェクトの項目の一覧（GitHub は、ない項目を名前で問い合わせるとエラーになるので、一覧から名前で探す）
+STATUS_FIELD='{"id":"F1","name":"Status","options":[{"id":"O-todo","name":"未着手"},{"id":"O-doing","name":"作業中"},{"id":"O-wait","name":"承認待ち"}]}'
+KIND_FIELD='{"id":"F2","name":"種類","options":[{"id":"O-pr","name":"PR"},{"id":"O-issue","name":"Issue"}]}'
+PROJECT='{"data":{"user":{"projectsV2":{"nodes":[{"id":"P1","title":"PomoRead","fields":{"nodes":[{"id":"F0","name":"Title"},'"$STATUS_FIELD"','"$KIND_FIELD"']}}]}}}}'
 # 「種類」の項目がまだないプロジェクト
-PROJECT_NO_KIND='{"data":{"user":{"projectsV2":{"nodes":[{"id":"P1","title":"PomoRead","field":{"id":"F1","options":[{"id":"O-todo","name":"未着手"},{"id":"O-doing","name":"作業中"},{"id":"O-wait","name":"承認待ち"}]},"kind":null}]}}}}'
+PROJECT_NO_KIND='{"data":{"user":{"projectsV2":{"nodes":[{"id":"P1","title":"PomoRead","fields":{"nodes":[{"id":"F0","name":"Title"},'"$STATUS_FIELD"']}}]}}}}'
 
 run_case() {
   local name=$1 pr=$2 status=$3 expected=$4 project=${5:-$PROJECT}
