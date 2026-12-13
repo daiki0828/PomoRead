@@ -48,7 +48,7 @@ PR を作ったら、毎回ラベルとマイルストーンを付ける（PR �
   - 列は日本語の名前にしている。`move-released-to-done.sh` は列を名前で探すので、名前を変えるときはスクリプトも直す
   - 未着手: 開いた Issue と PR が自動で入る（Auto-add）
   - 作業中: PR を開いた（ドラフトも含む）・開き直した・説明を書き直したときに、`project-in-progress.yml` がその PR と、説明の `Closes #番号` で結び付いた開いている Issue を移す（「未着手」か列が空のものだけ。`.github/scripts/move-opened-to-in-progress.sh`、テストは `bash .github/scripts/tests/move-opened-to-in-progress.test.sh`）。Issue だけで作業するときは手で移す
-  - 種類: 選択肢の項目「種類」（`PR`・`Issue`）。PR を開いた・開き直した・説明を書き直したときに、`project-in-progress.yml` が PR に「PR」を入れる（Issue には入れない）。ボードの並べ方を「種類」→「優先度」にして、どの列でも PR を Issue より上に出す。項目の名前と選択肢の名前を変えるときはスクリプトも直す
+  - 種類: 選択肢の項目「種類」（`PR`・`Issue`）。PR を開いた・開き直した・説明を書き直したときに、`project-in-progress.yml` が PR に「PR」を入れる（Issue には入れない）。Dependabot の PR や毎月の候補の本の PR では、この仕組みが動かないので、本番反映の承認のたびに `deploy.yml` の `project` ジョブが「種類」の空の PR に「PR」を入れる（`.github/scripts/move-released-to-done.sh`、テストは `bash .github/scripts/tests/move-released-to-done.test.sh`）。ボードの並べ方を「種類」→「優先度」にして、どの列でも PR を Issue より上に出す。項目の名前と選択肢の名前を変えるときはスクリプトも直す
   - 承認待ち: PR をマージすると移る（プロジェクトの「Pull request merged」の設定）。master には入ったが、本番にはまだ出ていない
   - 本番反映済み: 本番への反映が承認されると、`deploy.yml` の `project` ジョブが、今回反映した版に含まれる PR を移す（`.github/scripts/move-released-to-done.sh`）。閉じた Issue もここに移る
   - マージせずに閉じた PR（Dependabot の PR をまとめて取り込んだときなど）は、どの列にも自動で動かないので、`project` ジョブが承認のたびにアーカイブする（プロジェクトの「Item closed」は Issue だけが対象のため）

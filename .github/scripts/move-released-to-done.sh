@@ -4,6 +4,9 @@
 # 承認を待つ間にマージされた別の PR は、まだ本番に出ていないので「承認待ち」のまま残す。
 # あわせて、マージせずに閉じた PR（Dependabot の PR をまとめて取り込んだときなど）をアーカイブする。
 # プロジェクトの「Item closed」は Issue だけが対象なので、これらは「未着手」に残ってしまうため。
+# さらに、PR の項目「種類」が空なら「PR」を入れる（ボードで PR を Issue より上に並べるため）。
+# Dependabot の PR や、bundled-books.yml が開く PR では、PR を開いたときの仕組み
+# （project-in-progress.yml）が動かず、「種類」が空のまま残るため。
 #
 # 必要な環境変数:
 #   GH_TOKEN      プロジェクトを読み書きできるトークン（GitHub の Secrets の PROJECT_TOKEN）
@@ -15,6 +18,8 @@ set -euo pipefail
 
 WAITING="承認待ち"
 DONE="本番反映済み"
+KIND_FIELD="種類"
+KIND_PR="PR"
 
 project=$(gh api graphql -f owner="$PROJECT_OWNER" -f q="$PROJECT_TITLE" -f query='
   query($owner: String!, $q: String!) {
@@ -24,6 +29,9 @@ project=$(gh api graphql -f owner="$PROJECT_OWNER" -f q="$PROJECT_TITLE" -f quer
           id title
           field(name: "Status") {
             ... on ProjectV2SingleSelectField { id options { id name } }
+          }
+          fields(first: 50) {
+            nodes { ... on ProjectV2SingleSelectField { id name options { id name } } }
           }
         }
       }
@@ -58,6 +66,14 @@ while :; do
               isArchived
               status: fieldValueByName(name: "Status") {
                 ... on ProjectV2ItemFieldSingleSelectValue { name }
+              }
+              fieldValues(first: 20) {
+                nodes {
+                  ... on ProjectV2ItemFieldSingleSelectValue {
+                    name
+                    field { ... on ProjectV2SingleSelectField { id } }
+                  }
+                }
               }
               content {
                 ... on PullRequest { number state merged mergeCommit { oid } repository { nameWithOwner } }
@@ -108,9 +124,7 @@ unmerged=$(jq -c --arg repo "$REPOSITORY" '
 
 if [ -z "$unmerged" ]; then
   echo "マージせずに閉じた PR はない"
-  exit 0
-fi
-
+else
 while read -r item; do
   id=$(jq -r '.id' <<<"$item")
   number=$(jq -r '.number' <<<"$item")
@@ -120,3 +134,38 @@ while read -r item; do
     }' >/dev/null
   echo "マージせずに閉じた PR #$number をアーカイブした"
 done <<<"$unmerged"
+fi
+
+# 「種類」が空の PR に「PR」を入れる（項目「種類」がなければ何もしない。
+# GitHub は、ない項目を名前で問い合わせるとエラーになるので、項目の一覧から名前で探す）
+kind_field_id=$(jq -r --arg n "$KIND_FIELD" '.fields.nodes[]? | select(.name == $n) | .id' <<<"$project")
+kind_pr_id=$(jq -r --arg n "$KIND_FIELD" --arg o "$KIND_PR" \
+  '.fields.nodes[]? | select(.name == $n) | .options[]? | select(.name == $o) | .id' <<<"$project")
+if [ -z "$kind_field_id" ] || [ -z "$kind_pr_id" ]; then
+  echo "::notice::項目「$KIND_FIELD」（選択肢「$KIND_PR」）がないので、種類は入れない"
+  exit 0
+fi
+
+no_kind=$(jq -c --arg repo "$REPOSITORY" --arg f "$kind_field_id" '
+  .[] | select(.isArchived == false and .content.number != null
+               and .content.repository.nameWithOwner == $repo
+               and (.content.state == "CLOSED" and .content.merged == false | not)
+               and ([.fieldValues.nodes[]? | select(.field.id? == $f)] | length == 0))
+  | {id, number: .content.number}' <<<"$items")
+
+if [ -z "$no_kind" ]; then
+  echo "「$KIND_FIELD」が空の PR はない"
+  exit 0
+fi
+
+while read -r item; do
+  id=$(jq -r '.id' <<<"$item")
+  number=$(jq -r '.number' <<<"$item")
+  gh api graphql -f project="$project_id" -f item="$id" -f field="$kind_field_id" -f option="$kind_pr_id" -f query='
+    mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+      updateProjectV2ItemFieldValue(input: {
+        projectId: $project, itemId: $item, fieldId: $field, value: { singleSelectOptionId: $option }
+      }) { projectV2Item { id } }
+    }' >/dev/null
+  echo "PR #$number の「$KIND_FIELD」を「$KIND_PR」にした"
+done <<<"$no_kind"
