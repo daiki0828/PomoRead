@@ -58,5 +58,33 @@ delete feature/1-done"
 
 run_case "試しのときは何も消さない" true ""
 
+# まとめのページ（GITHUB_STEP_SUMMARY）に一覧の表が書かれる
+summary_case() {
+  local name=$1 dry=$2; shift 2
+  local dir; dir=$(mktemp -d)
+  make_fake "$dir"
+  : > "$dir/log"; : > "$dir/summary"
+  PATH="$dir:$PATH" LOG="$dir/log" GITHUB_STEP_SUMMARY="$dir/summary" REPOSITORY=daiki0828/PomoRead DEFAULT_BRANCH=master DRY_RUN="$dry" \
+    bash "$script" > "$dir/out" 2>&1 || { echo "NG: $name（終了コードが 0 でない）"; cat "$dir/out"; fails=$((fails+1)); return; }
+  local want missing=0
+  for want in "$@"; do
+    grep -qF -- "$want" "$dir/summary" || { echo "  まとめに見つからない: $want"; missing=1; }
+  done
+  if [ "$missing" = 0 ]; then echo "OK: $name"; else echo "NG: $name"; echo "--- まとめ"; cat "$dir/summary"; fails=$((fails+1)); fi
+  rm -rf "$dir"
+}
+
+summary_case "試しのとき、まとめに消す・残すの表と「試し」が出る" true \
+  "| 消す | 取り込み済み | \`feature/1-done\` |" \
+  "| 消す | 閉じた PR | \`claude/old-closed\` |" \
+  "| 残す | 開いている PR | \`fix/2-open\` |" \
+  "| 残す | 取り込まれていない・PR なし | \`work/unmerged\` |" \
+  "消す対象: 3 本" \
+  "試しなので消していません"
+
+summary_case "実際に消したとき、まとめに「消しました」が出る" false \
+  "消す対象: 3 本" \
+  "3 本を消しました"
+
 if [ "$fails" -gt 0 ]; then echo "$fails 件失敗"; exit 1; fi
 echo "すべて成功"
