@@ -379,3 +379,23 @@ describe('メモを画像で共有する（Issue #274）', () => {
     expect(screen.getByRole('dialog', { name: 'メモを共有' })).toBeInTheDocument()
   })
 })
+
+describe('本の詳しい画面の「感想を書く」（#275）', () => {
+  const props = () => ({ onBack: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn(), onSaveNote: vi.fn(), onDeleteNote: vi.fn() })
+
+  it('読了の本では「感想を書く」で感想の画面が開き、保存すると onUpdate に新しい memo が渡る', () => {
+    const p = props()
+    render(<BookDetail book={{ ...book, status: 'done' }} sessions={sessions} notes={notes} {...p} />)
+    fireEvent.click(screen.getByRole('button', { name: '感想を書く' }))
+    const dialog = screen.getByRole('dialog', { name: '『星を継ぐもの』の感想' })
+    fireEvent.change(within(dialog).getByLabelText('本全体の感想'), { target: { value: '読み終えた感想' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '保存する' }))
+    expect(p.onUpdate).toHaveBeenCalledWith(expect.objectContaining({ id: 'b1', memo: '読み終えた感想' }))
+    expect(screen.queryByRole('dialog', { name: '『星を継ぐもの』の感想' })).not.toBeInTheDocument()
+  })
+
+  it('読了でない本には「感想を書く」がない', () => {
+    render(<BookDetail book={book} sessions={sessions} notes={notes} {...props()} />)
+    expect(screen.queryByRole('button', { name: '感想を書く' })).not.toBeInTheDocument()
+  })
+})

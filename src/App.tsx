@@ -31,6 +31,7 @@ import { buildReadingIndex } from './lib/japanese'
 import { useStatusBarStyle } from './hooks/useStatusBarStyle'
 import { useCelebrations } from './hooks/useCelebrations'
 import CelebrationModal from './components/CelebrationModal'
+import BookReflection from './components/BookReflection'
 
 export type Theme = 'light' | 'dark' | 'system'
 export type SyncState = 'idle' | 'syncing' | 'synced' | 'offline'
@@ -43,6 +44,8 @@ function AppInner() {
   // 読書ノートのメモ（Issue #223）
   const [notes, setNotes] = useState<ReadingNote[]>([])
   const { current: celebration, bookChanged, sessionAdded, dismiss: dismissCelebration } = useCelebrations()
+  // 読了のお祝いの「感想を書く」で開く本（Issue #275）
+  const [reflectionBookId, setReflectionBookId] = useState<string | null>(null)
   const [theme, setTheme] = useState<Theme>(() =>
     (localStorage.getItem('pr_theme') as Theme) ?? 'system'
   )
@@ -290,6 +293,8 @@ function AppInner() {
   const native = isNativeApp()
   const barKind = tabBarKind(native, nativeBarActive)
   const tabProps = { tab, onChange: setTab, timerRunning, isAdmin: role === 'admin', feedbackUnread }
+  // 本が消されていたら、感想の画面は出さない
+  const reflectionBook = reflectionBookId ? books.find(b => b.id === reflectionBookId) : undefined
 
   return (
     <div className={`app ${native ? 'app-native' : 'app-web'}`}>
@@ -339,7 +344,26 @@ function AppInner() {
       {barKind === 'bottom' && <TabBar {...tabProps} />}
 
       {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
-      {celebration && !showTutorial && <CelebrationModal key={JSON.stringify(celebration)} celebration={celebration} onClose={dismissCelebration} />}
+      {celebration && !showTutorial && (
+        <CelebrationModal
+          key={JSON.stringify(celebration)}
+          celebration={celebration}
+          onClose={dismissCelebration}
+          onWriteReflection={celebration.kind === 'book' ? () => {
+            setReflectionBookId(celebration.bookId)
+            dismissCelebration()
+          } : undefined}
+        />
+      )}
+      {reflectionBook && (
+        <BookReflection
+          book={reflectionBook}
+          sessions={sessions}
+          notes={notes}
+          onSave={memo => handleUpdateBook({ ...reflectionBook, memo })}
+          onClose={() => setReflectionBookId(null)}
+        />
+      )}
       {showTutorial && <TutorialOverlay nativeTabBar={nativeBarActive} onDone={() => setShowTutorial(false)} onTabChange={setTab} />}
       {feedbackAlert && (
         <div className="feedback-toast" role="status">

@@ -12,6 +12,7 @@ import StatusPicker from './StatusPicker'
 import ConfirmDialog from './ConfirmDialog'
 import ExportSheet from './ExportSheet'
 import NoteShareSheet from './NoteShareSheet'
+import BookReflection from './BookReflection'
 
 interface Props {
   book: Book
@@ -141,6 +142,8 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
   const [filter, setFilter] = useState<NotebookFilter>({ kind: 'all' })
   const [exporting, setExporting] = useState(false)
   const [sharing, setSharing] = useState<ReadingNote | null>(null)
+  // 読み終えたあとの感想の画面（Issue #275）
+  const [reflecting, setReflecting] = useState(false)
   const [byChapter, setByChapter] = useState(false)
   const allEntries = buildNotebook(book.id, sessions, notes, onlyWithNotes)
   const tags = bookTags(notes, book.id)
@@ -348,6 +351,18 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
         }}
         placeholder="本全体の感想・まとめなど..."
       />
+      {book.status === 'done' && (
+        <button type="button" className="btn-ghost book-reflection-open" onClick={() => setReflecting(true)}>感想を書く</button>
+      )}
+      {reflecting && (
+        <BookReflection
+          book={book}
+          sessions={sessions}
+          notes={notes}
+          onSave={m => onUpdate({ ...book, memo: m })}
+          onClose={() => setReflecting(false)}
+        />
+      )}
 
       {exporting && <ExportSheet books={[book]} notes={exportNotesList} sessions={sessions} onClose={() => setExporting(false)} />}
       {sharing && <NoteShareSheet note={sharing} book={book} onClose={() => setSharing(null)} />}
