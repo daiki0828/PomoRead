@@ -143,7 +143,14 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
   const [exporting, setExporting] = useState(false)
   const [sharing, setSharing] = useState<ReadingNote | null>(null)
   // 読み終えたあとの感想の画面（Issue #275）
-  const [reflecting, setReflecting] = useState(false)
+  // 開いたときの本のメモ（null は閉じている）。書きかけの本のメモを保存して引き継ぐ
+  const [reflectMemo, setReflectMemo] = useState<string | null>(null)
+  const openReflection = () => {
+    const current = memoDraft ?? book.memo ?? ''
+    if (memoDraft !== null && memoDraft !== (book.memo ?? '')) onUpdate({ ...book, memo: memoDraft })
+    setMemoDraft(null)
+    setReflectMemo(current)
+  }
   const [byChapter, setByChapter] = useState(false)
   const allEntries = buildNotebook(book.id, sessions, notes, onlyWithNotes)
   const tags = bookTags(notes, book.id)
@@ -352,15 +359,15 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
         placeholder="本全体の感想・まとめなど..."
       />
       {book.status === 'done' && (
-        <button type="button" className="btn-ghost book-reflection-open" onClick={() => setReflecting(true)}>感想を書く</button>
+        <button type="button" className="btn-ghost book-reflection-open" onClick={openReflection}>感想を書く</button>
       )}
-      {reflecting && (
+      {reflectMemo !== null && (
         <BookReflection
-          book={book}
+          book={{ ...book, memo: reflectMemo }}
           sessions={sessions}
           notes={notes}
           onSave={m => onUpdate({ ...book, memo: m })}
-          onClose={() => setReflecting(false)}
+          onClose={() => setReflectMemo(null)}
         />
       )}
 

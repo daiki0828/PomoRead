@@ -399,3 +399,17 @@ describe('本の詳しい画面の「感想を書く」（#275）', () => {
     expect(screen.queryByRole('button', { name: '感想を書く' })).not.toBeInTheDocument()
   })
 })
+
+describe('本の詳しい画面の本のメモの書きかけと、感想の画面（#275 の見直し）', () => {
+  it('本のメモを書きかけのまま「感想を書く」を押すと、書きかけを保存し、感想の画面に引き継ぐ', () => {
+    const p = { onBack: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn(), onSaveNote: vi.fn(), onDeleteNote: vi.fn() }
+    render(<BookDetail book={{ ...book, status: 'done' }} sessions={sessions} notes={notes} {...p} />)
+    const inline = screen.getByLabelText('本のメモ')
+    fireEvent.focus(inline)
+    fireEvent.change(inline, { target: { value: '書きかけ' } })
+    fireEvent.click(screen.getByRole('button', { name: '感想を書く' }))
+    expect(p.onUpdate).toHaveBeenCalledWith(expect.objectContaining({ memo: '書きかけ' }))
+    const dialog = screen.getByRole('dialog', { name: '『星を継ぐもの』の感想' })
+    expect(within(dialog).getByLabelText('本全体の感想')).toHaveValue('書きかけ')
+  })
+})

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconChevronDown, IconChevronRight, IconX } from '@tabler/icons-react'
 import type { Book, ReadingNote, Session } from '../types'
@@ -39,13 +39,23 @@ export default function BookReflection({ book, sessions, notes, onSave, onClose 
 
   const summary = reflectionSummary(book.id, sessions)
   const groups = reflectionGroups(book.id, sessions, notes, onlyStarred)
-  const hasAnyNote = reflectionGroups(book.id, sessions, notes, false).length > 0
-  const hasChapters = groups.some(g => g.chapter !== null)
+  // 章の見出しを出すかは、絞る前の本全体で決める（★だけでも章の分け方を残すため）
+  const allGroups = onlyStarred ? reflectionGroups(book.id, sessions, notes, false) : groups
+  const hasAnyNote = allGroups.length > 0
+  const hasChapters = allGroups.some(g => g.chapter !== null)
 
   const close = () => {
     if (memo !== initial) onSave(memo)
     onClose()
   }
+  // Esc で閉じる（ほかのシートと同じ）。漢字に変換している間の Esc では閉じない
+  const closeRef = useRef(close)
+  useEffect(() => { closeRef.current = close })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing) closeRef.current() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const toggle = (key: string) => setClosed(prev => {
     const next = new Set(prev)
     if (next.has(key)) next.delete(key)

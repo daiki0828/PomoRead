@@ -100,3 +100,34 @@ describe('感想の画面', () => {
     expect(screen.queryByRole('button', { name: '消す' })).not.toBeInTheDocument()
   })
 })
+
+describe('感想の画面（見直しで足したこと）', () => {
+  it('Esc で閉じる。変えていれば保存してから閉じる', () => {
+    const { onSave, onClose } = setup()
+    fireEvent.change(screen.getByLabelText('本全体の感想'), { target: { value: '新しい感想' } })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onSave).toHaveBeenCalledWith('新しい感想')
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('漢字に変換している間の Esc では閉じない', () => {
+    const { onClose } = setup()
+    fireEvent.keyDown(window, { key: 'Escape', isComposing: true })
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('章のある本で、★のメモに章がなくても、★だけで「章なし」の見出しを残す', () => {
+    setup([n('a', '章のあるメモ', 3, { chapter: '第一章' }), n('b', '章のない★のメモ', 4, { starred: true })])
+    fireEvent.click(screen.getByRole('button', { name: '★だけ' }))
+    expect(screen.getByRole('button', { name: /章なし/ })).toBeInTheDocument()
+    expect(screen.getByText('章のない★のメモ')).toBeInTheDocument()
+  })
+
+  it('開いている間に本のメモがほかで書き換わっても、何も変えずに閉じれば保存しない', () => {
+    const onSave = vi.fn<(memo: string) => void>()
+    const { rerender } = render(<BookReflection book={book} sessions={sessions} notes={chapterNotes} onSave={onSave} onClose={vi.fn()} />)
+    rerender(<BookReflection book={{ ...book, memo: 'ほかで書いた' } as Book} sessions={sessions} notes={chapterNotes} onSave={onSave} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }))
+    expect(onSave).not.toHaveBeenCalled()
+  })
+})
