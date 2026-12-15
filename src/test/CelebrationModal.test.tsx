@@ -65,3 +65,24 @@ describe('お祝いの画面: 共有の画像', () => {
     expect(draw).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('お祝いの画面の「感想を書く」（#275）', () => {
+  const bookC = { kind: 'book' as const, bookId: 'b1', title: 'こころ', totalMin: 60, sessionCount: 3 }
+
+  it('読了のお祝いで「感想を書く」を押すと onWriteReflection が呼ばれる', () => {
+    const onWrite = vi.fn()
+    render(<CelebrationModal celebration={bookC} onClose={vi.fn()} onWriteReflection={onWrite} />)
+    fireEvent.click(screen.getByRole('button', { name: '感想を書く' }))
+    expect(onWrite).toHaveBeenCalled()
+  })
+
+  it('連続日数のお祝いには「感想を書く」がない', () => {
+    render(<CelebrationModal celebration={{ kind: 'streak', days: 7, startDate: '2026-12-01' }} onClose={vi.fn()} onWriteReflection={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: '感想を書く' })).not.toBeInTheDocument()
+  })
+
+  it('onWriteReflection を渡さなければボタンは出ない', () => {
+    render(<CelebrationModal celebration={bookC} onClose={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: '感想を書く' })).not.toBeInTheDocument()
+  })
+})

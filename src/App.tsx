@@ -30,7 +30,7 @@ import { getRecentPicks } from './lib/recentPicks'
 import { buildReadingIndex } from './lib/japanese'
 import { useStatusBarStyle } from './hooks/useStatusBarStyle'
 import { useCelebrations } from './hooks/useCelebrations'
-import CelebrationModal from './components/CelebrationModal'
+import CelebrationLayer from './components/CelebrationLayer'
 
 export type Theme = 'light' | 'dark' | 'system'
 export type SyncState = 'idle' | 'syncing' | 'synced' | 'offline'
@@ -339,7 +339,15 @@ function AppInner() {
       {barKind === 'bottom' && <TabBar {...tabProps} />}
 
       {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} />}
-      {celebration && !showTutorial && <CelebrationModal key={JSON.stringify(celebration)} celebration={celebration} onClose={dismissCelebration} />}
+      <CelebrationLayer
+        celebration={celebration}
+        hidden={showTutorial}
+        books={books}
+        sessions={sessions}
+        notes={notes}
+        onDismiss={dismissCelebration}
+        onUpdateBook={handleUpdateBook}
+      />
       {showTutorial && <TutorialOverlay nativeTabBar={nativeBarActive} onDone={() => setShowTutorial(false)} onTabChange={setTab} />}
       {feedbackAlert && (
         <div className="feedback-toast" role="status">

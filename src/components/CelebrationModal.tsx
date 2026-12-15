@@ -9,9 +9,11 @@ import { shareImage } from '../lib/native'
 interface Props {
   celebration: Celebration
   onClose: () => void
+  /** 読了のお祝いで「感想を書く」を押したとき（Issue #275）。渡さないときはボタンを出さない */
+  onWriteReflection?: () => void
 }
 
-export default function CelebrationModal({ celebration: c, onClose }: Props) {
+export default function CelebrationModal({ celebration: c, onClose, onWriteReflection }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // 画像は開いたときに描いておく。Web の共有は「押した直後」でないと拒まれるので、押してから描くと間に合わないことがある
@@ -67,6 +69,9 @@ export default function CelebrationModal({ celebration: c, onClose }: Props) {
         {error && <p className="share-error" role="alert">{error}</p>}
         <div className="confirm-actions">
           <button className="confirm-cancel-btn" onClick={onClose}>閉じる</button>
+          {c.kind === 'book' && onWriteReflection && (
+            <button className="confirm-cancel-btn" onClick={onWriteReflection}>感想を書く</button>
+          )}
           <button className="btn-primary celebration-share" disabled={busy || !image} onClick={() => { void handleShare() }}>
             <IconShare size={16} />共有する
           </button>

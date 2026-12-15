@@ -2498,3 +2498,30 @@ button.note-tag:hover { background: var(--accent-light); color: #fff; }
 .share-sheet.note-share-sheet.wide { width: min(720px, 100%); }
 .note-share-words { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); color: var(--color-text); resize: none; }
 .all-note-share { margin-left: auto; padding: 4px; color: var(--color-text-muted); }
+
+/* 読み終えたあとの感想の画面（Issue #275）。上で読書ノートを読み返し、下に感想を書く */
+.share-sheet.reflection-sheet { width: min(560px, 100%); max-height: 90dvh; overflow: hidden; }
+.reflection-summary { margin: -6px 0 0; font-size: 0.85rem; color: var(--color-text-muted); }
+.reflection-notes {
+  flex: 1; min-height: 120px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px;
+  border-top: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border);
+  padding: 10px 0;
+}
+.reflection-notes-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.reflection-notes-head h3 { font-size: 0.95rem; margin: 0; }
+.reflection-notes-head .share-period { flex: 0 0 auto; }
+.reflection-notes-head .share-period button { padding: 6px 14px; font-size: 0.8rem; white-space: nowrap; }
+.reflection-chapter { display: flex; flex-direction: column; gap: 8px; }
+.reflection-chapter-head {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  background: none; border: none; padding: 4px 0; text-align: left;
+  color: var(--color-text); font-weight: 700; font-size: 0.9rem;
+}
+.reflection-chapter-count { color: var(--color-text-muted); font-weight: 400; }
+.reflection-note { padding: 8px 10px; border-radius: 8px; background: var(--color-bg); }
+.reflection-note-date { font-size: 0.75rem; color: var(--color-text-muted); margin-bottom: 4px; }
+.reflection-empty { color: var(--color-text-muted); font-size: 0.85rem; margin: 4px 0; }
+.reflection-memo { width: 100%; min-height: 6.5em; max-height: 30dvh; resize: vertical; }
+.reflection-actions { display: flex; justify-content: flex-end; }
+.book-reflection-open { align-self: flex-start; margin-top: -4px; }
