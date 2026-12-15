@@ -10,6 +10,7 @@
 - 不具合は、先に失敗するテストを書いて原因を確かめてから直す
 - push する前に、CI と同じ確認をする: `npx tsc -b --noEmit` → `npm run lint` → `npm test` → `npm run build`
 - 設計メモや手順書など、見てもらうファイルを知らせるときは、ファイルの場所だけでなく、置いてあるブランチ名と GitHub で開けるリンク（`https://github.com/daiki0828/PomoRead/blob/<ブランチ>/<ファイル>`）も書く（master にまだないことが多いため）
+- アプリ全体を手で試すテストは、`docs/testing/README.md` の進め方（記録 → 確かめ役 → 突き合わせ）で行う。ひな形は `docs/testing/templates/`
 - テストがコードのどれだけを通るか（カバレッジ）は `npm run test:coverage` で測れる。結果は画面と `coverage/index.html` に出る。CI では測っていない（決まった割合も設けていない）
 
 ### PR からマージ・本番反映までの流れ
