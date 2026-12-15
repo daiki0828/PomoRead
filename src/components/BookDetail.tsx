@@ -118,7 +118,8 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
     const { memoDraft: draft, book: b, onUpdate: update } = latest.current
     if (draft !== null && draft !== (b.memo ?? '')) update({ ...b, memo: draft })
   }, [])
-  const [onlyWithNotes, setOnlyWithNotes] = useState(false)
+  // 読書ノートの編集中か（Issue #309）。はじめは読むだけで、メモのあるものだけを並べる
+  const [notebookEditing, setNotebookEditing] = useState(false)
   // ページを入れている回の id
   const [pageEditing, setPageEditing] = useState<string | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
@@ -152,7 +153,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
     setReflectMemo(current)
   }
   const [byChapter, setByChapter] = useState(false)
-  const allEntries = buildNotebook(book.id, sessions, notes, onlyWithNotes)
+  const allEntries = buildNotebook(book.id, sessions, notes, !notebookEditing)
   const tags = bookTags(notes, book.id)
   // 絞っていたタグがメモから消えたら「すべて」として扱う
   const activeFilter: NotebookFilter = filter.kind === 'tag' && !tags.includes(filter.tag) ? { kind: 'all' } : filter
@@ -236,17 +237,19 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
         >
           {note.starred ? <IconStarFilled size={18} /> : <IconStar size={18} />}
         </button>
-        <input
-          type="text"
-          className="note-chapter"
-          aria-label="章"
-          placeholder="章（例: 第3章）"
-          list={chapterListId}
-          maxLength={NOTE_CHAPTER_MAX * 2}
-          value={chapterDrafts[note.id] ?? note.chapter ?? ''}
-          onChange={e => setChapterDrafts(prev => ({ ...prev, [note.id]: e.target.value }))}
-          onBlur={() => saveChapter(note)}
-        />
+        {notebookEditing ? (
+          <input
+            type="text"
+            className="note-chapter"
+            aria-label="章"
+            placeholder="章（例: 第3章）"
+            list={chapterListId}
+            maxLength={NOTE_CHAPTER_MAX * 2}
+            value={chapterDrafts[note.id] ?? note.chapter ?? ''}
+            onChange={e => setChapterDrafts(prev => ({ ...prev, [note.id]: e.target.value }))}
+            onBlur={() => saveChapter(note)}
+          />
+        ) : note.chapter ? <span className="note-chapter-label">{note.chapter}</span> : null}
       </div>
       <NoteView
         body={note.body}
@@ -254,6 +257,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
         onTagClick={tag => setFilter({ kind: 'tag', tag })}
       />
       <div className="book-note-actions">
+        {notebookEditing && <>
         <button type="button" className="btn-ghost" onClick={() => startEdit({
           key: note.id,
           noteId: note.id,
@@ -261,6 +265,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
           ...(note.page !== undefined && note.page !== null ? { page: note.page } : {}),
         }, note.body)}>直す</button>
         <button type="button" className="btn-ghost" onClick={() => setDeletingNote(note)}>消す</button>
+        </>}
         <button type="button" className="btn-ghost" onClick={() => setSharing(note)}>共有</button>
       </div>
     </div>
@@ -272,13 +277,13 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
               <span>{sessionHeading(e.session)}</span>
               {pagesText(e) && <span>{pagesText(e)}</span>}
               <span>{e.session.duration}分</span>
-              {onSetPage && pageEditing !== e.session.id && (
+              {notebookEditing && onSetPage && pageEditing !== e.session.id && (
                 <button type="button" className="btn-ghost notebook-page-btn" onClick={() => setPageEditing(e.session.id)}>
                   {e.session.endPage === undefined || e.session.endPage === null ? 'ページを入れる' : 'ページを直す'}
                 </button>
               )}
             </header>
-            {onSetPage && pageEditing === e.session.id && (
+            {notebookEditing && onSetPage && pageEditing === e.session.id && (
               <PageForm
                 sessionId={e.session.id}
                 initial={e.session.endPage ?? undefined}
@@ -376,10 +381,15 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
       <div className="notebook-head">
         <h3>読書ノート</h3>
         <button type="button" className="notebook-export" disabled={exportNotesList.length === 0} onClick={() => setExporting(true)}>書き出す</button>
-        <label className="notebook-filter">
-          <input type="checkbox" checked={onlyWithNotes} onChange={e => setOnlyWithNotes(e.target.checked)} />
-          メモのある回だけ
-        </label>
+        <button
+          type="button"
+          className="notebook-edit"
+          aria-label={notebookEditing ? '読書ノートの編集を終える' : '読書ノートを編集'}
+          aria-pressed={notebookEditing}
+          onClick={() => { setNotebookEditing(v => !v); setPageEditing(null) }}
+        >
+          {notebookEditing ? '完了' : '編集'}
+        </button>
       </div>
       {allEntries.length > 0 && (
         <div className="notebook-filters" role="group" aria-label="読書ノートの絞り込み">
@@ -391,7 +401,11 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
           ))}
         </div>
       )}
-      {allEntries.length === 0 && <p className="empty-msg">まだ記録がありません</p>}
+      {allEntries.length === 0 && (
+        !notebookEditing && sessions.some(s => s.bookId === book.id)
+          ? <p className="empty-msg">まだメモがありません。「編集」から、回ごとのページやメモを足せます</p>
+          : <p className="empty-msg">まだ記録がありません</p>
+      )}
       <datalist id={chapterListId}>
         {bookChapters.map(c => <option key={c} value={c} />)}
       </datalist>
