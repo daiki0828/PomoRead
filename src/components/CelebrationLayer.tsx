@@ -29,10 +29,8 @@ export default function CelebrationLayer({ celebration, hidden, books, sessions,
           key={JSON.stringify(celebration)}
           celebration={celebration}
           onClose={onDismiss}
-          onWriteReflection={celebration.kind === 'book' ? () => {
-            setReflectionBookId(celebration.bookId)
-            onDismiss()
-          } : undefined}
+          // お祝いは閉じずに隠すだけにして、感想の画面を閉じたら戻す（戻ってから共有できるように）
+          onWriteReflection={celebration.kind === 'book' ? () => setReflectionBookId(celebration.bookId) : undefined}
         />
       )}
       {reflectionBook && (
