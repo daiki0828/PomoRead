@@ -2395,8 +2395,6 @@ button.note-tag:hover { background: var(--accent-light); color: #fff; }
 .book-detail-label { font-weight: 600; font-size: 0.9rem; }
 .notebook-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; }
 .notebook-head h3 { margin: 0; font-size: 1rem; }
-.notebook-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--color-text-muted); white-space: nowrap; cursor: pointer; }
-.notebook-filter input { width: auto; padding: 0; margin: 0; accent-color: var(--accent); }
 .notebook-list { display: flex; flex-direction: column; gap: 10px; }
 .notebook-entry {
   background: var(--color-surface); border: 1px solid var(--color-border);
@@ -2472,6 +2470,10 @@ button.note-tag:hover { background: var(--accent-light); color: #fff; }
 /* 読書メモの書き出し（Issue #273） */
 .notebook-export { margin-left: auto; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--accent); font-size: 13px; cursor: pointer; }
 .notebook-export:disabled { color: var(--color-text-muted); cursor: default; opacity: 0.6; }
+/* 読書ノートの読む・編集の切り替え（Issue #309） */
+.notebook-edit { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--accent); font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.notebook-edit[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.note-chapter-label { font-size: 0.8rem; color: var(--color-text-muted); }
 .all-notes-tools { display: flex; justify-content: flex-end; }
 .export-count { margin: 0 0 10px; color: var(--color-text-muted); font-size: 13px; }
 .export-hint { margin: 8px 0 12px; color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }

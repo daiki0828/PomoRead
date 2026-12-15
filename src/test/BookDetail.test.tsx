@@ -20,12 +20,16 @@ const notes: ReadingNote[] = [
   { id: 'n1', bookId: 'b1', sessionId: 's2', page: 120, body: '主人公が気づく\n- [ ] あとで調べる', createdAt: T(10, 21, 31), updatedAt: T(10, 21, 31) },
 ]
 
-function setup(over: { notes?: ReadingNote[] } = {}) {
+// 読書ノートの編集に入る（Issue #309。はじめは読むだけ）
+const openNotebookEdit = () => fireEvent.click(screen.getByRole('button', { name: '読書ノートを編集' }))
+
+function setup(over: { notes?: ReadingNote[]; read?: boolean } = {}) {
   const props = {
     onBack: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn(),
     onSaveNote: vi.fn(), onDeleteNote: vi.fn(),
   }
   render(<BookDetail book={book} sessions={sessions} notes={over.notes ?? notes} {...props} />)
+  if (!over.read) openNotebookEdit()
   return props
 }
 const entries = () => screen.getAllByRole('article')
@@ -100,13 +104,6 @@ describe('本の詳しい画面', () => {
     expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', body: '主人公が気づく\n- [x] あとで調べる' }))
   })
 
-  it('「メモのある回だけ」で絞れる', () => {
-    setup()
-    expect(entries()).toHaveLength(3)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'メモのある回だけ' }))
-    expect(entries()).toHaveLength(1)
-  })
-
   it('集中の記録を消すボタンはない', () => {
     setup()
     expect(within(entries()[1]).queryByRole('button', { name: /消す|削除/ })).toBeNull()
@@ -148,6 +145,7 @@ describe('書きかけを守る（Issue #236）', () => {
   it('直している間にメモがほかで消えても、その回のメモとして保存する', () => {
     const props = { onBack: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn(), onSaveNote: vi.fn(), onDeleteNote: vi.fn() }
     const { rerender } = render(<BookDetail book={book} sessions={sessions} notes={notes} {...props} />)
+    openNotebookEdit()
     fireEvent.click(within(entries()[0]).getByRole('button', { name: '直す' }))
     rerender(<BookDetail book={book} sessions={sessions} notes={[]} {...props} />)
     fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: '直した' } })
@@ -173,6 +171,7 @@ describe('回の「何ページまで」を入れる・直す（Issue #235）', 
       onSaveNote: vi.fn(), onDeleteNote: vi.fn(), onSetPage: vi.fn(),
     }
     render(<BookDetail book={book} sessions={sessions} notes={notes} {...props} />)
+    openNotebookEdit()
     return props
   }
 
@@ -340,9 +339,8 @@ describe('読書ノートの絞り込みと章（Issue #229）', () => {
     expect(screen.queryAllByRole('heading', { level: 4 })).toHaveLength(0)
   })
 
-  it('「メモのある回だけ」と一緒に効く', () => {
-    setup({ notes: many })
-    fireEvent.click(screen.getByRole('checkbox', { name: 'メモのある回だけ' }))
+  it('読むときも章ごとに効き、メモのある回だけを並べる', () => {
+    setup({ notes: many, read: true })
     fireEvent.click(within(filterBar()).getByRole('button', { name: '章ごと' }))
     expect(entries()).toHaveLength(3)
   })
@@ -350,6 +348,7 @@ describe('読書ノートの絞り込みと章（Issue #229）', () => {
   it('絞っていたタグがメモから消えたら、すべてに戻る', () => {
     const p = { onBack: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn(), onSaveNote: vi.fn(), onDeleteNote: vi.fn() }
     const { rerender } = render(<BookDetail book={book} sessions={sessions} notes={many} {...p} />)
+    openNotebookEdit()
     fireEvent.click(within(filterBar()).getByRole('button', { name: '#あとで調べる' }))
     expect(entries()).toHaveLength(1)
     rerender(<BookDetail book={book} sessions={sessions} notes={[many[0], many[1], { ...many[2], body: '#名言' }]} {...p} />)
@@ -411,5 +410,60 @@ describe('本の詳しい画面の本のメモの書きかけと、感想の画�
     expect(p.onUpdate).toHaveBeenCalledWith(expect.objectContaining({ memo: '書きかけ' }))
     const dialog = screen.getByRole('dialog', { name: '『星を継ぐもの』の感想' })
     expect(within(dialog).getByLabelText('本全体の感想')).toHaveValue('書きかけ')
+  })
+})
+
+describe('読む・編集（Issue #309）', () => {
+  it('はじめは読むで、メモのあるものだけを並べ、直す・消す・メモを足す・ページ・章の欄は出さない', () => {
+    setup({ read: true })
+    expect(entries()).toHaveLength(1)
+    const e = entries()[0]
+    for (const name of ['直す', '消す', 'メモを足す', 'ページを入れる', 'ページを直す']) {
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    }
+    expect(within(e).queryByRole('combobox', { name: '章' })).toBeNull()
+  })
+
+  it('読むでも、チェック・星・共有は使える', () => {
+    const p = setup({ read: true })
+    fireEvent.click(within(entries()[0]).getByRole('checkbox'))
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', body: '主人公が気づく\n- [x] あとで調べる' }))
+    fireEvent.click(within(entries()[0]).getByRole('button', { name: 'お気に入り' }))
+    expect(p.onSaveNote).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'n1', starred: true }))
+    expect(within(entries()[0]).getByRole('button', { name: '共有' })).toBeInTheDocument()
+  })
+
+  it('読むでは、章が付いていれば文字で出す', () => {
+    setup({ read: true, notes: [{ ...notes[0], chapter: '第3章' }] })
+    expect(within(entries()[0]).getByText('第3章')).toBeInTheDocument()
+  })
+
+  it('「読書ノートを編集」ですべての回が出て、「読書ノートの編集を終える」で読むに戻る', () => {
+    setup({ read: true })
+    openNotebookEdit()
+    expect(entries()).toHaveLength(3)
+    expect(screen.getAllByRole('button', { name: 'メモを足す' }).length).toBeGreaterThan(0)
+    expect(within(entries()[0]).getByRole('button', { name: '直す' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '読書ノートの編集を終える' }))
+    expect(entries()).toHaveLength(1)
+  })
+
+  it('「メモのある回だけ」のチェックはない', () => {
+    setup({ read: true })
+    expect(screen.queryByRole('checkbox', { name: 'メモのある回だけ' })).toBeNull()
+  })
+
+  it('読むでメモが 1 つもなく回はあるときは、編集から足せると案内する', () => {
+    setup({ read: true, notes: [] })
+    expect(screen.queryAllByRole('article')).toHaveLength(0)
+    expect(screen.getByText(/まだメモがありません/)).toBeInTheDocument()
+  })
+
+  it('読むでも「この本のメモを足す」で書ける', () => {
+    const p = setup({ read: true })
+    fireEvent.click(screen.getByRole('button', { name: 'この本のメモを足す' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: '読むときに書いた' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ bookId: 'b1', body: '読むときに書いた' }))
   })
 })
