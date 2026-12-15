@@ -20,7 +20,12 @@
    - Issue のない小さな直しは番号を除く（例: `fix/login-gap`）
    - Dependabot（`dependabot/...`）・毎月の候補の本（`bot/bundled-books-<年月>`）・Revert（`revert-...`）は、GitHub や仕組みが付ける名前のまま
 2. 作業が終わり、CI がすべて成功したら、Claude が PR を **Ready for review** に切り替えて、チャットでも知らせる。**Ready for review の PR だけマージしてよい**
-3. マージは利用者が行う。Claude はマージしない
+3. マージは利用者が行う。Claude はマージしない（Dependabot の PR だけは下の例外がある）
+   - **Dependabot の PR**（利用者と決めたこと）: Claude が更新の中身（変更履歴）を調べ、アプリへの影響を判断する
+     - 影響が小さいとき: CI が通ったら Claude がマージしてよい。マージしたこと（どの部品を何から何へ、変わった点、アプリへの影響）を必ず報告する
+     - 影響が大きいとき: 何もしない（マージも、まとめる PR も作らない）。マージしたら何が変わるかを報告して、利用者の判断を待つ
+     - 同じ版にそろえる必要がある部品（Capacitor の core・cli・ios・android など）は、1 つの PR にまとめてから同じように扱い、元の PR は閉じる
+     - master より古い PR はマージできない（ルールで最新を求めている）ので、`gh api -X PUT repos/daiki0828/PomoRead/pulls/<番号>/update-branch` で master を取り込み、CI が通ってからマージする
 4. 開いている PR にあとから変更を足すときは、push の**前に** PR をドラフトに戻し、チャットでも伝える（push とマージが重なると、追加分が master に入らない。PR #102 で実際に起きた）
 5. マージすると、`deploy.yml` が master の版を**プレビュー**として公開し、本番の前で止まる
    - プレビューは、いつも同じアドレス **https://staging.pomoread.com** で開ける（承認待ちの最新の版が出る）
