@@ -94,13 +94,16 @@ Deno.serve(async (req) => {
   if (byTitle.error || byIsbn.error) return json({ error: 'Lookup failed' }, 500)
   const existing = [...(byTitle.data ?? []), ...(byIsbn.data ?? [])] as ExistingRow[]
 
+  // 選ばれた回数を数える。同じ人は 1 冊につき 1 回だけ（Issue #254）。失敗しても登録の結果は変えない
+  const countPick = async (bookId: string) => {
+    const { error } = await admin.rpc('bump_suggest_pick', { p_id: bookId, p_user: user.id })
+    if (error) console.error('bump_suggest_pick failed', error.message)
+  }
+
   const decision = decideRegistration(input, verified, existing, records, isAdmin)
   if (decision.action === 'none') {
-    // 承認済みの同じ本が選ばれたら、回数を 1 増やす（だれが選んだかは残さない。失敗しても登録の結果は変えない。Issue #253）
-    if (decision.pickedId) {
-      const { error } = await admin.rpc('bump_suggest_pick', { p_id: decision.pickedId })
-      if (error) console.error('bump_suggest_pick failed', error.message)
-    }
+    // 承認済みの同じ本が選ばれたら、回数を数える（Issue #253）
+    if (decision.pickedId) await countPick(decision.pickedId)
     return json({ result: 'exists' })
   }
   if (decision.action === 'promote') {
@@ -108,10 +111,16 @@ Deno.serve(async (req) => {
     const rowRecord = matchingRecord({ title: row.title, author: row.author, publisher: row.publisher ?? '', totalPages: row.total_pages ?? 0, isbn: row.isbn ?? undefined }, records)!
     const { error } = await admin.from('suggest_books').update(buildPromoteUpdate(rowRecord)).eq('id', decision.id).eq('status', 'pending')
     if (error) return json({ error: 'Update failed' }, 500)
+    // 承認に上げた人も、選んだ 1 人として数える（登録した人と同じ人なら増えない）
+    await countPick(decision.id)
     return json({ result: 'promoted' })
   }
 
-  const { error } = await admin.from('suggest_books').insert(buildInsertRow(input, verified ? record : undefined, decision.status, user.id))
-  if (error) return json({ error: 'Insert failed' }, 500)
+  const { data: inserted, error } = await admin.from('suggest_books')
+    .insert(buildInsertRow(input, verified ? record : undefined, decision.status, user.id))
+    .select('id').single()
+  if (error || !inserted) return json({ error: 'Insert failed' }, 500)
+  // 初めて登録した人を 1 回に数える（新しい本は 1 から始まる。Issue #254）
+  await countPick(inserted.id)
   return json({ result: decision.status })
 })

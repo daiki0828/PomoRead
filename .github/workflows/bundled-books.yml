@@ -44,11 +44,17 @@ jobs:
           fi
           QUERY="select title, author, genre, publisher, total_pages, isbn, title_reading, author_reading, status, pick_count, featured, created_at from public.suggest_books where status = 'approved'"
           jq -n --arg q "$QUERY" '{query: $q}' > "$RUNNER_TEMP/query.json"
-          curl -fsS --retry 3 --retry-delay 10 \
+          # 失敗したときに理由が分かるよう、返事の中身も出す（Issue #254）
+          STATUS=$(curl -sS --retry 3 --retry-delay 10 -o "$RUNNER_TEMP/rows.json" -w '%{http_code}' \
             -X POST "https://api.supabase.com/v1/projects/${PROJECT_REF}/database/query" \
             -H "Authorization: Bearer ${SUPABASE_ACCESS_TOKEN}" \
             -H "Content-Type: application/json" \
-            --data @"$RUNNER_TEMP/query.json" > "$RUNNER_TEMP/rows.json"
+            --data @"$RUNNER_TEMP/query.json")
+          if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 300 ] || [ "$(jq -r 'type' "$RUNNER_TEMP/rows.json" 2>/dev/null)" != "array" ]; then
+            echo "::error::候補の表を読めませんでした（HTTP ${STATUS}）。列（pick_count・featured など）がないと言われたら、本の候補のマイグレーションが本番に反映されているか（deploy.yml の承認が済んでいるか）を確かめてください"
+            head -c 2000 "$RUNNER_TEMP/rows.json"; echo
+            exit 1
+          fi
           echo "rows: $(jq length "$RUNNER_TEMP/rows.json")"
 
       - name: Rebuild the list and readings
@@ -97,6 +103,13 @@ jobs:
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/${NUM}" -F milestone=3 > /dev/null
           fi
           echo "PR #${NUM}"
+          # 前の月の PR が残っていたら、新しい PR に置き換えたと書いて閉じる（2 つ並ばないように。Issue #254）
+          for OLD in $(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&per_page=100" \
+              --jq ".[] | select(.head.ref | startswith(\"bot/bundled-books-\")) | select(.head.ref != \"${BRANCH}\") | .number"); do
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${OLD}/comments" -f body="新しい月の PR #${NUM} に置き換えたので閉じます。" > /dev/null
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/pulls/${OLD}" -f state=closed > /dev/null
+            echo "前の月の PR #${OLD} を閉じた"
+          done
           # GITHUB_TOKEN で push した変更では、CI が自動では動かないので、ここから起こす
           gh workflow run ci.yml --ref "$BRANCH"
           gh workflow run pr-checks.yml --ref "$BRANCH"

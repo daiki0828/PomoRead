@@ -71,6 +71,19 @@ describe('本棚のタイトルの欄 — サーバーの候補（Issue #253）'
     expect(third[third.length - 1]).toContain('博士の本棚')
   })
 
+  it('一覧を出している間に、ほかのタブで「前に選んだ本」が増えても、届いた候補で上の行が動かない（#254）', async () => {
+    server.byQ['title:博士の'] = [dbBook('博士のサーバー本')]
+    renderTab()
+    fireEvent.focus(titleInput())
+    fireEvent.change(titleInput(), { target: { value: '博士の' } })
+    const first = options()
+    localStorage.setItem('pr_recent_picks', JSON.stringify([{ title: '博士のほかのタブの本', author: '著者', genre: '小説', publisher: '社', totalPages: 100 }]))
+    await advance(300)
+    const second = options()
+    expect(second.slice(0, first.length)).toEqual(first)
+    expect(second.some(t => t.includes('ほかのタブ'))).toBe(false)
+  })
+
   it('サーバーが何も返さないときは端末の候補だけで、国立国会図書館の結果のあとに「探しています…」が残らない', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(xmlResponse('<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>')))
     renderTab()
