@@ -42,8 +42,8 @@ workflows:
         script: |
           [ "$CM_PULL_REQUEST" = "true" ] && exit 0
           keychain initialize
-          # 本体と共有の拡張（#319）の 2 つ分のプロファイルを取ってくる
-          for BUNDLE_ID in com.readingpomodoro.app com.readingpomodoro.app.share; do
+          # 本体・共有の拡張（#319）・ウィジェット（#320）の 3 つ分のプロファイルを取ってくる
+          for BUNDLE_ID in com.readingpomodoro.app com.readingpomodoro.app.share com.readingpomodoro.app.widget; do
             app-store-connect fetch-signing-files \
               "$BUNDLE_ID" \
               --type IOS_APP_STORE \
@@ -58,6 +58,7 @@ workflows:
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "ios/App/App/Info.plist"
           # 共有の拡張も本体と同じ番号にする（違うと App Store Connect が受け付けない）
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "ios/App/ShareExtension/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "ios/App/Widget/Info.plist"
       - name: Build iOS
         script: |
           [ "$CM_PULL_REQUEST" = "true" ] && exit 0
@@ -75,8 +76,10 @@ workflows:
           }
           APP_PROFILE=$(profile_name com.readingpomodoro.app) || exit 1
           SHARE_PROFILE=$(profile_name com.readingpomodoro.app.share) || exit 1
+          WIDGET_PROFILE=$(profile_name com.readingpomodoro.app.widget) || exit 1
           echo "App profile: $APP_PROFILE"
           echo "Share extension profile: $SHARE_PROFILE"
+          echo "Widget profile: $WIDGET_PROFILE"
           cat > ios/ExportOptions.plist << PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -100,6 +103,8 @@ workflows:
                   <string>${APP_PROFILE}</string>
                   <key>com.readingpomodoro.app.share</key>
                   <string>${SHARE_PROFILE}</string>
+                  <key>com.readingpomodoro.app.widget</key>
+                  <string>${WIDGET_PROFILE}</string>
               </dict>
           </dict>
           </plist>
