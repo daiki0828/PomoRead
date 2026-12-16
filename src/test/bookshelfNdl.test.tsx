@@ -81,6 +81,23 @@ describe('本棚のタイトルの欄 — 国立国会図書館サーチの本',
     expect(screen.getByText('国立国会図書館サーチが混んでいるため、いまは探せません。少し待ってから打ち直してください')).toBeInTheDocument()
   })
 
+  it('日本語を変換している間は、止まっても国立国会図書館にたずねず、確定してからたずねる', async () => {
+    renderTab()
+    const input = titleInput()
+    fireEvent.focus(input)
+    fireEvent.compositionStart(input)
+    fireEvent.change(input, { target: { value: 'はかせの' } })
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS * 2) })
+    await flush()
+    expect(fetchMock).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: '博士の' } })
+    fireEvent.compositionEnd(input)
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS) })
+    await flush()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(decodeURIComponent(String(fetchMock.mock.calls[0][0]))).toContain('title=博士の')
+  })
+
   it('つながらないときは、そのことを一言出す', async () => {
     fetchMock.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')))
     renderTab()

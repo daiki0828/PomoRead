@@ -4,7 +4,7 @@ export { NOTE_CHAPTER_MAX, cleanChapter } from './noteChapter'
 import { getBooks as lsGetBooks, saveBooks as lsSaveBooks, getSessions as lsGetSessions, saveSessions as lsSaveSessions, getReadingNotes as lsGetNotes, saveReadingNotes as lsSaveNotes } from '../storage'
 import { supabase } from './supabase'
 import { readingFor } from './japanese'
-import type { NdlBook } from '../../supabase/functions/_shared/ndlBook.ts'
+import { isbnKey, type NdlBook } from '../../supabase/functions/_shared/ndlBook.ts'
 import type { NdlQuery, NdlResult } from './ndlClient'
 
 // ---- DB row types ----
@@ -590,14 +590,20 @@ export async function updateSuggestStatus(id: string, status: SuggestStatus): Pr
 }
 
 export async function addSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<void> {
+  // 同じ本がもうあれば入れない。ISBN は 13 桁にそろえて比べる（Issue #250。関数が入れたのに返事が届かなかったときに重ならないように）
+  const key = isbnKey(book.isbn)
+  if (key) {
+    const { data } = await supabase.from('suggest_books').select('id').eq('isbn_key', key).limit(1)
+    if (data?.length) return
+  }
   const { data: existing } = await supabase
     .from('suggest_books')
     .select('id')
     .eq('title', book.title)
     .eq('author', book.author)
     .eq('publisher', book.publisher)
-    .maybeSingle()
-  if (existing) return
+    .limit(1)
+  if (existing?.length) return
   const [titleReading, authorReading] = await Promise.all([readingFor(book.title), readingFor(book.author)])
   const { error } = await supabase.from('suggest_books').insert({
     title_reading: titleReading ?? null,
@@ -612,6 +618,8 @@ export async function addSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<v
     catalog_number: book.catalogNumber || null,
     ndc: book.ndc || null,
   })
+  // 同じ ISBN の本が、確かめたあとに入っていた（一意の決まりに当たった）: もうあるので失敗にしない
+  if (error?.code === '23505') return
   if (error) throw new Error(error.message)
 }
 

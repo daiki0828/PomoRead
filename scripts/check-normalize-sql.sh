@@ -301,4 +301,33 @@ psql -f "$ADD" >/dev/null
 [ "$(count_added)" = "$N1" ] || { echo "NG: 戻したあとに流すと数が違う"; exit 1; }
 echo "OK: 約 1000 冊を足せた（$N1 行。2 回流しても増えない・元に戻せる）"
 
+# 7. ISBN を 13 桁にそろえる列（20261225000000）: アプリの isbnKey と同じ例・同じ ISBN は 2 行入らない・元に戻せる
+ISBN_MIG="$ROOT/supabase/migrations/20261225000000_suggest_books_isbn_key.sql"
+python3 -I - "$ROOT/src/test/fixtures/isbnCases.json" > "$WORK/isbn.sql" <<'PY'
+import json, sys
+def q(s): return "NULL" if s is None else "'" + s.replace("'", "''") + "'"
+print("CREATE TEMP TABLE isbn_cases (input text, expected text);")
+for c in json.load(open(sys.argv[1], encoding='utf-8')):
+    print(f"INSERT INTO isbn_cases VALUES ({q(c['in'])}, {q(c['out'])});")
+print("SELECT 'NG: ' || input || ' -> ' || coalesce(public.pr_isbn13(input), 'NULL') || ' (期待: ' || coalesce(expected, 'NULL') || ')' FROM isbn_cases WHERE public.pr_isbn13(input) IS DISTINCT FROM expected;")
+PY
+NG=$(psql -f "$WORK/isbn.sql")
+[ -z "$NG" ] || { echo "$NG"; exit 1; }
+echo "OK: ISBN の例 $(python3 -I -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$ROOT/src/test/fixtures/isbnCases.json") 件"
+psql <<'SQL' >/dev/null
+INSERT INTO public.suggest_books (title, author, publisher, total_pages, genre, isbn, status, created_by)
+VALUES ('ISBN の確かめ', 'だれか', 'どこか', 10, 'その他', '4-10-101305-0', 'approved', gen_random_uuid());
+SQL
+if psql -c "INSERT INTO public.suggest_books (title, author, publisher, total_pages, genre, isbn, status, created_by) VALUES ('ISBN の確かめ 2', 'だれか', 'どこか', 10, 'その他', '9784101013053', 'approved', gen_random_uuid());" >/dev/null 2>&1; then
+  echo "NG: 10 桁と 13 桁で同じ ISBN の本が 2 行入った"; exit 1
+fi
+echo "OK: 同じ ISBN の本は 2 行入らない"
+psql -c "DELETE FROM public.suggest_books WHERE title = 'ISBN の確かめ';" >/dev/null
+psql -f "$ISBN_MIG" >/dev/null
+sed -n '/^-- 元に戻す手順/,/^$/p' "$ISBN_MIG" | grep '^--   ' | sed 's/^--   //' > "$WORK/isbn_rollback.sql"
+psql -f "$WORK/isbn_rollback.sql" >/dev/null
+[ "$(psql -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='suggest_books' AND column_name='isbn_key'")" = 0 ] || { echo "NG: 戻したあとに isbn_key が残った"; exit 1; }
+psql -f "$ISBN_MIG" >/dev/null
+echo "OK: ISBN の列は 2 回流しても失敗せず、元に戻せる"
+
 echo "すべて OK"

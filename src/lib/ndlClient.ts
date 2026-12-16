@@ -16,6 +16,8 @@ export const NDL_RETRY_MS = 3_000
 
 /** 覚えておく結果の数。超えたら、いちばん長く使っていないものから忘れる（Issue #250） */
 export const NDL_CACHE_LIMIT = 200
+/** 混んでいて休んでいる間に、サーバーに貯めた答えだけを聞くまでの待ち（Issue #250。国立国会図書館にはたずねないので短くてよい） */
+export const NDL_REST_DEBOUNCE_MS = 300
 
 const cache = new Map<string, NdlBook[]>()
 let cooldownUntil = 0
@@ -119,6 +121,11 @@ export async function fetchNdlBooks(q: NdlQuery, signal?: AbortSignal, server?: 
   if (r.status !== 'ok') return r
   if (r.cacheable) remember(key, r.books)
   return { status: 'ok', books: r.books }
+}
+
+/** 混んでいて、国立国会図書館に直接たずねるのを休んでいる間か（Issue #250） */
+export function ndlResting(): boolean {
+  return Date.now() < cooldownUntil
 }
 
 /** 覚えた結果と休みを消す（テスト用） */

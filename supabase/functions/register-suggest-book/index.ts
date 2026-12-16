@@ -7,8 +7,8 @@
 // 返す値: { result: 'approved' | 'pending' | 'promoted' | 'exists' }
 // deploy.yml は --no-verify-jwt で反映するので、利用者の確認はこの関数の中で行う。
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { isbnKey, mainTitle, ndlSearchUrl, parseNdlRss, type NdlBook } from '../_shared/ndlBook.ts'
-import { buildInsertRow, buildPromoteUpdate, decideRegistration, matchingRecord, validateInput, type ExistingRow } from '../_shared/suggestRegister.ts'
+import { isbnKey, ndlSearchUrl, parseNdlRss, type NdlBook } from '../_shared/ndlBook.ts'
+import { buildInsertRow, buildPromoteUpdate, decideRegistration, matchingRecord, titleKeyPrefix, validateInput, type ExistingRow } from '../_shared/suggestRegister.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -49,11 +49,6 @@ async function lookupByIsbn(isbn: string): Promise<NdlBook[]> {
   }
 }
 
-/** ilike の % と _ を文字として扱う */
-function escapeLike(s: string): string {
-  return s.replace(/[\\%_]/g, c => `\\${c}`)
-}
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -86,10 +81,13 @@ Deno.serve(async (req) => {
   const isAdmin = profile?.role === 'admin'
 
   const columns = 'id, title, author, publisher, total_pages, isbn, status'
-  const isbns = [...new Set([input.isbn, isbnKey(input.isbn)].filter((v): v is string => !!v))]
+  // 同じ本は、そろえたタイトル（副題を除く）の前方一致と、13 桁にそろえた ISBN で探す（Issue #250）
+  const prefix = titleKeyPrefix(input.title)
+  const key = isbnKey(input.isbn)
+  const none = Promise.resolve({ data: [], error: null })
   const [byTitle, byIsbn] = await Promise.all([
-    admin.from('suggest_books').select(columns).ilike('title', `${escapeLike(mainTitle(input.title))}%`).limit(50),
-    isbns.length ? admin.from('suggest_books').select(columns).in('isbn', isbns).limit(50) : Promise.resolve({ data: [], error: null }),
+    prefix ? admin.from('suggest_books').select(columns).like('title_key', `${prefix}%`).limit(200) : none,
+    key ? admin.from('suggest_books').select(columns).eq('isbn_key', key).limit(1) : none,
   ])
   if (byTitle.error || byIsbn.error) return json({ error: 'Lookup failed' }, 500)
   const existing = [...(byTitle.data ?? []), ...(byIsbn.data ?? [])] as ExistingRow[]
@@ -112,6 +110,8 @@ Deno.serve(async (req) => {
   }
 
   const { error } = await admin.from('suggest_books').insert(buildInsertRow(input, verified ? record : undefined, decision.status, user.id))
+  // 同じ ISBN の本がもうある（一意の決まりに当たった。書き方の違う同じ本など）: 入れずに「ある」と返す（Issue #250）
+  if (error?.code === '23505') return json({ result: 'exists' })
   if (error) return json({ error: 'Insert failed' }, 500)
   return json({ result: decision.status })
 })
