@@ -228,7 +228,8 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
   - 置き場所の JSON の形を変えるときは、Swift（`ShareForm.swift`・`ShareInboxPlugin.swift`）と `shareInbox.ts` の両方を変える
   - 共有の拡張は PR でも手元でもビルドされない。承認後の Codemagic で初めてビルドされ、TestFlight で確かめる。Apple の開発者サイトの準備は `docs/share-extension-setup.md`
   - Codemagic は本体・共有の拡張・ウィジェットの 3 つ分のプロファイルを取ってきて、ビルド番号もそろえる（`codemagic.yaml`）
-- **ホーム画面のウィジェット**（Issue #320）: 小さい・中くらいの 2 つ。今日の集中の回数と目標（決めていなければ 4 回として出す）、前の本、タイマーの残り（「読書中 あと 12:34」「休憩中 あと 3:10」）を出す。小さいのと、中くらいのボタン以外を押すとタイマーの画面が開き（`com.readingpomodoro.app://widget/timer`）、中くらいの「▶ 集中を始める」は前の本で集中を始める（`widget/start?book=<id>`。止まっている集中のときだけ。一時停止中・動いている間は画面が開くだけ）
+- **ホーム画面のウィジェット**（Issue #320）: 小さい・中くらいの 2 つ。今日の集中の回数と目標（決めていなければ 4 回として出す）、前の本、タイマーの残り（円の中に残り時間。ラベルは「読書中」「休憩中」）を出す。小さいのと、中くらいのボタン以外を押すとタイマーの画面が開き（`com.readingpomodoro.app://widget/timer`）、中くらいの「▶ 集中を始める」は前の本で集中を始める（`widget/start?book=<id>`。止まっている集中のときだけ。一時停止中・動いている間は画面が開くだけ）
+  - タイマーの円も出す（Issue #325）。動いている間は iPhone が自動で減らす円（`ProgressView(timerInterval:)`）、一時停止と止まっているときは自前の円。止まっているときは今日の目標に対する回数（中に「2/4」）。円の全体の長さは `totalMs`（集中は延長を含む）で渡す
   - 値はアプリが作り（`src/lib/widgetState.ts`）、`src/hooks/useWidgetSync.ts` が App Group の `pr_widget_state` に書く（中身が同じなら書かない。ログアウトで消す）。書くのは自前の部品 `ios/App/App/WidgetBridgePlugin.swift`、ウィジェットは `ios/App/Widget/PomoWidget.swift`。リンクは App の `appUrlOpen` で受け、TimerTab の `startRequest` で始める（1 分より前の頼みは扱わない）
   - ウィジェットは自分でサーバーに読みに行かない。ほかの端末で記録した分は、その端末でアプリを開くまで出ない。日付が変わると、アプリを開かなくても 0 回に戻る
   - 置き場所の JSON の形を変えるときは、Swift（`PomoWidget.swift`）と `widgetState.ts` の両方を変える
