@@ -242,8 +242,10 @@ describe('NoteView: 本へのつながり（Issue #232）', () => {
     const { container } = render(<NoteView body="[[自省録]]" bookLinks={{ books, onOpen: vi.fn() }} />)
     expect(screen.queryByRole('button')).toBeNull()
     const el = container.querySelector('.note-book-link')
-    expect(el?.textContent).toBe('『自省録』')
+    expect(el?.textContent).toBe('『自省録』（本棚にありません）')
     expect(el?.className).toContain('missing')
+    // 色だけでなく、読み上げでも本棚にないと分かる（#317）
+    expect(el?.querySelector('.sr-only')?.textContent).toBe('（本棚にありません）')
   })
   it('bookLinks を渡さないときは押せない', () => {
     render(<NoteView body="[[夜と霧]]" />)

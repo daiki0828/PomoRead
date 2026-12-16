@@ -51,6 +51,22 @@ describe('linkableBooks', () => {
   })
 })
 
+describe('linkableBooks（#317）', () => {
+  it('] で終わる名前（[[名前]]] になり、つながる名前がずれる）と、** や == を含む名前（太字やマーカーの中で崩れる）を除く', () => {
+    const ok = book('1', '夜と霧')
+    expect(linkableBooks([ok, book('2', '本[上]'), book('3', 'a**b'), book('4', 'a==b')])).toEqual([ok])
+  })
+})
+
+describe('backlinks（#317）', () => {
+  it('同じ名前の本が 2 冊のときは、つながりが開く 1 冊目にだけ出す', () => {
+    const A = book('A', '夜と霧'), A2 = book('A2', '夜と霧'), C = book('C', '自省録')
+    const ns = [note('n1', 'C', '[[夜と霧]]', 1)]
+    expect(backlinks([A, A2, C], ns, A).map(l => l.note.id)).toEqual(['n1'])
+    expect(backlinks([A, A2, C], ns, A2)).toEqual([])
+  })
+})
+
 describe('linkTitles', () => {
   it('除く本を外し、同じ名前は 1 つにする', async () => {
     const { linkTitles } = await import('../lib/bookLinks')

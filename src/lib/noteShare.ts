@@ -72,6 +72,14 @@ export function noteFirstLine(body: string): string {
   return ''
 }
 
+/** 一覧に出す 1 行。引用以外の最初の行、なければ最初の引用の言葉（改行は空白にする。#317） */
+export function notePreviewLine(body: string): string {
+  const line = noteFirstLine(body)
+  if (line) return line
+  const q = noteQuotes(body)[0]
+  return q ? cut(q.text.replace(/\s*\n\s*/g, ' '), NOTE_WORDS_MAX) : ''
+}
+
 /** 画像といっしょに付く文。引用や一言の言葉そのものは入れない（利用者と決めた） */
 export function noteShareText(book: Pick<Book, 'title' | 'author'>, kind: NoteShareKind): string {
   const title = ellipsize(book.title, TITLE_MAX, t => Array.from(t).length)

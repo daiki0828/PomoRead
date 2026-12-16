@@ -98,7 +98,7 @@ function renderBook(title: string, k: string, bookLinks: BookLinks | undefined, 
   if (!bookLinks) return <span key={k} className="note-book-link">{content}</span>
   const target = resolveBook(bookLinks.books, title)
   // 本棚にない名前（名前を直した本など）は押せない
-  if (!target) return <span key={k} className="note-book-link missing">{content}</span>
+  if (!target) return <span key={k} className="note-book-link missing">{content}<span className="sr-only">（本棚にありません）</span></span>
   return <button key={k} type="button" className="note-book-link" aria-label={`本${name}を開く`} onClick={() => bookLinks.onOpen(target.id)}>{content}</button>
 }
 
