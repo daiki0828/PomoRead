@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { IconShare } from '@tabler/icons-react'
 import type { Book, ReadingNote, Session } from '../types'
-import NoteView from './NoteView'
+import NoteView, { type BookLinks } from './NoteView'
 import ExportSheet from './ExportSheet'
 import NoteShareSheet from './NoteShareSheet'
 import { createSearchIndex, searchNotes, parseQuery, groupByDay, allTags } from '../lib/noteSearch'
@@ -33,10 +33,12 @@ type CardProps = {
   onOpenBook: (bookId: string) => void
   onTagClick: (tag: string) => void
   onShare: (note: ReadingNote) => void
+  /** メモの [[本の名前]] を押せるようにする（Issue #232） */
+  bookLinks: BookLinks
 }
 
 // 1 件のメモ。打っている間に作り直さないよう、中身が変わらないときは描き直さない
-const NoteCard = memo(function NoteCard({ note, book, page, highlight, onOpenBook, onTagClick, onShare }: CardProps) {
+const NoteCard = memo(function NoteCard({ note, book, page, highlight, onOpenBook, onTagClick, onShare, bookLinks }: CardProps) {
   return (
     <article className="all-note">
       <div className="all-note-head">
@@ -48,7 +50,7 @@ const NoteCard = memo(function NoteCard({ note, book, page, highlight, onOpenBoo
         </span>
         <button type="button" className="btn-ghost all-note-share" aria-label="共有" onClick={() => onShare(note)}><IconShare size={16} /></button>
       </div>
-      <NoteView body={note.body} highlight={highlight} onTagClick={onTagClick} />
+      <NoteView body={note.body} highlight={highlight} onTagClick={onTagClick} bookLinks={bookLinks} />
     </article>
   )
 })
@@ -88,6 +90,7 @@ export default function AllNotes({ books, notes, sessions, onOpenBook, initial }
   const memoryRef = useRef<AllNotesMemory>({ draft, filter, more })
   useEffect(() => { memoryRef.current = { draft, filter, more } }, [draft, filter, more])
   const openBook = useCallback((bookId: string) => onOpenBook(bookId, memoryRef.current), [onOpenBook])
+  const bookLinks = useMemo<BookLinks>(() => ({ books, onOpen: openBook }), [books, openBook])
 
   // 打っている間（draft だけが変わる間）は、探し直しも描き直しもしない
   const tags = useMemo(() => allTags(items), [items])
@@ -144,7 +147,7 @@ export default function AllNotes({ books, notes, sessions, onOpenBook, initial }
             <section key={g.day} className="all-notes-day">
               <h3>{dayLabel(g.day)}</h3>
               {g.items.map(({ note, book }) => (
-                <NoteCard key={note.id} note={note} book={book} page={pageOf(note)} highlight={highlight} onOpenBook={openBook} onTagClick={onTagClick} onShare={setSharing} />
+                <NoteCard key={note.id} note={note} book={book} page={pageOf(note)} highlight={highlight} onOpenBook={openBook} onTagClick={onTagClick} onShare={setSharing} bookLinks={bookLinks} />
               ))}
             </section>
           ))}

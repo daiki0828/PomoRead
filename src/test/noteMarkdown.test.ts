@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseNote, parseInline, noteTags, toggleCheck, applyFormat, type Block, type Inline } from '../lib/noteMarkdown'
+import { parseNote, parseInline, noteTags, toggleCheck, applyFormat, noteBookLinks, type Block, type Inline } from '../lib/noteMarkdown'
 
 const text = (t: string): Inline => ({ kind: 'text', text: t })
 const para = (...inline: Inline[]): Block => ({ kind: 'paragraph', inline })
@@ -208,5 +208,35 @@ describe('引用にページを付ける（Issue #229）', () => {
   })
   it('ページが空なら > だけ', () => {
     expect(applyFormat('本の言葉', { start: 0, end: 4 }, { quote: null }).body).toBe('> 本の言葉')
+  })
+})
+
+describe('本へのつながり（Issue #232）', () => {
+  it('[[名前]] を本へのつながりとして読む', () => {
+    expect(parseInline('→[[夜と霧]]と同じ')).toEqual([
+      { kind: 'text', text: '→' },
+      { kind: 'book', title: '夜と霧' },
+      { kind: 'text', text: 'と同じ' },
+    ])
+  })
+  it('名前の前後の空白は除く', () => {
+    expect(parseInline('[[ 夜と霧 ]]')).toEqual([{ kind: 'book', title: '夜と霧' }])
+  })
+  it('太字の中でも読む', () => {
+    expect(parseInline('**[[夜と霧]]**')).toEqual([{ kind: 'bold', children: [{ kind: 'book', title: '夜と霧' }] }])
+  })
+  it.each(['[[夜と霧', '[[]]', '[[  ]]', '[[夜と\n霧]]'])('%j は文字のまま', s => {
+    expect(parseInline(s).some(n => n.kind === 'book')).toBe(false)
+    expect(parseInline(s).map(n => (n.kind === 'text' ? n.text : '')).join('')).toBe(s)
+  })
+  it('noteBookLinks は重複なしで出てきた順', () => {
+    expect(noteBookLinks('[[A]] と [[B]]、また [[A]]')).toEqual(['A', 'B'])
+  })
+  it('noteBookLinks は引用・箇条書きの中も拾う', () => {
+    expect(noteBookLinks('> [[A]]（p.3）\n\n- [[B]]\n- **[[C]]**')).toEqual(['A', 'B', 'C'])
+  })
+  it('applyFormat の book は選んだ範囲を [[名前]] にしてカーソルを後ろに置く', () => {
+    expect(applyFormat('ab', { start: 1, end: 1 }, { book: '夜と霧' })).toEqual({ body: 'a[[夜と霧]]b', sel: { start: 8, end: 8 } })
+    expect(applyFormat('aXYb', { start: 1, end: 3 }, { book: 'Z' })).toEqual({ body: 'a[[Z]]b', sel: { start: 6, end: 6 } })
   })
 })

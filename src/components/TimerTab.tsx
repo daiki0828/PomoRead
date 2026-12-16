@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { linkTitles } from '../lib/bookLinks'
 import {
   IconPlayerPlay,
   IconPlayerPause,
@@ -755,6 +756,7 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
           initialPage={cardBook.currentPage}
           onSave={(endPage, body) => saveCard(card, endPage, body)}
           onLater={() => setCard(null)}
+          bookTitles={linkTitles(books, cardBook.id)}
         />
       )}
 

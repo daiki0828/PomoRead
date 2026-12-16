@@ -146,3 +146,11 @@ describe('メモを画像で共有する（Issue #274）', () => {
     expect(screen.getByRole('dialog', { name: 'メモを共有' })).toBeInTheDocument()
   })
 })
+
+describe('AllNotes: 本へのつながり（Issue #232）', () => {
+  it('メモの [[名前]] を押すと、その本を開く', () => {
+    const { onOpenBook } = setup([note('a', '→[[こころ]]と似ている')])
+    fireEvent.click(screen.getByRole('button', { name: '本『こころ』を開く' }))
+    expect(onOpenBook).toHaveBeenCalledWith('b2', expect.anything())
+  })
+})

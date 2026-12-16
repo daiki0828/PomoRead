@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { parseNote, toggleCheck, type Block, type Inline } from '../lib/noteMarkdown'
 import { normalize } from '../../supabase/functions/_shared/ndlBook'
+import type { Book } from '../types'
+import { resolveBook } from '../lib/bookLinks'
 
 // 読書メモを整えて出す（Issue #223）。HTML は使わず、React の要素だけで組み立てる
 // （メモに書かれた HTML のタグは、文字のまま出る）
@@ -62,19 +64,35 @@ function renderHit(text: string, key: string, highlight?: string[]): ReactNode {
   return out
 }
 
-function renderInline(list: Inline[], key: string, onTagClick?: (tag: string) => void, highlight?: string[]): ReactNode {
+/** 本へのつながりを押せるようにするための本棚の本と、押したときの動き（Issue #232） */
+export interface BookLinks { books: Book[]; onOpen: (bookId: string) => void }
+
+interface InlineOpts { onTagClick?: (tag: string) => void; highlight?: string[]; bookLinks?: BookLinks }
+
+function renderBook(title: string, k: string, bookLinks?: BookLinks): ReactNode {
+  const label = `『${title}』`
+  if (!bookLinks) return <span key={k} className="note-book-link">{label}</span>
+  const target = resolveBook(bookLinks.books, title)
+  // 本棚にない名前（名前を直した本など）は押せない
+  if (!target) return <span key={k} className="note-book-link missing">{label}</span>
+  return <button key={k} type="button" className="note-book-link" aria-label={`本${label}を開く`} onClick={() => bookLinks.onOpen(target.id)}>{label}</button>
+}
+
+function renderInline(list: Inline[], key: string, opts: InlineOpts): ReactNode {
+  const { onTagClick, highlight } = opts
   return list.map((n, i) => {
     const k = `${key}-${i}`
     if (n.kind === 'text') return renderHit(n.text, k, highlight)
-    if (n.kind === 'bold') return <strong key={k}>{renderInline(n.children, k, onTagClick, highlight)}</strong>
+    if (n.kind === 'bold') return <strong key={k}>{renderInline(n.children, k, opts)}</strong>
     if (n.kind === 'tag') {
       // タグ（Issue #229）。押せるときは、そのタグで絞り込む
       return onTagClick
         ? <button key={k} type="button" className="note-tag" aria-label={`タグ ${n.tag}`} onClick={() => onTagClick(n.tag)}>#{n.tag}</button>
         : <span key={k} className="note-tag">#{n.tag}</span>
     }
+    if (n.kind === 'book') return renderBook(n.title, k, opts.bookLinks)
     if (n.kind === 'page') return <span key={k} className="note-page" aria-label={`${n.page}ページ`}>p.{n.page}</span>
-    return <mark key={k} className={`note-mark mark-${n.color}`}>{renderInline(n.children, k, onTagClick, highlight)}</mark>
+    return <mark key={k} className={`note-mark mark-${n.color}`}>{renderInline(n.children, k, opts)}</mark>
   })
 }
 
@@ -86,10 +104,12 @@ interface Props {
   onTagClick?: (tag: string) => void
   /** 探した言葉（normalize でそろえたもの）。合ったところに色を付ける（Issue #230） */
   highlight?: string[]
+  /** 本へのつながり（Issue #232）を押せるようにする。渡さないときは押せない */
+  bookLinks?: BookLinks
 }
 
-export default function NoteView({ body, onToggleCheck, onTagClick, highlight }: Props) {
-  const inline = (list: Inline[], key: string) => renderInline(list, key, onTagClick, highlight)
+export default function NoteView({ body, onToggleCheck, onTagClick, highlight, bookLinks }: Props) {
+  const inline = (list: Inline[], key: string) => renderInline(list, key, { onTagClick, highlight, bookLinks })
   const renderBlocks = (blocks: Block[], key: string): ReactNode =>
     blocks.map((b, i) => {
       const k = `${key}-${i}`

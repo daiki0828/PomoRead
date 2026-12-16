@@ -15,6 +15,8 @@ export type Inline =
   | { kind: 'mark'; color: MarkColor; children: Inline[] }
   | { kind: 'tag'; tag: string }
   | { kind: 'page'; page: number }
+  /** 本へのつながり `[[本の名前]]`（Issue #232）。title は前後の空白を除いたもの */
+  | { kind: 'book'; title: string }
 
 export type Block =
   | { kind: 'heading'; level: 1 | 2 | 3; inline: Inline[] }
@@ -71,6 +73,18 @@ function parseInlineInner(s: string): Inline[] {
       if (close > i + 2) {
         const { color, rest } = readColor(s.slice(i + 2, close))
         out.push({ kind: 'mark', color, children: parseInlineInner(rest) })
+        i = close + 2
+        afterTag = false
+        continue
+      }
+    }
+    if (s.startsWith('[[', i)) {
+      // 本へのつながり（Issue #232）。同じ行の中で閉じていて、中身が空でないときだけ
+      const close = s.indexOf(']]', i + 2)
+      const inner = close === -1 ? '' : s.slice(i + 2, close)
+      const title = inner.trim()
+      if (close !== -1 && title && !inner.includes('\n') && !inner.includes('[[')) {
+        out.push({ kind: 'book', title })
         i = close + 2
         afterTag = false
         continue
@@ -220,7 +234,7 @@ export function toggleCheck(body: string, line: number): string {
 
 // ---- 入力欄のボタン ----
 
-export type Format = 'bold' | 'heading' | 'bullet' | 'ordered' | 'check' | 'quote' | 'rule' | { mark: MarkColor } | { quote: number | null }
+export type Format = 'bold' | 'heading' | 'bullet' | 'ordered' | 'check' | 'quote' | 'rule' | { mark: MarkColor } | { quote: number | null } | { book: string }
 export interface Selection { start: number; end: number }
 
 function wrap(body: string, sel: Selection, before: string, after: string): { body: string; sel: Selection } {
@@ -237,6 +251,12 @@ function lineStart(body: string, pos: number): number {
 /** 入力欄のボタンを押したときに、記号を入れた文章と、新しい選択の位置を返す */
 export function applyFormat(body: string, sel: Selection, fmt: Format): { body: string; sel: Selection } {
   if (fmt === 'bold') return wrap(body, sel, '**', '**')
+  if (typeof fmt === 'object' && 'book' in fmt) {
+    // 本へのつながり（Issue #232）: 選んだ範囲を [[名前]] に置き換え、カーソルを直後に置く
+    const link = `[[${fmt.book}]]`
+    const at = sel.start + link.length
+    return { body: body.slice(0, sel.start) + link + body.slice(sel.end), sel: { start: at, end: at } }
+  }
   if (typeof fmt === 'object' && 'quote' in fmt) {
     // 引用にページを付ける（Issue #229）: 行の頭に `> `、選んだ終わりの行の終わりに（p.数字）
     // 選んだ行すべてを引用にする（下の行から入れて、上の行の位置をずらさない）
@@ -287,25 +307,36 @@ export function applyFormat(body: string, sel: Selection, fmt: Format): { body: 
 
 // ---- タグ ----
 
-function collectInline(list: Inline[], out: string[]): void {
+// タグや本の名前を、行の中の書式の木から集める（pick が文字を返したものを、重なりなく出てきた順に）
+type Pick = (n: Inline) => string | undefined
+
+function collectInline(list: Inline[], out: string[], pick: Pick): void {
   for (const n of list) {
-    if (n.kind === 'tag') { if (!out.includes(n.tag)) out.push(n.tag) }
-    else if (n.kind === 'bold' || n.kind === 'mark') collectInline(n.children, out)
+    const v = pick(n)
+    if (v !== undefined) { if (!out.includes(v)) out.push(v) }
+    else if (n.kind === 'bold' || n.kind === 'mark') collectInline(n.children, out, pick)
   }
 }
 
-function collectBlocks(blocks: Block[], out: string[]): void {
+function collectBlocks(blocks: Block[], out: string[], pick: Pick): void {
   for (const b of blocks) {
-    if (b.kind === 'heading' || b.kind === 'paragraph') collectInline(b.inline, out)
-    else if (b.kind === 'bullet' || b.kind === 'ordered') b.items.forEach(it => collectInline(it, out))
-    else if (b.kind === 'check') b.items.forEach(it => collectInline(it.inline, out))
-    else if (b.kind === 'quote') collectBlocks(b.blocks, out)
+    if (b.kind === 'heading' || b.kind === 'paragraph') collectInline(b.inline, out, pick)
+    else if (b.kind === 'bullet' || b.kind === 'ordered') b.items.forEach(it => collectInline(it, out, pick))
+    else if (b.kind === 'check') b.items.forEach(it => collectInline(it.inline, out, pick))
+    else if (b.kind === 'quote') collectBlocks(b.blocks, out, pick)
   }
 }
 
 /** メモに書かれたタグ（# は付けない）を、出てきた順に重なりなく返す */
 export function noteTags(body: string): string[] {
   const out: string[] = []
-  collectBlocks(parseNote(body), out)
+  collectBlocks(parseNote(body), out, n => (n.kind === 'tag' ? n.tag : undefined))
+  return out
+}
+
+/** メモの中の本へのつながりの名前を、出てきた順に重なりなく返す（Issue #232） */
+export function noteBookLinks(body: string): string[] {
+  const out: string[] = []
+  collectBlocks(parseNote(body), out, n => (n.kind === 'book' ? n.title : undefined))
   return out
 }
