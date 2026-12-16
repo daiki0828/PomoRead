@@ -50,3 +50,10 @@ describe('linkableBooks', () => {
     expect(linkableBooks([ok, book('2', 'a]]b'), book('3', 'a\nb'), book('4', '  '), book('5', 'a[[b')])).toEqual([ok])
   })
 })
+
+describe('linkTitles', () => {
+  it('除く本を外し、同じ名前は 1 つにする', async () => {
+    const { linkTitles } = await import('../lib/bookLinks')
+    expect(linkTitles([book('1', '夜と霧'), book('2', '夜と霧'), book('3', '自省録'), book('4', 'a]]b')], '3')).toEqual(['夜と霧'])
+  })
+})

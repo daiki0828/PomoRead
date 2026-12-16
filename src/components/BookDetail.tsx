@@ -7,7 +7,7 @@ import { sessionNoteId } from '../lib/progress'
 import { formatAuthor } from '../lib/format'
 import { cleanChapter, NOTE_CHAPTER_MAX } from '../lib/noteChapter'
 import NoteView from './NoteView'
-import { backlinks } from '../lib/bookLinks'
+import { backlinks, linkTitles } from '../lib/bookLinks'
 import { noteFirstLine } from '../lib/noteShare'
 import NoteEditor from './NoteEditor'
 import StatusPicker from './StatusPicker'
@@ -203,7 +203,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
 
   const editor = (
     <div className="book-note-editor">
-      <NoteEditor value={editBody} onChange={setEditBody} placeholder={prompt} autoFocus label="メモ" />
+      <NoteEditor value={editBody} onChange={setEditBody} placeholder={prompt} autoFocus label="メモ" bookTitles={books ? linkTitles(books, book.id) : undefined} />
       <div className="book-note-editor-actions">
         <button type="button" className="btn-ghost" onClick={cancelEdit}>やめる</button>
         <button type="button" className="btn-primary" onClick={saveEdit} disabled={!editBody.trim()}>保存</button>

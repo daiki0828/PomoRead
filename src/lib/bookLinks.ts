@@ -28,6 +28,11 @@ export function backlinks(books: Book[], notes: ReadingNote[], target: Book): Ba
 }
 
 /** [[名前]] として書き込める本（名前に [[ ・ ]] ・改行がなく、空でないもの。あると読めないため） */
+/** 入力欄の「本」の一覧に出す名前（除く本を外し、同じ名前は 1 つにする） */
+export function linkTitles(books: Book[], exceptId?: string): string[] {
+  return [...new Set(linkableBooks(books).filter(b => b.id !== exceptId).map(b => b.title.trim()))]
+}
+
 export function linkableBooks(books: Book[]): Book[] {
   return books.filter(b => b.title.trim() !== '' && !b.title.includes(']]') && !b.title.includes('[[') && !b.title.includes('\n'))
 }

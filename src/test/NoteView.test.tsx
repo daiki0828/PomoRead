@@ -251,3 +251,34 @@ describe('NoteView: 本へのつながり（Issue #232）', () => {
     expect(screen.getByText('『夜と霧』')).toBeInTheDocument()
   })
 })
+
+function LinkEditor({ initial = '', titles }: { initial?: string; titles?: string[] }) {
+  const [v, setV] = useState(initial)
+  return <NoteEditor value={v} onChange={setV} bookTitles={titles} />
+}
+
+describe('NoteEditor: 本へのつながり（Issue #232）', () => {
+  it('「本へのつながり」で本の一覧が出て、絞り込んで選ぶとカーソルの位置に [[名前]] が入る', () => {
+    render(<LinkEditor initial="ab" titles={['夜と霧', '自省録']} />)
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement
+    box.setSelectionRange(1, 1)
+    fireEvent.click(screen.getByRole('button', { name: '本へのつながり' }))
+    expect(screen.getByRole('button', { name: '自省録' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('本の名前で絞る'), { target: { value: '夜' } })
+    expect(screen.queryByRole('button', { name: '自省録' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '夜と霧' }))
+    expect(box.value).toBe('a[[夜と霧]]b')
+    expect(screen.queryByLabelText('本の名前で絞る')).toBeNull()
+  })
+
+  it('bookTitles を渡さないときは、ボタンがない', () => {
+    render(<LinkEditor />)
+    expect(screen.queryByRole('button', { name: '本へのつながり' })).toBeNull()
+  })
+
+  it('本が 0 冊なら「本棚に本がありません」', () => {
+    render(<LinkEditor titles={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: '本へのつながり' }))
+    expect(screen.getByText('本棚に本がありません')).toBeInTheDocument()
+  })
+})
