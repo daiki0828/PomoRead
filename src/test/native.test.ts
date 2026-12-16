@@ -207,7 +207,7 @@ describe('共有の置き場所（Issue #319）', () => {
 })
 
 describe('ウィジェットの置き場所（Issue #320）', () => {
-  const state = { date: '2026-12-16', count: 1, goal: 4, book: null, phase: 'idle' as const, paused: false, endAt: null, pausedLeftMs: null, totalMs: null }
+  const state = { date: '2026-12-16', count: 1, goal: 4, book: null, phase: 'idle' as const, paused: false, endAt: null, pausedLeftMs: null, totalMs: null, nextBreakMs: null }
 
   it('アプリで writeWidgetState は JSON を渡し、null ならキーを消す', async () => {
     env.native = true

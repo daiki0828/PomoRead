@@ -455,8 +455,9 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
       selectedBookId: selectedBookId || null,
       dailyGoal,
       totalMs,
+      nextBreakMs: phase === 'focus' ? upcomingBreak(longBreakEvery).min * 60 * 1000 : null,
     })
-  }, [onSnapshot, phase, running, selectedBookId, dailyGoal, extraMin, phaseEndAt, totalMs])
+  }, [onSnapshot, phase, running, selectedBookId, dailyGoal, extraMin, phaseEndAt, totalMs, upcomingBreak, longBreakEvery])
 
   // 集中の終わりと、そのあとの休憩の終わりを予約し直す（延長したときや、長い休憩までを変えたとき）
   const rescheduleFocus = (every: number) => {
