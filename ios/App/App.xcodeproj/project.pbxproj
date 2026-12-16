@@ -21,10 +21,15 @@
 		501B100DB2A33D0B3CFCD0DD /* NativeTabBarPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43BBD67E9CAE84FCCFEA10C8 /* NativeTabBarPlugin.swift */; };
 		5A7E3C1D2B4F6A8E9C0D1E2F /* KeepAwakePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B8F4D2E3C5A7B9F0D1E2F3A /* KeepAwakePlugin.swift */; };
 		7C1A2E3F4B5D6C7E8F9A0B1C /* ShareInboxPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D2B3F4A5C6E7D8F9A0B1C2D /* ShareInboxPlugin.swift */; };
+		A3C5E7F9B1D3F5A7C9E1B3D5 /* WidgetBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3C5E7F9B1D3F5A7C9E1B3D6 /* WidgetBridgePlugin.swift */; };
 		7B4C1D6EFAD24D80A9078466 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E3E985FF44F4294A656C498 /* SceneDelegate.swift */; };
 		9E1F2A3B4C5D6E7F8091A2B3 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1F2A3B4C5D6E7F8091A2B4 /* ShareViewController.swift */; };
 		9E1F2A3B4C5D6E7F8091A2B5 /* ShareForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E1F2A3B4C5D6E7F8091A2B6 /* ShareForm.swift */; };
 		9E1F2A3B4C5D6E7F8091A2BA /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 9E1F2A3B4C5D6E7F8091A2B9 /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B4D6F8A0C2E4A6B8D0F2C400 /* PomoWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4D6F8A0C2E4A6B8D0F2C401 /* PomoWidget.swift */; };
+		B4D6F8A0C2E4A6B8D0F2C405 /* Widget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B4D6F8A0C2E4A6B8D0F2C404 /* Widget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B4D6F8A0C2E4A6B8D0F2C411 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B4D6F8A0C2E4A6B8D0F2C410 /* WidgetKit.framework */; };
+		B4D6F8A0C2E4A6B8D0F2C413 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B4D6F8A0C2E4A6B8D0F2C412 /* SwiftUI.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -34,6 +39,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 9E1F2A3B4C5D6E7F8091A2BC;
 			remoteInfo = ShareExtension;
+		};
+		B4D6F8A0C2E4A6B8D0F2C40C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B4D6F8A0C2E4A6B8D0F2C407;
+			remoteInfo = Widget;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -45,6 +57,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				9E1F2A3B4C5D6E7F8091A2BA /* ShareExtension.appex in Embed Foundation Extensions */,
+				B4D6F8A0C2E4A6B8D0F2C405 /* Widget.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -67,12 +80,19 @@
 		43BBD67E9CAE84FCCFEA10C8 /* NativeTabBarPlugin.swift */ = {isa = PBXFileReference; name = "NativeTabBarPlugin.swift"; path = "NativeTabBarPlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 		6B8F4D2E3C5A7B9F0D1E2F3A /* KeepAwakePlugin.swift */ = {isa = PBXFileReference; name = "KeepAwakePlugin.swift"; path = "KeepAwakePlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 		8D2B3F4A5C6E7D8F9A0B1C2D /* ShareInboxPlugin.swift */ = {isa = PBXFileReference; name = "ShareInboxPlugin.swift"; path = "ShareInboxPlugin.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
+		A3C5E7F9B1D3F5A7C9E1B3D6 /* WidgetBridgePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBridgePlugin.swift; sourceTree = "<group>"; };
 		4E3E985FF44F4294A656C498 /* SceneDelegate.swift */ = {isa = PBXFileReference; name = "SceneDelegate.swift"; path = "SceneDelegate.swift"; sourceTree = "<group>"; fileEncoding = 4; lastKnownFileType = sourcecode.swift; explicitFileType = undefined; includeInIndex = 0; };
 		9E1F2A3B4C5D6E7F8091A2B4 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		9E1F2A3B4C5D6E7F8091A2B6 /* ShareForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareForm.swift; sourceTree = "<group>"; };
 		9E1F2A3B4C5D6E7F8091A2B7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9E1F2A3B4C5D6E7F8091A2B8 /* ShareExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
 		9E1F2A3B4C5D6E7F8091A2B9 /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B4D6F8A0C2E4A6B8D0F2C401 /* PomoWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PomoWidget.swift; sourceTree = "<group>"; };
+		B4D6F8A0C2E4A6B8D0F2C402 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B4D6F8A0C2E4A6B8D0F2C403 /* Widget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Widget.entitlements; sourceTree = "<group>"; };
+		B4D6F8A0C2E4A6B8D0F2C404 /* Widget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Widget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B4D6F8A0C2E4A6B8D0F2C410 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		B4D6F8A0C2E4A6B8D0F2C412 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -91,6 +111,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B4D6F8A0C2E4A6B8D0F2C409 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B4D6F8A0C2E4A6B8D0F2C411 /* WidgetKit.framework in Frameworks */,
+				B4D6F8A0C2E4A6B8D0F2C413 /* SwiftUI.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -99,6 +128,8 @@
 			children = (
 				504EC3061FED79650016851F /* App */,
 				9E1F2A3B4C5D6E7F8091A2BB /* ShareExtension */,
+				B4D6F8A0C2E4A6B8D0F2C406 /* Widget */,
+				B4D6F8A0C2E4A6B8D0F2C414 /* Frameworks */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -108,6 +139,7 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				9E1F2A3B4C5D6E7F8091A2B9 /* ShareExtension.appex */,
+				B4D6F8A0C2E4A6B8D0F2C404 /* Widget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -129,6 +161,7 @@
 				43BBD67E9CAE84FCCFEA10C8 /* NativeTabBarPlugin.swift */,
 				6B8F4D2E3C5A7B9F0D1E2F3A /* KeepAwakePlugin.swift */,
 				8D2B3F4A5C6E7D8F9A0B1C2D /* ShareInboxPlugin.swift */,
+				A3C5E7F9B1D3F5A7C9E1B3D6 /* WidgetBridgePlugin.swift */,
 				4E3E985FF44F4294A656C498 /* SceneDelegate.swift */,
 			);
 			path = App;
@@ -143,6 +176,25 @@
 				9E1F2A3B4C5D6E7F8091A2B8 /* ShareExtension.entitlements */,
 			);
 			path = ShareExtension;
+			sourceTree = "<group>";
+		};
+		B4D6F8A0C2E4A6B8D0F2C406 /* Widget */ = {
+			isa = PBXGroup;
+			children = (
+				B4D6F8A0C2E4A6B8D0F2C401 /* PomoWidget.swift */,
+				B4D6F8A0C2E4A6B8D0F2C402 /* Info.plist */,
+				B4D6F8A0C2E4A6B8D0F2C403 /* Widget.entitlements */,
+			);
+			path = Widget;
+			sourceTree = "<group>";
+		};
+		B4D6F8A0C2E4A6B8D0F2C414 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				B4D6F8A0C2E4A6B8D0F2C410 /* WidgetKit.framework */,
+				B4D6F8A0C2E4A6B8D0F2C412 /* SwiftUI.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -161,6 +213,7 @@
 			);
 			dependencies = (
 				9E1F2A3B4C5D6E7F8091A2C1 /* PBXTargetDependency */,
+				B4D6F8A0C2E4A6B8D0F2C40B /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -187,6 +240,23 @@
 			productReference = 9E1F2A3B4C5D6E7F8091A2B9 /* ShareExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		B4D6F8A0C2E4A6B8D0F2C407 /* Widget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B4D6F8A0C2E4A6B8D0F2C40D /* Build configuration list for PBXNativeTarget "Widget" */;
+			buildPhases = (
+				B4D6F8A0C2E4A6B8D0F2C408 /* Sources */,
+				B4D6F8A0C2E4A6B8D0F2C409 /* Frameworks */,
+				B4D6F8A0C2E4A6B8D0F2C40A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Widget;
+			productName = Widget;
+			productReference = B4D6F8A0C2E4A6B8D0F2C404 /* Widget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -202,6 +272,9 @@
 						ProvisioningStyle = Automatic;
 					};
 					9E1F2A3B4C5D6E7F8091A2BC = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					B4D6F8A0C2E4A6B8D0F2C407 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -224,6 +297,7 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				9E1F2A3B4C5D6E7F8091A2BC /* ShareExtension */,
+				B4D6F8A0C2E4A6B8D0F2C407 /* Widget */,
 			);
 		};
 /* End PBXProject section */
@@ -249,6 +323,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B4D6F8A0C2E4A6B8D0F2C40A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -263,6 +344,7 @@
 				501B100DB2A33D0B3CFCD0DD /* NativeTabBarPlugin.swift in Sources */,
 				5A7E3C1D2B4F6A8E9C0D1E2F /* KeepAwakePlugin.swift in Sources */,
 				7C1A2E3F4B5D6C7E8F9A0B1C /* ShareInboxPlugin.swift in Sources */,
+				A3C5E7F9B1D3F5A7C9E1B3D5 /* WidgetBridgePlugin.swift in Sources */,
 				7B4C1D6EFAD24D80A9078466 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -276,6 +358,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B4D6F8A0C2E4A6B8D0F2C408 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B4D6F8A0C2E4A6B8D0F2C400 /* PomoWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -283,6 +373,11 @@
 			isa = PBXTargetDependency;
 			target = 9E1F2A3B4C5D6E7F8091A2BC /* ShareExtension */;
 			targetProxy = 9E1F2A3B4C5D6E7F8091A2C2 /* PBXContainerItemProxy */;
+		};
+		B4D6F8A0C2E4A6B8D0F2C40B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B4D6F8A0C2E4A6B8D0F2C407 /* Widget */;
+			targetProxy = B4D6F8A0C2E4A6B8D0F2C40C /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -523,6 +618,58 @@
 			};
 			name = Release;
 		};
+		B4D6F8A0C2E4A6B8D0F2C40E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = Widget/Widget.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = DS4N2VZ8SY;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Widget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.readingpomodoro.app.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B4D6F8A0C2E4A6B8D0F2C40F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				CODE_SIGN_ENTITLEMENTS = Widget/Widget.entitlements;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = DS4N2VZ8SY;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Widget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.readingpomodoro.app.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -549,6 +696,15 @@
 			buildConfigurations = (
 				9E1F2A3B4C5D6E7F8091A2C4 /* Debug */,
 				9E1F2A3B4C5D6E7F8091A2C5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B4D6F8A0C2E4A6B8D0F2C40D /* Build configuration list for PBXNativeTarget "Widget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B4D6F8A0C2E4A6B8D0F2C40E /* Debug */,
+				B4D6F8A0C2E4A6B8D0F2C40F /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

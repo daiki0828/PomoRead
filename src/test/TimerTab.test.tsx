@@ -765,3 +765,98 @@ describe('長い休憩・＋5分・休憩をとばす・今日の目標（#224�
     })
   })
 })
+
+describe('TimerTab とホーム画面のウィジェット（Issue #320）', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(new Date(2026, 10, 26, 10, 0, 0))
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  const done = { ...book, id: 'b9', title: '読んだ本', status: 'done' } as unknown as Book
+  type Req = { bookId: string; nonce: number } | null
+  function setup() {
+    const onSnapshot = vi.fn()
+    const props = { books: [book, done], sessions: [], onSessionComplete: vi.fn(), onStatusChange: vi.fn(), onSnapshot }
+    const r = render(<TimerTab {...props} startRequest={null} />)
+    const request = (req: Req) => r.rerender(<TimerTab {...props} startRequest={req} />)
+    return { onSnapshot, request }
+  }
+  const last = (f: ReturnType<typeof vi.fn>) => f.mock.calls[f.mock.calls.length - 1][0]
+
+  it('スタート・一時停止のたびに、タイマーの様子を渡す', () => {
+    const { onSnapshot } = setup()
+    fireEvent.click(screen.getByRole('button', { name: /本を選択/ }))
+    fireEvent.click(screen.getByRole('button', { name: /テスト本/ }))
+    fireEvent.click(screen.getByRole('button', { name: /スタート/ }))
+    expect(last(onSnapshot)).toMatchObject({ phase: 'focus', running: true, endAt: Date.now() + 25 * 60 * 1000, pausedLeftMs: null, selectedBookId: 'b1' })
+    jumpAndReturn(5 * 60 * 1000)
+    fireEvent.click(screen.getByRole('button', { name: /一時停止/ }))
+    expect(last(onSnapshot)).toMatchObject({ phase: 'focus', running: false, endAt: null, pausedLeftMs: 20 * 60 * 1000 })
+  })
+
+  it('止まっていて集中のとき、リンクの本を選んで集中を始める', () => {
+    const { onSnapshot, request } = setup()
+    request({ bookId: 'b1', nonce: Date.now() })
+    expect(screen.getByRole('button', { name: /一時停止/ })).toBeInTheDocument()
+    expect(last(onSnapshot)).toMatchObject({ running: true, selectedBookId: 'b1' })
+  })
+
+  it('一時停止中に届いても、再開もやり直しもしない', () => {
+    const { request } = setup()
+    request({ bookId: 'b1', nonce: Date.now() })
+    jumpAndReturn(5 * 60 * 1000)
+    fireEvent.click(screen.getByRole('button', { name: /一時停止/ }))
+    request({ bookId: 'b1', nonce: Date.now() + 1 })
+    expect(screen.getByText('20:00')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /スタート/ })).toBeInTheDocument()
+  })
+
+  it('動いている間（休憩中も）に届いても、何も変えない', () => {
+    const { onSnapshot, request } = setup()
+    request({ bookId: 'b1', nonce: Date.now() })
+    jumpAndReturn(26 * 60 * 1000)
+    const before = last(onSnapshot)
+    expect(before).toMatchObject({ phase: 'break', running: true })
+    request({ bookId: 'b1', nonce: Date.now() + 1 })
+    expect(last(onSnapshot)).toEqual(before)
+  })
+
+  it('読了の本・本棚にない本では始めない', () => {
+    const { request } = setup()
+    request({ bookId: 'b9', nonce: Date.now() })
+    request({ bookId: 'gone', nonce: Date.now() + 1 })
+    expect(screen.getByRole('button', { name: /スタート/ })).toBeInTheDocument()
+  })
+
+  it('1 分より前の頼みは扱わない（ログインし直したときなどに、古いリンクで始まらないように）', () => {
+    const { request } = setup()
+    request({ bookId: 'b1', nonce: Date.now() - 61 * 1000 })
+    expect(screen.getByRole('button', { name: /スタート/ })).toBeInTheDocument()
+  })
+
+  it('裏にいる間に休憩まで終わったら、次の集中の終わりの時刻を渡す', () => {
+    const { onSnapshot, request } = setup()
+    request({ bookId: 'b1', nonce: Date.now() })
+    jumpAndReturn(31 * 60 * 1000)
+    expect(last(onSnapshot)).toMatchObject({ phase: 'focus', running: true, endAt: Date.now() + 25 * 60 * 1000 })
+  })
+
+  it('本棚がまだ読み込まれていないときに届いた頼みは、本が届いてから扱う', () => {
+    const onSnapshot = vi.fn()
+    const props = { sessions: [], onSessionComplete: vi.fn(), onStatusChange: vi.fn(), onSnapshot }
+    const req = { bookId: 'b1', nonce: Date.now() }
+    const r = render(<TimerTab {...props} books={[]} startRequest={req} />)
+    expect(screen.queryByRole('button', { name: /一時停止/ })).not.toBeInTheDocument()
+    r.rerender(<TimerTab {...props} books={[book]} startRequest={req} />)
+    expect(screen.getByRole('button', { name: /一時停止/ })).toBeInTheDocument()
+  })
+
+  it('同じ nonce では 2 回目を扱わない', () => {
+    const { request } = setup()
+    request({ bookId: 'b1', nonce: Date.now() })
+    fireEvent.click(screen.getByRole('button', { name: /^停止/ }))
+    request({ bookId: 'b1', nonce: Date.now() })
+    expect(screen.getByRole('button', { name: /スタート/ })).toBeInTheDocument()
+  })
+})
