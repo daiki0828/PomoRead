@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { IconChevronLeft, IconPencil, IconTrash, IconPlus, IconStar, IconStarFilled } from '@tabler/icons-react'
 import type { Book, ReadingNote, Session } from '../types'
 import { buildNotebook, filterNotebook, bookTags, groupByChapter, type NotebookEntry, type NotebookFilter } from '../lib/readingNotebook'
@@ -7,6 +7,8 @@ import { sessionNoteId } from '../lib/progress'
 import { formatAuthor } from '../lib/format'
 import { cleanChapter, NOTE_CHAPTER_MAX } from '../lib/noteChapter'
 import NoteView from './NoteView'
+import { backlinks, linkTitles } from '../lib/bookLinks'
+import { noteFirstLine } from '../lib/noteShare'
 import NoteEditor from './NoteEditor'
 import StatusPicker from './StatusPicker'
 import ConfirmDialog from './ConfirmDialog'
@@ -30,6 +32,10 @@ interface Props {
   onDeleteNote: (id: string) => void
   /** 回の「何ページまで」を入れた・直したとき（Issue #235） */
   onSetPage?: (sessionId: string, endPage: number) => void
+  /** 本棚の本（メモの [[本の名前]] を押せるようにし、この本に触れているメモを探すのに使う。Issue #232） */
+  books?: Book[]
+  /** 本へのつながりや、触れているメモを押したとき */
+  onOpenBook?: (bookId: string) => void
 }
 
 // 回の「何ページまで」を入れる・直す小さな欄
@@ -105,7 +111,9 @@ function pagesText(e: Extract<NotebookEntry, { kind: 'session' }>): string | nul
 }
 
 // 本の詳しい画面（Issue #223）。本の情報・進み具合・本のメモ・読書ノート
-export default function BookDetail({ book, sessions, notes, onBack, onUpdate, onDelete, onEdit, editSlot, onSaveNote, onDeleteNote, onSetPage }: Props) {
+export default function BookDetail({ book, sessions, notes, onBack, onUpdate, onDelete, onEdit, editSlot, onSaveNote, onDeleteNote, onSetPage, books, onOpenBook }: Props) {
+  // この本に触れているメモ（Issue #232）。メモが多いと重いので、本・メモ・本の名前が変わったときだけ数え直す
+  const linked = useMemo(() => (books ? backlinks(books, notes, book) : []), [books, notes, book])
   // 本のメモは、書いている間だけ手元の値を使い、それ以外は本の値をそのまま出す（ほかで書きかわっても古い値で上書きしない）
   const [memoDraft, setMemoDraft] = useState<string | null>(null)
   const memo = memoDraft ?? book.memo ?? ''
@@ -137,6 +145,9 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
     return next
   })
   const [deletingNote, setDeletingNote] = useState<ReadingNote | null>(null)
+  // 書きかけのメモがある間は、ほかの本へ移れないようにする（移ると書いた分が消えるため。Issue #232 の見直し）
+  const canLeave = Object.keys(bodies).length === 0
+  const bookLinks = books && onOpenBook && canLeave ? { books, onOpen: onOpenBook } : undefined
   const [prompt] = useState(() => pickNotePrompt(Date.now()))
 
   // 絞り込みと章ごとのまとまり（Issue #229）
@@ -195,7 +206,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
 
   const editor = (
     <div className="book-note-editor">
-      <NoteEditor value={editBody} onChange={setEditBody} placeholder={prompt} autoFocus label="メモ" />
+      <NoteEditor value={editBody} onChange={setEditBody} placeholder={prompt} autoFocus label="メモ" bookTitles={books ? linkTitles(books, book.id) : undefined} />
       <div className="book-note-editor-actions">
         <button type="button" className="btn-ghost" onClick={cancelEdit}>やめる</button>
         <button type="button" className="btn-primary" onClick={saveEdit} disabled={!editBody.trim()}>保存</button>
@@ -255,6 +266,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
         body={note.body}
         onToggleCheck={next => onSaveNote({ ...note, body: next, updatedAt: new Date().toISOString() })}
         onTagClick={tag => setFilter({ kind: 'tag', tag })}
+        bookLinks={bookLinks}
       />
       <div className="book-note-actions">
         {notebookEditing && <>
@@ -424,6 +436,22 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
         <button type="button" className="btn-secondary notebook-add-free" onClick={() => startEdit({ key: 'new' }, '')}>
           <IconPlus size={15} />この本のメモを足す
         </button>
+      )}
+      {linked.length > 0 && (
+        <section className="book-backlinks" aria-labelledby="book-backlinks-title">
+          <h3 id="book-backlinks-title">この本に触れているメモ（{linked.length}）</h3>
+          <ul>
+            {linked.map(({ note, book: from }) => (
+              <li key={note.id}>
+                <button type="button" className="book-backlink" disabled={!canLeave} onClick={() => onOpenBook?.(from.id)}>
+                  <span className="book-backlink-title">{from.title}</span>
+                  <span className="book-backlink-date">{monthDay(new Date(note.createdAt))}</span>
+                  <span className="book-backlink-line">{noteFirstLine(note.body)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   )

@@ -63,3 +63,10 @@ describe('noteShareText', () => {
     expect(t.startsWith(`『${'あ'.repeat(59)}…』`)).toBe(true)
   })
 })
+
+describe('本へのつながり（Issue #232）', () => {
+  it('一言と引用で、[[名前]] は『名前』になる', () => {
+    expect(noteFirstLine('→[[夜と霧]]と似ている')).toBe('→『夜と霧』と似ている')
+    expect(noteQuotes('> [[夜と霧]]の言葉（p.3）')[0].text).toBe('『夜と霧』の言葉')
+  })
+})

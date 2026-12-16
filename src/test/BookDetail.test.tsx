@@ -467,3 +467,60 @@ describe('読む・編集（Issue #309）', () => {
     expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ bookId: 'b1', body: '読むときに書いた' }))
   })
 })
+
+describe('本へのつながり（Issue #232）', () => {
+  const other = { ...book, id: 'b2', title: '夜と霧' } as Book
+  const third = { ...book, id: 'b3', title: '自省録' } as Book
+  const props = () => ({
+    onBack: vi.fn(), onUpdate: vi.fn(), onDelete: vi.fn(), onEdit: vi.fn(),
+    onSaveNote: vi.fn(), onDeleteNote: vi.fn(), onOpenBook: vi.fn(),
+  })
+
+  it('読書ノートの [[名前]] を押すと、その本を開く', () => {
+    const p = props()
+    const ns: ReadingNote[] = [{ id: 'x', bookId: 'b1', body: '→[[夜と霧]]と似ている', createdAt: T(10, 9), updatedAt: T(10, 9) }]
+    render(<BookDetail book={book} books={[book, other]} sessions={sessions} notes={ns} {...p} />)
+    fireEvent.click(screen.getByRole('button', { name: '本『夜と霧』を開く' }))
+    expect(p.onOpenBook).toHaveBeenCalledWith('b2')
+  })
+
+  it('指された本の画面に「この本に触れているメモ」を新しい順に出し、押すと元の本を開く', () => {
+    const p = props()
+    const ns: ReadingNote[] = [
+      { id: 'y1', bookId: 'b1', body: '[[夜と霧]] と同じ話', createdAt: T(10, 9), updatedAt: T(10, 9) },
+      { id: 'y2', bookId: 'b3', body: '# 見出し\n[[夜と霧]] を思い出す', createdAt: T(12, 9), updatedAt: T(12, 9) },
+    ]
+    render(<BookDetail book={other} books={[book, other, third]} sessions={[]} notes={ns} {...p} />)
+    const sec = screen.getByRole('region', { name: 'この本に触れているメモ（2）' })
+    const rows = within(sec).getAllByRole('button')
+    expect(rows.map(r => r.textContent)).toEqual([
+      expect.stringContaining('自省録'), expect.stringContaining('星を継ぐもの'),
+    ])
+    expect(rows[0].textContent).toContain('12/12')
+    expect(rows[0].textContent).toContain('見出し')
+    fireEvent.click(rows[1])
+    expect(p.onOpenBook).toHaveBeenCalledWith('b1')
+    fireEvent.click(screen.getByRole('button', { name: '読書ノートを編集' }))
+    expect(screen.getByRole('region', { name: 'この本に触れているメモ（2）' })).toBeInTheDocument()
+  })
+
+  it('書きかけのメモがある間は、本へ移れない（書いた分が消えないように。見直し）', () => {
+    const p = props()
+    const ns: ReadingNote[] = [
+      { id: 'x', bookId: 'b2', body: '→[[星を継ぐもの]]と似ている', createdAt: T(10, 9), updatedAt: T(10, 9) },
+      { id: 'y', bookId: 'b1', body: '[[夜と霧]] と同じ話', createdAt: T(11, 9), updatedAt: T(11, 9) },
+    ]
+    render(<BookDetail book={other} books={[book, other]} sessions={[]} notes={ns} {...p} />)
+    fireEvent.click(screen.getByRole('button', { name: '読書ノートを編集' }))
+    fireEvent.click(screen.getByRole('button', { name: /この本のメモを足す/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: '書きかけ' } })
+    expect(screen.queryByRole('button', { name: '本『星を継ぐもの』を開く' })).toBeNull()
+    const row = within(screen.getByRole('region', { name: /この本に触れているメモ/ })).getByRole('button')
+    expect(row).toBeDisabled()
+  })
+
+  it('触れているメモが 0 件なら、その節を出さない', () => {
+    render(<BookDetail book={other} books={[book, other]} sessions={[]} notes={[]} {...props()} />)
+    expect(screen.queryByText(/この本に触れているメモ/)).toBeNull()
+  })
+})

@@ -13,10 +13,12 @@ interface Props {
   // false を返したときは記録できなかったとみなし、書きかけを残す
   onSave: (endPage: number, body: string) => boolean | void
   onLater: () => void
+  /** 本へのつながり（Issue #232）で選べる本の名前 */
+  bookTitles?: string[]
 }
 
 // 集中が終わったあとに、読んだページとメモを聞くカード（Issue #223）
-export default function AfterFocusCard({ book, sessionMinutes, initialPage, onSave, onLater }: Props) {
+export default function AfterFocusCard({ book, sessionMinutes, initialPage, onSave, onLater, bookTitles }: Props) {
   const [pageText, setPageText] = useState(String(initialPage))
   // 書きかけは本ごとに端末に覚える（休憩が終わってカードが閉じても消えない）
   const [body, setBody] = useState(() => getDraft(book.id))
@@ -67,7 +69,7 @@ export default function AfterFocusCard({ book, sessionMinutes, initialPage, onSa
         {book.totalPages > 0 && <span className="after-focus-total">/ {book.totalPages}</span>}
       </div>
       {reason && <p className="hint" id="after-focus-page-hint">{reason}</p>}
-      <NoteEditor value={body} onChange={changeBody} placeholder={prompt} label="メモ" />
+      <NoteEditor value={body} onChange={changeBody} placeholder={prompt} label="メモ" bookTitles={bookTitles} />
       <div className="after-focus-actions">
         <button type="button" className="btn-ghost" onClick={onLater}>あとで</button>
         <button type="button" className="btn-primary" onClick={save} disabled={invalid}>記録</button>
