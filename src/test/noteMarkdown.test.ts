@@ -174,6 +174,10 @@ describe('タグ（Issue #229）', () => {
     expect(noteTags('#1 と C#言語 と https://x.jp/#top')).toEqual([])
     expect(noteTags('# 見出し')).toEqual([])
   })
+  it('全角の記号の前後でもタグを読み、全角の＃もタグにする（#271）', () => {
+    expect(noteTags('#名言…あとで #問い：なぜ #大事，次 【#章】 「#引用」')).toEqual(['名言', '問い', '大事', '章', '引用'])
+    expect(noteTags('全角の ＃タグ も読む')).toEqual(['タグ'])
+  })
   it('重なりは 1 つにする（引用・箇条書きの中も数える）', () => {
     expect(noteTags('#名言 #名言\n> #名言\n- #読む')).toEqual(['名言', '読む'])
   })

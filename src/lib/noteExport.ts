@@ -7,7 +7,9 @@ export type ExportFormat = 'obsidian' | 'notion'
 export interface ExportFile { name: string; text: string }
 
 const STATUS_LABEL: Record<BookStatus, string> = { want: '読みたい', reading: '読書中', done: '読了' }
-const MARK = /==(?:\{"(?:yellow|red|blue|green)"\})?(.+?)==/g
+// マーカー。iPhone のキーボードが " を “” に変えることがあるので、アプリと同じくどちらも受け付ける（#276）。
+// 段落の中では 2 行にまたがることがある
+const MARK = /==(?:\{["“”](?:yellow|red|blue|green)["“”]\})?([\s\S]+?)==/g
 // 本へのつながり `[[名前]]`（Issue #232）。中身が空や、改行・[[ を含むものは、アプリと同じく文字のまま
 const BOOK_LINK = /\[\[([^\n]*?)\]\]/g
 
@@ -26,8 +28,21 @@ function lineKind(line: string): LineKind {
   if (line.trim() === '---') return 'rule'
   if (line.startsWith('>')) return 'quote'
   if (/^(- |\d+\. )/.test(line)) return 'list'
-  if (/^#{1,6} /.test(line)) return 'heading'
+  // アプリで見出しになるのは 3 段まで（noteMarkdown の HEADING）
+  if (/^#{1,3} /.test(line)) return 'heading'
   return 'text'
+}
+
+/**
+ * マーカーを置き換える。行ごとに囲み直す（Markdown の太字やハイライトは行をまたげないため）。
+ * Notion は太字にし、内側の空白は太字の外に出し（`** x **` は太字にならない）、中の太字の記号は外す
+ */
+function replaceMarks(s: string, format: ExportFormat): string {
+  return s.replace(MARK, (_, inner: string) => inner.split('\n').map(part => {
+    if (format === 'obsidian') return part.trim() ? `==${part}==` : part
+    const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(part.replace(/\*\*/g, '')) as RegExpExecArray
+    return m[2] ? `${m[1]}**${m[2]}**${m[3]}` : part
+  }).join('\n'))
 }
 
 /**
@@ -46,30 +61,50 @@ function headingLevel(level: number, format: ExportFormat): number {
  * ふつうの Markdown でも同じ見え方になるよう、そこに空行を足す
  */
 export function noteBodyToMarkdown(body: string, format: ExportFormat): string {
+  const lines = body.split('\n')
+  const kinds = lines.map(lineKind)
+  // マーカーは、アプリと同じく段落（続いたふつうの行）の中ではまたげるので、段落ごとに置き換える。ほかの行は行ごと
+  const marked: string[] = []
+  for (let i = 0; i < lines.length; ) {
+    let j = i + 1
+    if (kinds[i] === 'text') while (j < lines.length && kinds[j] === 'text') j++
+    marked.push(...replaceMarks(lines.slice(i, j).join('\n'), format).split('\n'))
+    i = j
+  }
   const out: string[] = []
   let prev: LineKind = 'blank'
-  for (const line of body.split('\n')) {
-    const kind = lineKind(line)
+  marked.forEach((line, i) => {
+    const kind = kinds[i]
     if (kind === 'rule' && prev !== 'blank') out.push('')
     else if (kind === 'text' && (prev === 'quote' || prev === 'list')) out.push('')
-    const h = /^(#{1,6}) /.exec(line)
-    const shifted = h ? `${'#'.repeat(headingLevel(h[1].length, format))} ${line.slice(h[0].length)}` : line
-    out.push(shifted
-      .replace(BOOK_LINK, (all: string, inner: string) => bookLink(inner, format) ?? all)
-      .replace(MARK, (_, inner: string) => format === 'obsidian' ? `==${inner}==` : `**${inner}**`))
+    const h = kind === 'heading' ? /^(#{1,3}) /.exec(line) : null
+    let shifted = h ? `${'#'.repeat(headingLevel(h[1].length, format))} ${line.slice(h[0].length)}` : line
+    // アプリで見出しにならない #### 以上の行は、書き出し先でも見出しにならないよう # を逃がす（#276）
+    if (kind === 'text' && /^#{4,} /.test(lines[i])) shifted = `\\${shifted}`
+    out.push(shifted.replace(BOOK_LINK, (all: string, inner: string) => bookLink(inner, format) ?? all))
     prev = kind
-  }
+  })
   return out.join('\n')
 }
 
-/** ファイル名に使えない文字を - にし、80 文字で切る */
+// Windows で使えない名前（拡張子が付いていても使えない）
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i
+// 前の . は隠しファイルになり、終わりの . と空白は Windows で消えるので外す
+const trimEnds = (s: string) => s.replace(/^[.\s]+/, '').replace(/[.\s]+$/, '')
+
+/**
+ * ファイル名に使えない文字（と、Obsidian のリンクを壊す # ^ [ ] |、制御文字）を - にし、80 文字で切る。
+ * 前の . と終わりの . ・空白を外し、Windows の予約名（CON・NUL など）には _ を付ける（#276）
+ */
 export function safeFileName(name: string): string {
-  const s = name.replace(/[\\/:*?"<>|\r\n]/g, '-').trim() || 'notes'
+  // eslint-disable-next-line no-control-regex
+  const replaced = trimEnds(name.replace(/[\\/:*?"<>|#^[\]\u0000-\u001f\u007f]/g, '-'))
   // 80 文字まで。さらに、ファイル名の上限（255 バイト）に番号と .md の分を残して、UTF-8 で 200 バイトまで
-  const chars = [...s].slice(0, 80)
+  const chars = [...replaced].slice(0, 80)
   const enc = new TextEncoder()
   while (enc.encode(chars.join('')).length > 200) chars.pop()
-  return chars.join('')
+  const s = trimEnds(chars.join('')) || 'notes'
+  return WINDOWS_RESERVED.test(s) ? `_${s}` : s
 }
 
 function ms(iso: string): number {
@@ -78,17 +113,23 @@ function ms(iso: string): number {
 }
 
 function noteHeader(n: ReadingNote, endPage: Map<string, number | undefined>): string {
-  const d = new Date(ms(n.createdAt))
-  const parts = [`${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`]
+  const parts: string[] = []
+  // 日時が読めないメモは、日付を出さない（1970年1月1日にしない。#276）
+  const t = Date.parse(n.createdAt)
+  if (!Number.isNaN(t)) {
+    const d = new Date(t)
+    parts.push(`${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`)
+  }
   const page = n.page ?? (n.sessionId ? endPage.get(n.sessionId) : undefined)
   if (page !== undefined && page !== null) parts.push(`p.${page}`)
   if (n.starred) parts.push('★')
   if (n.chapter) parts.push(n.chapter)
-  return parts.join(' ・ ')
+  return parts.join(' ・ ') || 'メモ'
 }
 
 function properties(b: Book, now: Date): string {
-  const q = (s: string) => JSON.stringify(s)
+  // JSON の文字列は YAML の "…" としても読める。ただし DEL・C1 制御文字・U+FEFF・行区切りは YAML が読めないので \uXXXX にする（#276）
+  const q = (s: string) => JSON.stringify(s).replace(/[\u007f-\u009f\ufeff\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
   const lines = ['---', `title: ${q(b.title)}`, `author: ${q(b.author)}`]
   if (b.publisher) lines.push(`publisher: ${q(b.publisher)}`)
   lines.push(`status: ${q(STATUS_LABEL[b.status] ?? b.status)}`)

@@ -145,4 +145,15 @@ describe('ふり返りの共有: 見本の画像', () => {
     await waitFor(() => expect(drawSummaryImage.mock.calls.length).toBeGreaterThanOrEqual(2))
     expect(revoke).not.toHaveBeenCalled()
   })
+
+  it('開いたらシートの中にフォーカスを移し、閉じたら共有のボタンに戻す（#276）', async () => {
+    render(<StatsTab books={[]} sessions={[s('2026-12-09', 25)]} />)
+    const open = screen.getByRole('button', { name: '共有' })
+    open.focus()
+    fireEvent.click(open)
+    const dialog = await screen.findByRole('dialog', { name: 'ふり返りを共有' })
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: '閉じる' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '共有' })))
+  })
 })
