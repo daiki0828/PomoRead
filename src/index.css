@@ -2321,6 +2321,10 @@ a.help-btn { text-decoration: none; }
 }
 button.note-tag { cursor: pointer; }
 button.note-tag:hover { background: var(--accent-light); color: #fff; }
+/* 本へのつながり（Issue #232）。押せるものはアクセントの色と下線、本棚にない名前は薄い文字 */
+.note-book-link { display: inline; padding: 0; border: none; background: none; font: inherit; color: inherit; }
+button.note-book-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.note-book-link.missing { color: var(--color-text-muted); }
 .note-quote-page { align-items: center; }
 .note-quote-page label { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--color-text-muted); }
 .note-quote-page input { width: 5.5em; padding: 4px 8px; }
@@ -2406,6 +2410,16 @@ button.note-tag:hover { background: var(--accent-light); color: #fff; }
 .book-note-editor { display: flex; flex-direction: column; gap: 8px; }
 .notebook-add { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; }
 .notebook-add-free { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+/* この本に触れているメモ（Issue #232） */
+.book-backlinks { margin-top: 20px; }
+.book-backlinks ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.book-backlink {
+  width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; font: inherit; cursor: pointer;
+  padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface, transparent); color: var(--color-text);
+}
+.book-backlink-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.book-backlink-date { font-size: 0.8rem; color: var(--color-text-muted); }
+.book-backlink-line { grid-column: 1 / -1; font-size: 0.85rem; color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 画面には出さず、読み上げだけに使う文 */
 .sr-only {

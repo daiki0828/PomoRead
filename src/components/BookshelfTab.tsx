@@ -453,6 +453,8 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
           book={openBook}
           sessions={sessions}
           notes={notes}
+          books={books}
+          onOpenBook={id => { setOpenBookId(id); setEditingBookId(null) }}
           onBack={() => { setOpenBookId(null); setEditingBookId(null) }}
           onUpdate={onUpdate}
           onDelete={() => setDeleting(openBook)}
