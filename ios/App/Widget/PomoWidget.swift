@@ -19,6 +19,14 @@ struct WidgetData: Codable {
     let pausedLeftMs: Double?
     /// いまのフェーズの全体の長さ（ミリ秒。Issue #325）。古いアプリが書いた値にはない
     let totalMs: Double?
+    /// 動いている集中のとき、そのあとの休憩の長さ（ミリ秒。Issue #323）。古いアプリが書いた値にはない
+    let nextBreakMs: Double?
+
+    /// 動いている集中が終わったあとの休憩の終わり。アプリが裏で止まっていても、ウィジェットだけで休憩を出すため
+    var breakEnd: Date? {
+        guard phase == "focus", !paused, let endAt, let nextBreakMs, nextBreakMs > 0 else { return nil }
+        return Date(timeIntervalSince1970: (endAt + nextBreakMs) / 1000)
+    }
 
     static func load() -> WidgetData? {
         guard let raw = UserDefaults(suiteName: "group.com.readingpomodoro.app")?.string(forKey: "pr_widget_state"),
@@ -46,7 +54,7 @@ struct PomoProvider: TimelineProvider {
     func placeholder(in context: Context) -> PomoEntry {
         PomoEntry(date: Date(), data: WidgetData(date: localDateString(Date()), count: 2, goal: 4,
                                                  book: .init(id: "", title: "夜と霧"), phase: "idle",
-                                                 paused: false, endAt: nil, pausedLeftMs: nil, totalMs: nil))
+                                                 paused: false, endAt: nil, pausedLeftMs: nil, totalMs: nil, nextBreakMs: nil))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (PomoEntry) -> Void) {
@@ -57,11 +65,12 @@ struct PomoProvider: TimelineProvider {
         let now = Date()
         let data = WidgetData.load()
         var dates: [Date] = [now]
-        // タイマーが終わる時刻に、ふだんの表示へ戻す
+        // タイマーが終わる時刻に、表示を変える（集中のあとは休憩、休憩のあとはふだんの表示）
         if let data, !data.paused, data.phase != "idle", let endAt = data.endAt {
             let end = Date(timeIntervalSince1970: endAt / 1000)
             if end > now { dates.append(end) }
         }
+        if let breakEnd = data?.breakEnd, breakEnd > now { dates.append(breakEnd) }
         // 次の 0 時に、回数を 0 に戻す
         if let midnight = Calendar.current.nextDate(after: now, matching: DateComponents(hour: 0, minute: 0, second: 0), matchingPolicy: .nextTime) {
             dates.append(midnight)
@@ -88,11 +97,20 @@ struct WidgetDisplay {
     let timer: Timer?
 
     init(data: WidgetData, at date: Date) {
-        count = data.date == localDateString(date) ? data.count : 0
+        var count = data.date == localDateString(date) ? data.count : 0
         goal = data.goal
         book = data.book
         let label = data.phase == "break" ? "休憩中" : "読書中"
         let color = data.phase == "break" ? accentLight : accent
+        let focusEnd = data.endAt.map { Date(timeIntervalSince1970: $0 / 1000) }
+        // アプリが裏で止まったまま集中が終わったとき（Issue #323）: 終わった集中を 1 回に数え、休憩を出す
+        if data.phase == "focus", !data.paused, let focusEnd, focusEnd <= date, let breakEnd = data.breakEnd {
+            if localDateString(focusEnd) == localDateString(date) { count += 1 }
+            self.count = count
+            timer = breakEnd > date ? .running(label: "休憩中", color: accentLight, end: breakEnd, totalMs: data.nextBreakMs) : nil
+            return
+        }
+        self.count = count
         if data.phase == "idle" {
             timer = nil
         } else if data.paused, let left = data.pausedLeftMs {
@@ -112,9 +130,10 @@ struct WidgetDisplay {
     }
 }
 
-/// 残り時間（ミリ秒）を m:ss にする
+/// 残り時間（ミリ秒）を m:ss にする。60 分をこえたら、動いている間の表示とそろえて h:mm:ss にする
 func mmss(_ ms: Double) -> String {
     let total = Int((ms / 1000).rounded(.up))
+    if total >= 3600 { return String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60) }
     return String(format: "%d:%02d", total / 60, total % 60)
 }
 
@@ -237,7 +256,8 @@ struct PomoWidgetView: View {
         } else {
             VStack(spacing: 4) {
                 Ring(display: d, now: entry.date, size: 72)
-                Text(d.label).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                // 文字を大きくしていても切れにくいように、少し縮めてよいことにする
+                Text(d.label).font(.caption).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                 bookLine(d, lines: 1)
             }
             .frame(maxWidth: .infinity)
@@ -248,6 +268,7 @@ struct PomoWidgetView: View {
         Text(d.book?.title ?? "本を選んで始めましょう")
             .font(family == .systemMedium ? .subheadline : .footnote)
             .lineLimit(lines)
+            .minimumScaleFactor(0.8)
             .foregroundColor(d.book == nil ? .secondary : .primary)
     }
 }

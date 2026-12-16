@@ -224,7 +224,9 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
   - 本と本をつなぐ（Issue #232）: メモに `[[本の名前]]` と書く（入力欄の「本」のボタンで本棚の本から選べる）。押すとその本の詳しい画面に移り、指された本の画面には「この本に触れているメモ」を新しい順に出す。名前は前後の空白を除いてそのまま比べ、同じ名前が 2 冊なら本棚の並びで先の本。名前で指すので、本の名前を直すと古いつながりは切れる（薄い文字になり押せない）。書式は `noteMarkdown.ts` の `book`、解決と逆向きの一覧は `src/lib/bookLinks.ts`。書き出しは Obsidian 向けで `[[ ]]` のまま（ファイル名に直した名前が違えば `[[ファイル名|名前]]`）、Notion 向けと共有の画像では『名前』
   - 本棚のカードはページの操作だけ。押すと本の詳しい画面（`src/components/BookDetail.tsx`）が開き、本のメモ・読書ノート・編集・削除がある。書きかけは端末の `pr_note_drafts` に本ごとに覚える
   - 本の詳しい画面の読書ノートは「読む」と「編集」に分けてある（Issue #309）。はじめは読むで、メモのあるものだけを並べる（チェック・星・共有はできる）。見出しの横の「編集」で、メモのない回も出て、ページを入れる・メモを足す・直す・消す・章を付けるができる。「完了」で読むに戻る
-- **iPhone の共有から読書メモを送る**（Issue #319）: ほかのアプリの共有の「PomoRead」で、本（本棚の本か、タイトルと著者名だけの新しい本）・ページ・文を選んで送る。共有の拡張（`ios/App/ShareExtension/`）が App Group `group.com.readingpomodoro.app` の UserDefaults の `pr_share_inbox` に積み、PomoRead は開いたとき・裏から戻ったときに自前の部品 `ShareInboxPlugin.swift` で読んで、引用のメモ（`> 文（p.数字）`）として入れる（`src/hooks/useShareInbox.ts`、直し方は `src/lib/shareInbox.ts`）。本の一覧は PomoRead が `pr_share_books` に書く（ログアウトで消す）
+- **iPhone の共有から読書メモを送る**（Issue #319）: ほかのアプリの共有の「PomoRead」で、本（本棚の本か、タイトルと著者名だけの新しい本）・ページ・文を選んで送る。共有の拡張（`ios/App/ShareExtension/`）が App Group `group.com.readingpomodoro.app` の UserDefaults に 1 件ずつ `pr_share_inbox.<id>` で置き（アプリが消すのと同時に書いても失われないように。Issue #321。前の形の 1 つの配列 `pr_share_inbox` も読む）、PomoRead は開いたとき・裏から戻ったときに自前の部品 `ShareInboxPlugin.swift` で読んで、引用のメモ（`> 文（p.数字）`）として入れる（`src/hooks/useShareInbox.ts`、直し方は `src/lib/shareInbox.ts`）。本の一覧は PomoRead が `pr_share_books` に書く（ログアウトで消す。まだ取り込んでいないメモも、ログインしていた人がログアウトしたときに消す）
+  - 新しい本は、サーバーへの保存が終わってからその本のメモを保存する。保存に失敗したら本を本棚から外し、メモは置き場所に残して、次に開いたときにやり直す（Issue #321）
+  - 手元の Xcode で動かすときの署名（Debug）は自動にしてある。Codemagic は Release を手での署名でビルドする
   - 置き場所の JSON の形を変えるときは、Swift（`ShareForm.swift`・`ShareInboxPlugin.swift`）と `shareInbox.ts` の両方を変える
   - 共有の拡張は PR でも手元でもビルドされない。承認後の Codemagic で初めてビルドされ、TestFlight で確かめる。Apple の開発者サイトの準備は `docs/share-extension-setup.md`
   - Codemagic は本体・共有の拡張・ウィジェットの 3 つ分のプロファイルを取ってきて、ビルド番号もそろえる（`codemagic.yaml`）
@@ -232,6 +234,8 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
   - タイマーの円も出す（Issue #325）。動いている間は iPhone が自動で減らす円（`ProgressView(timerInterval:)`）、一時停止と止まっているときは自前の円。止まっているときは今日の目標に対する回数（中に「2/4」）。中くらいは左に文字、右端に円（Issue #327）。円の全体の長さは `totalMs`（集中は延長を含む）で渡す
   - 値はアプリが作り（`src/lib/widgetState.ts`）、`src/hooks/useWidgetSync.ts` が App Group の `pr_widget_state` に書く（中身が同じなら書かない。ログアウトで消す）。書くのは自前の部品 `ios/App/App/WidgetBridgePlugin.swift`、ウィジェットは `ios/App/Widget/PomoWidget.swift`。リンクは App の `appUrlOpen` で受け、TimerTab の `startRequest` で始める（1 分より前の頼みは扱わない）
   - ウィジェットは自分でサーバーに読みに行かない。ほかの端末で記録した分は、その端末でアプリを開くまで出ない。日付が変わると、アプリを開かなくても 0 回に戻る
+  - アプリが裏で止まったまま集中が終わっても、ウィジェットは終わった集中を 1 回に数えて休憩を出す（アプリが渡す `nextBreakMs`。Issue #323）。アプリを開いたまま 0 時をまたぐと、アプリが新しい日付で書き直す
+  - ウィジェットの部品のモジュール名は `PomoWidget`（部品の名前 `Widget` が WidgetKit の `Widget` と同じため）
   - 置き場所の JSON の形を変えるときは、Swift（`PomoWidget.swift`）と `widgetState.ts` の両方を変える
   - PR でも手元でもビルドされない。承認後の Codemagic で初めてビルドされ、TestFlight で確かめる。Apple の開発者サイトの準備は `docs/share-extension-setup.md` の手順 4
 - **本の候補は国立国会図書館サーチ（NDL サーチ）も使う**（Issue #234）。タイトルの欄で入力が 0.8 秒止まると、画面から直接 `ndlsearch.ndl.go.jp/api/opensearch` をたずねる（`src/lib/ndlClient.ts`・`src/hooks/useNdlSearch.ts`）。負担をかけないよう、同じ条件は覚えてたずね直さない。NDL サーチは全体の同時アクセス数が上限に達すると、だれの問い合わせも 429（Too Many Requests）で断る（よく起きる）。429 なら 3 秒待って 1 回だけたずね直し、だめなら 30 秒休んで、一覧の下に「混んでいるため、いまは探せません」と出す（つながらないときは「つながりませんでした」）。返事の読み方と「同じ本」の見分け方は `supabase/functions/_shared/ndlBook.ts`（アプリと Edge Function で共有）
