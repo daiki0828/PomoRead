@@ -178,6 +178,7 @@ interface ShareInboxPlugin {
   setBooks(o: { json: string | null }): Promise<void>
   getInbox(): Promise<{ json: string | null }>
   remove(o: { ids: string[] }): Promise<void>
+  clear(): Promise<void>
 }
 const ShareInbox = registerPlugin<ShareInboxPlugin>('ShareInbox')
 
@@ -203,6 +204,12 @@ export async function readSharedNotes(): Promise<InboxRead> {
 export async function removeSharedNotes(ids: string[]): Promise<void> {
   if (!isApp()) return
   try { await ShareInbox.remove({ ids }) } catch { /* 部品がない */ }
+}
+
+/** まだ取り込んでいないメモを全部消す（ログアウトしたとき） */
+export async function clearSharedNotes(): Promise<void> {
+  if (!isApp()) return
+  try { await ShareInbox.clear() } catch { /* 部品がない */ }
 }
 
 // ホーム画面のウィジェット（Issue #320）。iPhone アプリの自前の部品（ios/App/App/WidgetBridgePlugin.swift）で
