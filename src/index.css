@@ -2528,7 +2528,7 @@ button.note-book-link { color: var(--accent); text-decoration: underline; text-u
 
 /* 読み終えたあとの感想の画面（Issue #275）。上で読書ノートを読み返し、下に感想を書く */
 .share-sheet.reflection-sheet { width: min(560px, 100%); max-height: 90dvh; overflow: hidden; }
-.reflection-summary { margin: -6px 0 0; font-size: 0.85rem; color: var(--color-text-muted); }
+.reflection-summary { margin: -6px 0 0; font-size: 0.85rem; color: var(--color-text-muted); overflow-wrap: anywhere; }
 .reflection-notes {
   flex: 1; min-height: 120px; overflow-y: auto;
   display: flex; flex-direction: column; gap: 10px;

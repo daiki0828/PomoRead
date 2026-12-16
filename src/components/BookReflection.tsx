@@ -38,11 +38,17 @@ export default function BookReflection({ book, sessions, notes, onSave, onClose 
   const [closed, setClosed] = useState<Set<string>>(() => new Set())
 
   const summary = reflectionSummary(book.id, sessions)
-  const groups = reflectionGroups(book.id, sessions, notes, onlyStarred)
+  // 絞る前の本全体を 1 回だけ組み立て、★だけはそこから選ぶ（#308）。
   // 章の見出しを出すかは、絞る前の本全体で決める（★だけでも章の分け方を残すため）
-  const allGroups = onlyStarred ? reflectionGroups(book.id, sessions, notes, false) : groups
+  const allGroups = reflectionGroups(book.id, sessions, notes, false)
+  const groups = onlyStarred
+    ? allGroups.map(g => ({ ...g, entries: g.entries.filter(e => e.note?.starred) })).filter(g => g.entries.length > 0)
+    : allGroups
   const hasAnyNote = allGroups.length > 0
   const hasChapters = allGroups.some(g => g.chapter !== null)
+
+  // 押し始めも外のときだけ、外を押したとみなして閉じる（欄で文字を選びながら外までなぞったときに閉じないように。#308）
+  const downOutside = useRef(false)
 
   const close = () => {
     if (memo !== initial) onSave(memo)
@@ -67,6 +73,10 @@ export default function BookReflection({ book, sessions, notes, onSave, onClose 
     ? (summary.firstDate === summary.lastDate ? md(summary.firstDate) : `${md(summary.firstDate)}〜${md(summary.lastDate)}`)
     : null
 
+  // 期間と集中の時間・回数。集中の記録がない本では時間と回数を出さない（#308）
+  const summaryText = [period, summary.count > 0 ? `集中 ${formatMinutes(summary.totalMin)}・${summary.count}回` : null]
+    .filter(Boolean).join(' ・ ')
+
   const renderEntry = (e: NotebookEntry) => e.note ? (
     <article key={e.note.id} className="reflection-note">
       <div className="reflection-note-date">{entryDate(e)}</div>
@@ -76,15 +86,21 @@ export default function BookReflection({ book, sessions, notes, onSave, onClose 
 
   const title = `『${book.title}』の感想`
   return createPortal(
-    <div className="confirm-overlay" onClick={close}>
+    <div
+      className="confirm-overlay"
+      onMouseDown={e => { downOutside.current = e.target === e.currentTarget }}
+      onClick={e => {
+        const outside = downOutside.current && e.target === e.currentTarget
+        downOutside.current = false
+        if (outside) close()
+      }}
+    >
       <div className="share-sheet reflection-sheet" role="dialog" aria-modal="true" aria-label={title} onClick={e => e.stopPropagation()}>
         <div className="share-sheet-head">
           <h2>{title}</h2>
           <button className="share-close" aria-label="閉じる" onClick={close}><IconX size={18} /></button>
         </div>
-        <p className="reflection-summary">
-          {period && <>{period} ・ </>}集中 {formatMinutes(summary.totalMin)}・{summary.count}回
-        </p>
+        {summaryText && <p className="reflection-summary">{summaryText}</p>}
 
         <div className="reflection-notes">
           <div className="reflection-notes-head">
