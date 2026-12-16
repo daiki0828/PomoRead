@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { IconMessageCircle } from '@tabler/icons-react'
 import TabBar, { type Tab } from './components/TabBar'
 import TopTabNav from './components/TopTabNav'
@@ -31,6 +31,8 @@ import { buildReadingIndex } from './lib/japanese'
 import { useStatusBarStyle } from './hooks/useStatusBarStyle'
 import { useCelebrations } from './hooks/useCelebrations'
 import { useShareInbox } from './hooks/useShareInbox'
+import { useWidgetSync } from './hooks/useWidgetSync'
+import { parseWidgetLink, type TimerSnapshot } from './lib/widgetState'
 import CelebrationLayer from './components/CelebrationLayer'
 
 export type Theme = 'light' | 'dark' | 'system'
@@ -49,6 +51,10 @@ function AppInner() {
   )
   const [syncState, setSyncState] = useState<SyncState>('idle')
   const [timerRunning, setTimerRunning] = useState(false)
+  // ホーム画面のウィジェット（Issue #320）: タイマーの様子と、「集中を始める」のリンクで届いた頼み
+  const [timerSnapshot, setTimerSnapshot] = useState<TimerSnapshot | null>(null)
+  const [widgetStart, setWidgetStart] = useState<{ bookId: string; nonce: number } | null>(null)
+  const loggedInRef = useRef(false)
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [dataLoaded, setDataLoaded] = useState(false)
   // 今の利用者の本棚をサーバーから読めたか（オフライン・時間切れでは false。共有のメモの取り込みに使う。Issue #319）
@@ -103,6 +109,14 @@ function AppInner() {
     import('@capacitor/app').then(({ App: CapApp }) => {
       CapApp.addListener('appUrlOpen', async ({ url }: { url: string }) => {
         if (!url.startsWith(APP_URL_SCHEME)) return
+        // ウィジェットから開いたとき。ログインしていなければ何もしない（ログインの画面が出る）
+        const widgetLink = parseWidgetLink(url)
+        if (widgetLink) {
+          if (!loggedInRef.current) return
+          setTab('timer')
+          if (widgetLink.kind === 'start') setWidgetStart({ bookId: widgetLink.bookId, nonce: Date.now() })
+          return
+        }
         const urlObj = new URL(url)
         const code = urlObj.searchParams.get('code')
         if (code) {
@@ -277,6 +291,8 @@ function AppInner() {
   }, [withSync])
 
   // iPhone の共有から送られたメモを取り込む（Issue #319）
+  useEffect(() => { loggedInRef.current = !!user }, [user])
+  useWidgetSync({ loggedIn: !!user, ready: serverLoaded, books, sessions, snapshot: timerSnapshot })
   const shareInbox = useShareInbox({ loggedIn: !!user, ready: serverLoaded, books, onAddBook: handleAddBook, onSaveNote: handleSaveNote })
 
   const handleDeleteNote = useCallback((id: string) => {
@@ -316,7 +332,7 @@ function AppInner() {
       <main className="app-main">
         {/* タイマーは他のタブを開いている間も動き続けるよう、消さずに隠すだけにする */}
         <div hidden={tab !== 'timer'}>
-          <TimerTab books={books} sessions={sessions} onSessionComplete={handleSessionComplete} onStatusChange={handleStatusChange} onRunningChange={setTimerRunning} onRecordProgress={handleRecordProgress} />
+          <TimerTab books={books} sessions={sessions} onSessionComplete={handleSessionComplete} onStatusChange={handleStatusChange} onRunningChange={setTimerRunning} onRecordProgress={handleRecordProgress} onSnapshot={setTimerSnapshot} startRequest={user && dataLoaded ? widgetStart : null} />
         </div>
         {tab === 'bookshelf' && (
           <BookshelfTab

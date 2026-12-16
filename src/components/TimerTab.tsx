@@ -19,6 +19,7 @@ import {
   IconPlayerSkipForward,
 } from '@tabler/icons-react'
 import type { Book, Session } from '../types'
+import type { TimerSnapshot } from '../lib/widgetState'
 import HelpModal from './HelpModal'
 import AfterFocusCard from './AfterFocusCard'
 import { applyProgress } from '../lib/progress'
@@ -99,6 +100,10 @@ interface Props {
   /** 集中のあとのカードで「記録」したとき。その回の id・何ページまで・メモ（Issue #223） */
   // false を返したときは記録できなかった（記録や本が見つからない）。カードは書きかけを残す
   onRecordProgress?: (sessionId: string, endPage: number, body: string) => boolean | void
+  /** タイマーの様子が変わったとき（ホーム画面のウィジェットに出す。Issue #320）。1 秒ごとには呼ばない */
+  onSnapshot?: (s: TimerSnapshot) => void
+  /** ウィジェットの「集中を始める」。nonce（頼んだ時刻）が変わるたびに 1 回だけ扱い、止まっている集中のときだけ始める */
+  startRequest?: { bookId: string; nonce: number } | null
 }
 
 // 集中のあとのカードに出す回
@@ -108,7 +113,7 @@ interface CardTarget {
   minutes: number
 }
 
-export default function TimerTab({ books, sessions, onSessionComplete, onStatusChange, onRunningChange, onRecordProgress }: Props) {
+export default function TimerTab({ books, sessions, onSessionComplete, onStatusChange, onRunningChange, onRecordProgress, onSnapshot, startRequest }: Props) {
   const [showHelp, setShowHelp] = useState(false)
   // 開いたときは、この端末に覚えている長さ（なければ 25 分・5 分）
   const [initialDurations] = useState(loadTimerDurations)
@@ -395,10 +400,12 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
       setShowBookHint(true)
       return
     }
-    if (phase === 'focus' && selectedBookId) {
-      const book = books.find(b => b.id === selectedBookId)
-      if (book?.status === 'want') onStatusChange(selectedBookId, 'reading')
-    }
+    beginRun(phase === 'focus' ? selectedBook : null)
+  }
+
+  // タイマーを動かす。集中なら、その本を読書中にする（読みたいの本のとき）
+  const beginRun = (focusBook: Book | null) => {
+    if (focusBook?.status === 'want') onStatusChange(focusBook.id, 'reading')
     haptic('light')
     const endAt = Date.now() + (pausedMsRef.current ?? secondsLeft * 1000)
     pausedMsRef.current = null
@@ -414,6 +421,36 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
       else void scheduleTimerNotification('focus', endAt, endAt + following.min * 60 * 1000, following.kind)
     })
   }
+
+  // ウィジェットの「集中を始める」（Issue #320）。止まっている集中のときだけ、その本を選んで始める
+  const beginRunRef = useRef<(b: Book | null) => void>(() => {})
+  useEffect(() => { beginRunRef.current = beginRun })
+  const handledNonceRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (!startRequest || handledNonceRef.current === startRequest.nonce) return
+    handledNonceRef.current = startRequest.nonce
+    // nonce は頼んだ時刻。1 分より前の頼みは扱わない（ログインし直して画面が作り直されたときに、古いリンクで始まらないように）
+    if (Date.now() - startRequest.nonce > 60 * 1000) return
+    if (running || pausedMsRef.current !== null || phaseRef.current !== 'focus') return
+    const target = selectableBooks.find(b => b.id === startRequest.bookId)
+    if (!target) return
+    // oxlint-disable-next-line react/set-state-in-effect
+    setSelectedBookId(target.id)
+    setShowBookHint(false)
+    beginRunRef.current(target)
+  }, [startRequest, running, selectableBooks])
+
+  // タイマーの様子をウィジェットへ渡す（数字が変わるたびではなく、動き・フェーズ・本・目標・延長が変わったとき）
+  useEffect(() => {
+    onSnapshot?.({
+      phase: phase === 'focus' ? 'focus' : 'break',
+      running,
+      endAt: running ? endAtRef.current : null,
+      pausedLeftMs: running ? null : pausedMsRef.current,
+      selectedBookId: selectedBookId || null,
+      dailyGoal,
+    })
+  }, [onSnapshot, phase, running, selectedBookId, dailyGoal, extraMin])
 
   // 集中の終わりと、そのあとの休憩の終わりを予約し直す（延長したときや、長い休憩までを変えたとき）
   const rescheduleFocus = (every: number) => {
