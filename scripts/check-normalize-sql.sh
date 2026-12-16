@@ -6,6 +6,10 @@
 #   3. search_suggest_books で読み（ひらがな）から本が見つかるか、ログインしていない人は呼べないか
 #   4. 同じマイグレーションを 2 回流しても失敗しないか
 #   5. 元に戻す手順で、追加した列・関数がなくなるか
+#   6. 選ばれた回数は 1 人 1 冊につき 1 回だけ（Issue #254）
+# 文字のそろえ方 pr_normalize を変えたときは、保存済みの title_key などが作り直されないので、
+# 変えるマイグレーションの最後に UPDATE public.suggest_books SET title = title; を入れる（Issue #254）。
+# 本番は大文字・小文字の直し方に ICU を使うので、ここでも ICU で作る（トルコ語の İ などで食い違わないか確かめるため）
 # 使い方: scripts/check-normalize-sql.sh （root で動かすときは postgres ユーザーで PostgreSQL を起動する）
 set -euo pipefail
 
@@ -21,7 +25,7 @@ if [ "$(id -u)" = 0 ]; then RUN=(runuser -u postgres --); chown postgres "$WORK"
 cleanup() { "${RUN[@]}" "$PGBIN/pg_ctl" -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 
-"${RUN[@]}" "$PGBIN/initdb" -D "$WORK/data" -E UTF8 --locale=C.UTF-8 -U postgres >/dev/null
+"${RUN[@]}" "$PGBIN/initdb" -D "$WORK/data" -E UTF8 --locale=C.UTF-8 --locale-provider=icu --icu-locale=en-US -U postgres >/dev/null
 "${RUN[@]}" "$PGBIN/pg_ctl" -D "$WORK/data" -o "-p $PORT -k $WORK -c listen_addresses=''" -l "$WORK/log" -w start >/dev/null
 export PGOPTIONS="-c client_min_messages=warning"
 psql() { "${RUN[@]}" env PGOPTIONS="$PGOPTIONS" "$PGBIN/psql" -h "$WORK" -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -qAtX "$@"; }
@@ -139,7 +143,7 @@ echo "OK: 承認済みと自分の承認待ちだけを返す"
 
 # 並び順: 選ばれた回数が多い本が先
 psql <<'SQL'
-SELECT public.bump_suggest_pick(id) FROM public.suggest_books WHERE title = 'テスト本7';
+SELECT public.bump_suggest_pick(id, '00000000-0000-0000-0000-000000000001') FROM public.suggest_books WHERE title = 'テスト本7';
 DO $$
 BEGIN
   IF (SELECT title FROM public.search_suggest_books('てすと本') LIMIT 1) <> 'テスト本7' THEN
@@ -168,7 +172,7 @@ echo "OK: 利用者は回数・印を入れられない"
 # サーバーの関数（service_role）は回数を増やせる
 psql <<'SQL'
 SET ROLE service_role;
-SELECT public.bump_suggest_pick(id) FROM public.suggest_books WHERE title = 'テスト本8';
+SELECT public.bump_suggest_pick(id, '00000000-0000-0000-0000-000000000001') FROM public.suggest_books WHERE title = 'テスト本8';
 RESET ROLE;
 DO $$
 BEGIN
@@ -178,6 +182,43 @@ BEGIN
 END $$;
 SQL
 echo "OK: サーバーの関数は回数を増やせる"
+
+# 選ばれた回数は 1 人 1 冊につき 1 回だけ。見られるのは本人と管理者だけ（Issue #254）
+psql <<'SQL'
+SET ROLE service_role;
+SELECT public.bump_suggest_pick(id, '00000000-0000-0000-0000-000000000001') FROM public.suggest_books WHERE title = 'テスト本8';
+SELECT public.bump_suggest_pick(id, '00000000-0000-0000-0000-000000000002') FROM public.suggest_books WHERE title = 'テスト本8';
+SELECT public.bump_suggest_pick(id, '00000000-0000-0000-0000-000000000002') FROM public.suggest_books WHERE title = 'テスト本8';
+RESET ROLE;
+DO $$
+BEGIN
+  IF (SELECT pick_count FROM public.suggest_books WHERE title = 'テスト本8') <> 2 THEN
+    RAISE EXCEPTION 'NG: 同じ人の 2 回目も数えた: %', (SELECT pick_count FROM public.suggest_books WHERE title = 'テスト本8');
+  END IF;
+END $$;
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.suggest_book_picks WHERE user_id <> '00000000-0000-0000-0000-000000000002') THEN
+    RAISE EXCEPTION 'NG: ほかの人が選んだ本が見えた';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.suggest_book_picks) THEN
+    RAISE EXCEPTION 'NG: 自分が選んだ本が見えない';
+  END IF;
+END $$;
+RESET ROLE;
+SQL
+if psql -c "SET ROLE authenticated; SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002'; INSERT INTO public.suggest_book_picks (book_id, user_id) SELECT id, '00000000-0000-0000-0000-000000000002' FROM public.suggest_books WHERE title = 'テスト本7';" >/dev/null 2>&1; then
+  echo "NG: 利用者が選んだ記録を書けた"; exit 1; fi
+# 登録した人を数え直すマイグレーションは、もう一度流しても回数を増やさない
+# （1 回目は、このあと入れた行の登録した人を数える。2 回目で増えないことを見る）
+psql -f "$ROOT/supabase/migrations/20261224000000_suggest_book_picks.sql" >/dev/null
+BEFORE=$(psql -c "SELECT sum(pick_count) FROM public.suggest_books")
+psql -f "$ROOT/supabase/migrations/20261224000000_suggest_book_picks.sql" >/dev/null
+AFTER=$(psql -c "SELECT sum(pick_count) FROM public.suggest_books")
+[ "$BEFORE" = "$AFTER" ] || { echo "NG: 数え直しを 2 回流すと回数が増えた（$BEFORE → $AFTER）"; exit 1; }
+echo "OK: 選ばれた回数は 1 人 1 冊につき 1 回・見られるのは本人だけ・数え直しは 2 回流しても増えない"
 
 # % や _ は文字として探す（何にでも合う印にしない）
 psql <<'SQL'
@@ -195,7 +236,7 @@ echo "OK: % や _ は文字として探す"
 # 権限: ログインしていない人は探せない、利用者は回数を増やせない
 if psql -c "SET ROLE anon; SELECT * FROM public.search_suggest_books('はかせ');" >/dev/null 2>&1; then
   echo "NG: ログインしていない人が探せた"; exit 1; fi
-if psql -c "SET ROLE authenticated; SELECT public.bump_suggest_pick(gen_random_uuid());" >/dev/null 2>&1; then
+if psql -c "SET ROLE authenticated; SELECT public.bump_suggest_pick(gen_random_uuid(), gen_random_uuid());" >/dev/null 2>&1; then
   echo "NG: 利用者が回数を増やせた"; exit 1; fi
 echo "OK: ログインしていない人は探せない・利用者は回数を増やせない"
 
@@ -262,7 +303,13 @@ echo "OK: 3 万冊でも索引を使う"
 psql -f "$MIG" >/dev/null
 echo "OK: 2 回流しても失敗しない"
 
-# 元に戻す（ヘッダーの手順を取り出して流す）
+# 元に戻す（ヘッダーの手順を取り出して流す）。新しいマイグレーションから順に戻す
+PICKS=$ROOT/supabase/migrations/20261224000000_suggest_book_picks.sql
+sed -n '/^-- 元に戻す手順/,/^$/p' "$PICKS" | grep '^--   ' | grep -v '^--   （' | sed 's/^--   //' > "$WORK/rollback-picks.sql"
+psql -f "$WORK/rollback-picks.sql" >/dev/null
+[ "$(psql -c "SELECT count(*) FROM pg_tables WHERE tablename = 'suggest_book_picks'")" = 0 ] || { echo "NG: 戻したあとに選んだ記録の表が残った"; exit 1; }
+[ "$(psql -c "SELECT count(*) FROM pg_proc WHERE proname = 'bump_suggest_pick' AND pronargs = 1")" = 1 ] || { echo "NG: 戻したあとに前の bump_suggest_pick がない"; exit 1; }
+echo "OK: 選んだ記録（#254）を元に戻せた"
 sed -n '/^-- 元に戻す手順/,/^$/p' "$MIG" | grep '^--   ' | grep -v '^--   （' | sed 's/^--   //' > "$WORK/rollback.sql"
 psql -f "$WORK/rollback.sql" >/dev/null
 LEFT=$(psql -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='suggest_books' AND column_name IN ('title_key','author_key','publisher_key','pick_count','featured')")
@@ -271,6 +318,7 @@ ROWS=$(psql -c "SELECT count(*) FROM public.suggest_books")
 if [ "$LEFT" != 0 ] || [ "$FN" != 0 ]; then echo "NG: 戻したあとに列 $LEFT・関数 $FN が残った"; exit 1; fi
 echo "OK: 元に戻せた（行は $ROWS 件のまま）"
 psql -f "$MIG" >/dev/null
+psql -f "$PICKS" >/dev/null
 echo "OK: 戻したあとにもう一度流せた"
 # 6. 約 1000 冊を足すマイグレーション（20261222000000）: 承認済み・印つきで入り、2 回流しても増えず、元に戻せるか
 ADD=$ROOT/supabase/migrations/20261222000000_suggest_books_add_1000.sql

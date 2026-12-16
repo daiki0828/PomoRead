@@ -24,7 +24,7 @@ import { SuggestList, useSuggest, nameOrBookItems, type NameOrBook } from './Sug
 import { useNdlSearch } from '../hooks/useNdlSearch'
 import { mergeWithNdl, rankNdlBooks, appendSuggestions } from '../lib/ndlSuggest'
 import { useServerSuggest } from '../hooks/useServerSuggest'
-import { rememberPick } from '../lib/recentPicks'
+import { rememberPick, holdRecentPicks, releaseRecentPicks } from '../lib/recentPicks'
 import { registerSuggestBook } from '../lib/db'
 import { useAuth } from '../auth/AuthContext'
 import { validateBookFields, hasErrors, formatCcode } from '../lib/validate'
@@ -224,6 +224,8 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
   const showTitleSuggest = titleSuggest.show
   // 一覧を作り直す処理は、届いた候補（サーバー・国立国会図書館）を使うので、それらを読んだあとで決める（下の titleRebuildRef）
   const titleRebuildRef = useRef<() => void>(() => {})
+  // 欄に入ったときに覚えた「前に選んだ本」は、本棚の画面を閉じたら手放す（#254）
+  useEffect(() => releaseRecentPicks, [])
   useEffect(() => onReadingsUpdated(() => titleRebuildRef.current()), [])
 
   // 国立国会図書館サーチ（Issue #234）: タイトルの欄に打っている間だけ、入力が止まったら探す（2 文字から）。
@@ -579,7 +581,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 onCompositionStart={() => setTitleComposing(true)}
                 onCompositionEnd={e => { setTitleComposing(false); titleSuggest.show(titleWithFetched((e.target as HTMLInputElement).value)) }}
                 onKeyDown={handleKeyDown}
-                onFocus={() => { if (showOnFocus()) { setNdlActive(true); titleSuggest.show(quickTitle.trim() ? titleWithFetched(quickTitle) : titleItems('')) } }}
+                onFocus={() => { holdRecentPicks(); if (showOnFocus()) { setNdlActive(true); titleSuggest.show(quickTitle.trim() ? titleWithFetched(quickTitle) : titleItems('')) } }}
                 onBlur={() => { setNdlActive(false); setTimeout(titleSuggest.clear, 150) }}
                 placeholder="タイトル *"
                 autoComplete="off"
@@ -602,7 +604,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                 if ((e.key === 'Escape' || e.key === 'Enter') && !e.nativeEvent.isComposing) setAuthorServerOn(false)
                 if (!authorSuggest.handleKey(e, applyAuthor, handleSubmit) && e.key === 'Enter') handleSubmit()
               }}
-              onFocus={() => { if (showOnFocus()) { setAuthorServerOn(true); authorSuggest.show(details.author.trim() ? authorWithFetched(details.author) : authorItems('')) } }}
+              onFocus={() => { holdRecentPicks(); if (showOnFocus()) { setAuthorServerOn(true); authorSuggest.show(details.author.trim() ? authorWithFetched(details.author) : authorItems('')) } }}
               onBlur={() => { setAuthorServerOn(false); setTimeout(authorSuggest.clear, 150) }}
               placeholder="著者名 *"
               autoComplete="off"
@@ -638,7 +640,7 @@ export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, session
                   if ((e.key === 'Escape' || e.key === 'Enter') && !e.nativeEvent.isComposing) setPublisherServerOn(false)
                   publisherSuggest.handleKey(e, applyPublisher)
                 }}
-                onFocus={() => { if (showOnFocus()) { setPublisherServerOn(true); publisherSuggest.show(details.publisher.trim() ? publisherWithFetched(details.publisher) : publisherItems('')) } }}
+                onFocus={() => { holdRecentPicks(); if (showOnFocus()) { setPublisherServerOn(true); publisherSuggest.show(details.publisher.trim() ? publisherWithFetched(details.publisher) : publisherItems('')) } }}
                 onBlur={() => { setPublisherServerOn(false); setTimeout(publisherSuggest.clear, 150) }}
                 placeholder="出版社名"
                 autoComplete="off"

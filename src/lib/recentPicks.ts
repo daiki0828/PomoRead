@@ -10,7 +10,24 @@ const KEY = 'pr_recent_picks'
 const isBook = (v: unknown): v is SuggestBook =>
   !!v && typeof v === 'object' && typeof (v as SuggestBook).title === 'string' && typeof (v as SuggestBook).author === 'string'
 
+// 一覧を出している間に覚えておく中身（ほかのタブが増やしても、届いた候補で上の行が動かないように。#254）
+let held: SuggestBook[] | null = null
+
+/** いまの中身を覚え、release するまでそれを返す。一覧を出すたびに呼んで覚え直す */
+export function holdRecentPicks(): void {
+  held = readPicks()
+}
+
+/** 覚えた中身を手放し、端末の中身をそのまま読むように戻す */
+export function releaseRecentPicks(): void {
+  held = null
+}
+
 export function getRecentPicks(): SuggestBook[] {
+  return held ?? readPicks()
+}
+
+function readPicks(): SuggestBook[] {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
     return Array.isArray(raw) ? raw.filter(isBook) : []
@@ -22,7 +39,9 @@ export function getRecentPicks(): SuggestBook[] {
 /** 選んだ本を先頭に覚える。同じ本はいままでのものを消す */
 export function rememberPick(book: SuggestBook): void {
   const { fromNdl: _fromNdl, ...rest } = book
-  const next = [rest, ...getRecentPicks().filter(b => !sameBook(b, book))].slice(0, RECENT_PICKS_MAX)
+  const next = [rest, ...readPicks().filter(b => !sameBook(b, book))].slice(0, RECENT_PICKS_MAX)
+  // 覚えている間も、この画面で選んだ本は先頭に入れる
+  if (held) held = [rest, ...held.filter(b => !sameBook(b, book))].slice(0, RECENT_PICKS_MAX)
   try {
     localStorage.setItem(KEY, JSON.stringify(next))
   } catch {
