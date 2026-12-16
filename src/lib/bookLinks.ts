@@ -1,0 +1,33 @@
+import type { Book, ReadingNote } from '../types'
+import { noteBookLinks } from './noteMarkdown'
+
+// 読書メモで本と本をつなぐ（Issue #232）。メモの [[本の名前]] を、本棚の本に結びつける。
+// 本は名前で指すので、本の名前を直すと古い名前のつながりは切れる。端末にある本とメモだけで作る
+
+/** 名前（前後の空白を除いてそのまま比べる）に合う本。同じ名前が 2 冊以上なら、本棚の並びで先の本 */
+export function resolveBook(books: Book[], title: string): Book | undefined {
+  const t = title.trim()
+  return books.find(b => b.title.trim() === t)
+}
+
+export interface Backlink { note: ReadingNote; book: Book }
+
+/** target を指している、ほかの本のメモ（新しい順）。メモの本が本棚にないものは除く */
+export function backlinks(books: Book[], notes: ReadingNote[], target: Book): Backlink[] {
+  const title = target.title.trim()
+  if (!title) return []
+  const byId = new Map(books.map(b => [b.id, b]))
+  const out: Backlink[] = []
+  for (const note of notes) {
+    if (note.bookId === target.id) continue
+    const book = byId.get(note.bookId)
+    if (!book) continue
+    if (noteBookLinks(note.body).includes(title)) out.push({ note, book })
+  }
+  return out.sort((a, b) => (a.note.createdAt < b.note.createdAt ? 1 : a.note.createdAt > b.note.createdAt ? -1 : 0))
+}
+
+/** [[名前]] として書き込める本（名前に [[ ・ ]] ・改行がなく、空でないもの。あると読めないため） */
+export function linkableBooks(books: Book[]): Book[] {
+  return books.filter(b => b.title.trim() !== '' && !b.title.includes(']]') && !b.title.includes('[[') && !b.title.includes('\n'))
+}
