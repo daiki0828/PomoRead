@@ -42,24 +42,41 @@ workflows:
         script: |
           [ "$CM_PULL_REQUEST" = "true" ] && exit 0
           keychain initialize
-          app-store-connect fetch-signing-files \
-            com.readingpomodoro.app \
-            --type IOS_APP_STORE \
-            --certificate-key @env:CERTIFICATE_PRIVATE_KEY \
-            --create
+          # 本体と共有の拡張（#319）の 2 つ分のプロファイルを取ってくる
+          for BUNDLE_ID in com.readingpomodoro.app com.readingpomodoro.app.share; do
+            app-store-connect fetch-signing-files \
+              "$BUNDLE_ID" \
+              --type IOS_APP_STORE \
+              --certificate-key @env:CERTIFICATE_PRIVATE_KEY \
+              --create
+          done
           keychain add-certificates
           xcode-project use-profiles
       - name: Set build number
         script: |
           [ "$CM_PULL_REQUEST" = "true" ] && exit 0
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "ios/App/App/Info.plist"
+          # 共有の拡張も本体と同じ番号にする（違うと App Store Connect が受け付けない）
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "ios/App/ShareExtension/Info.plist"
       - name: Build iOS
         script: |
           [ "$CM_PULL_REQUEST" = "true" ] && exit 0
-          PROFILE=$(find ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles -name "*.mobileprovision" 2>/dev/null | head -1)
-          echo "Profile: $PROFILE"
-          PROFILE_NAME=$(security cms -D -i "$PROFILE" | plutil -extract Name raw -)
-          echo "Profile Name: $PROFILE_NAME"
+          # プロファイルを ID ごとに探す（本体と共有の拡張）
+          profile_name() {
+            for f in ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles/*.mobileprovision; do
+              security cms -D -i "$f" > /tmp/profile.plist 2>/dev/null || continue
+              if [ "$(plutil -extract Entitlements.application-identifier raw /tmp/profile.plist)" = "DS4N2VZ8SY.$1" ]; then
+                plutil -extract Name raw /tmp/profile.plist
+                return 0
+              fi
+            done
+            echo "No profile for $1" >&2
+            return 1
+          }
+          APP_PROFILE=$(profile_name com.readingpomodoro.app) || exit 1
+          SHARE_PROFILE=$(profile_name com.readingpomodoro.app.share) || exit 1
+          echo "App profile: $APP_PROFILE"
+          echo "Share extension profile: $SHARE_PROFILE"
           cat > ios/ExportOptions.plist << PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -80,7 +97,9 @@ workflows:
               <key>provisioningProfiles</key>
               <dict>
                   <key>com.readingpomodoro.app</key>
-                  <string>${PROFILE_NAME}</string>
+                  <string>${APP_PROFILE}</string>
+                  <key>com.readingpomodoro.app.share</key>
+                  <string>${SHARE_PROFILE}</string>
               </dict>
           </dict>
           </plist>

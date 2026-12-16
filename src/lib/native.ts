@@ -1,6 +1,7 @@
 // iPhone アプリの iOS の部品（振動・確認・共有・ステータスバー・画面を消さない）を呼ぶ窓口。
 // iPhone アプリでないときは何もしない（または Web の動きに戻す）。部品の呼び出しが失敗しても、アプリの動きは止めない
 import { Capacitor, registerPlugin } from '@capacitor/core'
+import { parseInbox, type InboxRead, type ShareBookEntry } from './shareInbox'
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
 import { Dialog } from '@capacitor/dialog'
 import { Share } from '@capacitor/share'
@@ -8,6 +9,8 @@ import { Directory, Filesystem } from '@capacitor/filesystem'
 import { StatusBar, Style } from '@capacitor/status-bar'
 
 const isApp = (): boolean => Capacitor.isNativePlatform()
+/** iPhone・Android のアプリの中で動いているか */
+export const isNativeApp = isApp
 
 /** 振動。待たずに返し、失敗は握りつぶす */
 export function haptic(kind: 'success' | 'light' | 'selection'): void {
@@ -165,4 +168,38 @@ export async function copyText(text: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+// ---- 共有から送られたメモの置き場所（Issue #319） ----
+// iPhone アプリの自前の部品（ios/App/App/ShareInboxPlugin.swift）で App Group の置き場所を読み書きする。
+// Web・Android や、部品のない古い版のアプリでは何もしない
+interface ShareInboxPlugin {
+  setBooks(o: { json: string | null }): Promise<void>
+  getInbox(): Promise<{ json: string | null }>
+  remove(o: { ids: string[] }): Promise<void>
+}
+const ShareInbox = registerPlugin<ShareInboxPlugin>('ShareInbox')
+
+/** 共有の画面に出す本の一覧を書き出す。null は消す（ログアウトしたとき） */
+export async function writeShareBooks(list: ShareBookEntry[] | null): Promise<void> {
+  if (!isApp()) return
+  try { await ShareInbox.setBooks({ json: list === null ? null : JSON.stringify(list) }) } catch { /* 部品がない */ }
+}
+
+/** 共有から送られて、まだ取り込んでいないメモ（読めなかった行の印も返す） */
+export async function readSharedNotes(): Promise<InboxRead> {
+  const none: InboxRead = { notes: [], dropIds: [], dirty: false }
+  if (!isApp()) return none
+  try {
+    const { json } = await ShareInbox.getInbox()
+    return parseInbox(json)
+  } catch {
+    return none
+  }
+}
+
+/** 取り込んだ（捨てた）メモを置き場所から消す。id のない読めない行と壊れた中身も一緒に消える */
+export async function removeSharedNotes(ids: string[]): Promise<void> {
+  if (!isApp()) return
+  try { await ShareInbox.remove({ ids }) } catch { /* 部品がない */ }
 }

@@ -1729,6 +1729,9 @@ a.help-btn { text-decoration: none; }
 .feedback-toast-open { background: var(--accent); color: #fff; border: none; border-radius: var(--radius-sm); padding: 6px 12px; font-size: 0.8rem; font-weight: 600; flex-shrink: 0; }
 .feedback-toast-close { background: none; border: none; color: var(--color-text-muted, inherit); font-size: 1.1rem; opacity: 0.7; padding: 0 2px; flex-shrink: 0; }
 .feedback-toast-close:hover { opacity: 1; }
+/* 共有から取り込んだ知らせ（Issue #319）。フィードバックの知らせと重ならないよう、下に出す */
+.share-toast { top: auto; bottom: calc(96px + env(safe-area-inset-bottom)); }
+.feedback-toast-text .share-toast-text { white-space: normal; }
 .tab-badge { position: absolute; top: 0; left: calc(50% + 8px); background: #EF4444; color: #fff; font-size: 0.68rem; font-weight: 700; border-radius: 999px; padding: 1px 6px; line-height: 1.4; }
 
 /* ===== Tutorial ===== */
