@@ -186,6 +186,9 @@ describe('引用のページ（Issue #229）', () => {
   it('引用の行の終わりの（p.数字）を札にする', () => {
     expect(parseNote('> 本の言葉（p.42）')).toEqual([{ kind: 'quote', blocks: [para(text('本の言葉'), { kind: 'page', page: 42 })] }])
     expect(parseNote('> 本の言葉 (p.7)')).toEqual([{ kind: 'quote', blocks: [para(text('本の言葉 '), { kind: 'page', page: 7 })] }])
+    // 手で打って（p.数字）のあとに空白が残っても、ページとして読む（#280）
+    expect(parseNote('> 本の言葉（p.42）  ')).toEqual([{ kind: 'quote', blocks: [para(text('本の言葉'), { kind: 'page', page: 42 })] }])
+    expect(parseNote('> 言葉A（p.10）\u3000\n> 言葉B')).toEqual([{ kind: 'quote', blocks: [para(text('言葉A'), { kind: 'page', page: 10 }, text('\n言葉B'))] }])
   })
   it('続けて書いた引用は、行ごとに札にする', () => {
     expect(parseNote('> 言葉A（p.10）\n> 言葉B（p.20）')).toEqual([{ kind: 'quote', blocks: [
