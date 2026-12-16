@@ -134,7 +134,7 @@ private struct Ring: View {
                     .tint(color)
                     .frame(width: size, height: size)
                 Text(timerInterval: now...end, countsDown: true)
-                    .font(.title3.weight(.bold).monospacedDigit())
+                    .font(.system(size: size * 0.26, weight: .bold).monospacedDigit())
                     .multilineTextAlignment(.center)
                     .foregroundColor(color)
                     .minimumScaleFactor(0.6)
@@ -152,7 +152,7 @@ private struct Ring: View {
 
     private func centerText(_ text: String, _ color: Color) -> some View {
         Text(text)
-            .font(.title3.weight(.bold).monospacedDigit())
+            .font(.system(size: size * 0.26, weight: .bold).monospacedDigit())
             .foregroundColor(color)
             .minimumScaleFactor(0.6)
             .lineLimit(1)
@@ -212,12 +212,13 @@ struct PomoWidgetView: View {
     @ViewBuilder
     private func content(_ d: WidgetDisplay) -> some View {
         if family == .systemMedium {
-            HStack(alignment: .center, spacing: 14) {
-                Ring(display: d, now: entry.date, size: 84)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(d.label).font(.caption).foregroundColor(.secondary)
-                    Text("今日 \(d.count) / \(d.goal) 回").font(.footnote.weight(.semibold))
-                    bookLine(d, lines: 1)
+            // 左に文字、右端に円（Issue #327。右側が空かないように、円を高さいっぱいにする）
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(d.label).font(.subheadline).foregroundColor(.secondary)
+                    Text("今日 \(d.count) / \(d.goal) 回").font(.title3.weight(.bold))
+                    // ボタンを出すときは高さが足りないので 1 行
+                    bookLine(d, lines: d.timer == nil && d.book != nil ? 1 : 2)
                     if d.timer == nil, let book = d.book, let url = URL(string: appScheme + "start?book=" + (book.id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) {
                         Link(destination: url) {
                             Text("▶ 集中を始める")
@@ -231,6 +232,7 @@ struct PomoWidgetView: View {
                     }
                 }
                 Spacer(minLength: 0)
+                Ring(display: d, now: entry.date, size: 110)
             }
         } else {
             VStack(spacing: 4) {
@@ -244,7 +246,7 @@ struct PomoWidgetView: View {
 
     private func bookLine(_ d: WidgetDisplay, lines: Int) -> some View {
         Text(d.book?.title ?? "本を選んで始めましょう")
-            .font(.footnote)
+            .font(family == .systemMedium ? .subheadline : .footnote)
             .lineLimit(lines)
             .foregroundColor(d.book == nil ? .secondary : .primary)
     }
