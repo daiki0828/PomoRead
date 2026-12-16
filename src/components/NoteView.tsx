@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { parseNote, toggleCheck, type Block, type Inline } from '../lib/noteMarkdown'
 import { normalize } from '../../supabase/functions/_shared/ndlBook'
 import type { Book } from '../types'
 import { resolveBook } from '../lib/bookLinks'
+import { inlineText } from '../lib/noteSearch'
 
 // 読書メモを整えて出す（Issue #223）。HTML は使わず、React の要素だけで組み立てる
 // （メモに書かれた HTML のタグは、文字のまま出る）
@@ -26,7 +27,9 @@ function hitRanges(text: string, words: string[]): [number, number][] {
   const from: number[] = [] // そろえた文字の位置 → 元の文字のまとまりの始まり
   const to: number[] = []   // そろえた文字の位置 → 元の文字のまとまりの終わり
   for (let i = 0; i < text.length; ) {
-    const len = /^[ﾞﾟ]$/.test(text[i + 1] ?? '') || (text[i] === 'ヴ' && /^[ァィェォ]$/.test(text[i + 1] ?? '')) ? 2 : 1
+    // 半角の「ｳﾞ」のあとの小さい「ｧｨｪｫ」もまとめる（ﾊﾞ→バ、ｳﾞｧ→バ のように、まとめてそろえると 1 文字になるため。#272）
+    const len = text[i] === 'ｳ' && text[i + 1] === 'ﾞ' && /^[ｧｨｪｫ]$/.test(text[i + 2] ?? '') ? 3
+      : /^[ﾞﾟ]$/.test(text[i + 1] ?? '') || (text[i] === 'ヴ' && /^[ァィェォ]$/.test(text[i + 1] ?? '')) ? 2 : 1
     const n = normalize(text.slice(i, i + len))
     for (let j = 0; j < n.length; j++) { from.push(i); to.push(i + len) }
     norm += n
@@ -49,9 +52,8 @@ function hitRanges(text: string, words: string[]): [number, number][] {
   return merged
 }
 
-function renderHit(text: string, key: string, highlight?: string[]): ReactNode {
-  if (!highlight?.length) return renderText(text, key)
-  const ranges = hitRanges(text, highlight)
+/** 合った範囲（ranges）に色を付けて出す。ranges は text の中の位置 */
+function renderRanges(text: string, key: string, ranges: [number, number][]): ReactNode {
   if (!ranges.length) return renderText(text, key)
   const out: ReactNode[] = []
   let pos = 0
@@ -69,31 +71,64 @@ export interface BookLinks { books: Book[]; onOpen: (bookId: string) => void }
 
 interface InlineOpts { onTagClick?: (tag: string) => void; highlight?: string[]; bookLinks?: BookLinks }
 
-function renderBook(title: string, k: string, bookLinks?: BookLinks): ReactNode {
-  const label = `『${title}』`
-  if (!bookLinks) return <span key={k} className="note-book-link">{label}</span>
+/**
+ * 1 つの段落の中で、いま描いている部品が、段落の見えている文字（inlineText と同じ順）のどこにあるかを数える（#272）。
+ * 段落全体で合う範囲を出しておき、部品ごとに自分の分だけを切り出す。太字の境目やタグ・ページの中の言葉にも色が付く
+ */
+interface HitCursor { pos: number; ranges: [number, number][] }
+
+/** いまの部品の文字（長さ len）に入る範囲を、部品の中の位置にして返し、数えを進める */
+/** 札（タグ・ページ・本の名前）の文字。色を付けないときは文字のまま */
+function label(text: string, key: string, ranges: [number, number][]): ReactNode {
+  return ranges.length ? renderRanges(text, key, ranges) : text
+}
+
+function take(cur: HitCursor | null, len: number): [number, number][] {
+  if (!cur) return []
+  const start = cur.pos
+  cur.pos += len
+  return cur.ranges
+    .filter(([a, b]) => a < start + len && b > start)
+    .map(([a, b]) => [Math.max(a, start) - start, Math.min(b, start + len) - start] as [number, number])
+}
+
+function renderBook(title: string, k: string, bookLinks: BookLinks | undefined, ranges: [number, number][]): ReactNode {
+  const name = `『${title}』`
+  const content = label(name, k, ranges)
+  if (!bookLinks) return <span key={k} className="note-book-link">{content}</span>
   const target = resolveBook(bookLinks.books, title)
   // 本棚にない名前（名前を直した本など）は押せない
-  if (!target) return <span key={k} className="note-book-link missing">{label}</span>
-  return <button key={k} type="button" className="note-book-link" aria-label={`本${label}を開く`} onClick={() => bookLinks.onOpen(target.id)}>{label}</button>
+  if (!target) return <span key={k} className="note-book-link missing">{content}</span>
+  return <button key={k} type="button" className="note-book-link" aria-label={`本${name}を開く`} onClick={() => bookLinks.onOpen(target.id)}>{content}</button>
+}
+
+function renderParts(list: Inline[], key: string, opts: InlineOpts, cur: HitCursor | null): ReactNode {
+  const { onTagClick } = opts
+  return list.map((n, i) => {
+    const k = `${key}-${i}`
+    if (n.kind === 'text') return <Fragment key={k}>{renderRanges(n.text, k, take(cur, n.text.length))}</Fragment>
+    if (n.kind === 'bold') return <strong key={k}>{renderParts(n.children, k, opts, cur)}</strong>
+    if (n.kind === 'tag') {
+      const text = `#${n.tag}`
+      const content = label(text, k, take(cur, text.length))
+      // タグ（Issue #229）。押せるときは、そのタグで絞り込む
+      return onTagClick
+        ? <button key={k} type="button" className="note-tag" aria-label={`タグ ${n.tag}`} onClick={() => onTagClick(n.tag)}>{content}</button>
+        : <span key={k} className="note-tag">{content}</span>
+    }
+    if (n.kind === 'book') return renderBook(n.title, k, opts.bookLinks, take(cur, `『${n.title}』`.length))
+    if (n.kind === 'page') {
+      const text = `p.${n.page}`
+      return <span key={k} className="note-page" aria-label={`${n.page}ページ`}>{label(text, k, take(cur, text.length))}</span>
+    }
+    return <mark key={k} className={`note-mark mark-${n.color}`}>{renderParts(n.children, k, opts, cur)}</mark>
+  })
 }
 
 function renderInline(list: Inline[], key: string, opts: InlineOpts): ReactNode {
-  const { onTagClick, highlight } = opts
-  return list.map((n, i) => {
-    const k = `${key}-${i}`
-    if (n.kind === 'text') return renderHit(n.text, k, highlight)
-    if (n.kind === 'bold') return <strong key={k}>{renderInline(n.children, k, opts)}</strong>
-    if (n.kind === 'tag') {
-      // タグ（Issue #229）。押せるときは、そのタグで絞り込む
-      return onTagClick
-        ? <button key={k} type="button" className="note-tag" aria-label={`タグ ${n.tag}`} onClick={() => onTagClick(n.tag)}>#{n.tag}</button>
-        : <span key={k} className="note-tag">#{n.tag}</span>
-    }
-    if (n.kind === 'book') return renderBook(n.title, k, opts.bookLinks)
-    if (n.kind === 'page') return <span key={k} className="note-page" aria-label={`${n.page}ページ`}>p.{n.page}</span>
-    return <mark key={k} className={`note-mark mark-${n.color}`}>{renderInline(n.children, k, opts)}</mark>
-  })
+  const words = opts.highlight
+  const cur = words?.length ? { pos: 0, ranges: hitRanges(inlineText(list), words) } : null
+  return renderParts(list, key, opts, cur)
 }
 
 interface Props {

@@ -153,4 +153,75 @@ describe('AllNotes: 本へのつながり（Issue #232）', () => {
     fireEvent.click(screen.getByRole('button', { name: '本『こころ』を開く' }))
     expect(onOpenBook).toHaveBeenCalledWith('b2', expect.anything())
   })
+
+describe('AllNotes（#272）', () => {
+  const many = () => Array.from({ length: 35 }, (_, i) => note(`n${i}`, `メモ ${i}`, { createdAt: T(10, 0, i) }))
+
+  it('前に打った言葉に戻しても、もっと見るで出した数はよみがえらない', () => {
+    const { container } = setup(many())
+    fireEvent.click(screen.getByRole('button', { name: 'もっと見る' }))
+    expect(cards(container)).toHaveLength(35)
+    type('メモ')
+    wait(200)
+    type('')
+    wait(200)
+    expect(cards(container)).toHaveLength(30)
+  })
+
+  it('末尾に空白を足しただけでは、30 件に戻さない', () => {
+    const { container } = setup(many())
+    type('メモ')
+    wait(200)
+    fireEvent.click(screen.getByRole('button', { name: 'もっと見る' }))
+    expect(cards(container)).toHaveLength(35)
+    type('メモ ')
+    wait(200)
+    expect(cards(container)).toHaveLength(35)
+  })
+
+  it('タグがなくなったら絞り込みも外れ、同じタグがまた出てもひとりでには効かない', () => {
+    const onOpenBook = vi.fn()
+    const notes = [note('a', 'x #名言'), note('b', 'y')]
+    const r = render(<AllNotes books={books} notes={notes} sessions={[]} onOpenBook={onOpenBook} />)
+    const bar = () => screen.getByRole('group', { name: 'メモの絞り込み' })
+    fireEvent.click(within(bar()).getByRole('button', { name: '#名言' }))
+    r.rerender(<AllNotes books={books} notes={[note('b', 'y')]} sessions={[]} onOpenBook={onOpenBook} />)
+    r.rerender(<AllNotes books={books} notes={notes} sessions={[]} onOpenBook={onOpenBook} />)
+    expect(within(bar()).getByRole('button', { name: 'すべて' })).toHaveAttribute('aria-pressed', 'true')
+    expect(cards(r.container)).toHaveLength(2)
+  })
+
+  it('メモの中の全角のタグを押しても、帯の同じタグで絞り込む', () => {
+    const { container } = setup([note('a', 'x #AI', { createdAt: T(11) }), note('b', 'y #ａｉ'), note('c', 'z')])
+    fireEvent.click(within(cards(container)[1] as HTMLElement).getByRole('button', { name: 'タグ ａｉ' }))
+    const bar = screen.getByRole('group', { name: 'メモの絞り込み' })
+    expect(within(bar).getByRole('button', { name: '#AI' })).toHaveAttribute('aria-pressed', 'true')
+    expect(cards(container)).toHaveLength(2)
+  })
+
+  it('変換が終わったときは、欄の文字を使う', () => {
+    setup([note('a', '海の話'), note('b', '山の話')])
+    const box = screen.getByRole('searchbox', { name: 'メモを探す' })
+    fireEvent.compositionStart(box)
+    fireEvent.change(box, { target: { value: '海' } })
+    fireEvent.compositionEnd(box)
+    wait(200)
+    expect(document.querySelectorAll('.all-note')).toHaveLength(1)
+  })
+
+  it('本を開くときに、いまのスクロールの位置を渡し、戻ったときに戻す', () => {
+    const root = document.createElement('div')
+    root.id = 'root'
+    document.body.appendChild(root)
+    root.scrollTop = 420
+    const { onOpenBook } = setup([note('a', 'x', { bookId: 'b2' })])
+    fireEvent.click(screen.getByRole('button', { name: 'こころ' }))
+    const memory = onOpenBook.mock.calls[0][1]
+    expect(memory.scrollTop).toBe(420)
+    root.scrollTop = 0
+    render(<AllNotes books={books} notes={[note('a', 'x', { bookId: 'b2' })]} sessions={[]} onOpenBook={vi.fn()} initial={memory} />)
+    expect(root.scrollTop).toBe(420)
+    root.remove()
+  })
+})
 })

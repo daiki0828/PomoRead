@@ -136,9 +136,19 @@ export function groupByDay(items: SearchItem[]): { day: string; items: SearchIte
   return groups
 }
 
-/** 使われている回数の多い順のタグ（表示用）。同じ回数なら出てきた順 */
+/**
+ * 使われている回数の多い順のタグ（表示用）。同じ回数なら出てきた順。
+ * 大きさや半角・全角だけが違うタグ（#AI と #ａｉ）は 1 つにまとめ、最初に出た書き方で出す（#272）
+ */
 export function allTags(items: SearchItem[]): string[] {
-  const count = new Map<string, number>()
-  for (const i of items) for (const t of i.rawTags) count.set(t, (count.get(t) ?? 0) + 1)
-  return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t)
+  const count = new Map<string, { label: string; n: number }>()
+  for (const i of items) {
+    i.rawTags.forEach((raw, j) => {
+      const key = i.tags[j]
+      const hit = count.get(key)
+      if (hit) hit.n += 1
+      else count.set(key, { label: raw, n: 1 })
+    })
+  }
+  return [...count.values()].sort((a, b) => b.n - a.n).map(t => t.label)
 }
