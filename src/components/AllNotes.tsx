@@ -1,10 +1,11 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { IconShare } from '@tabler/icons-react'
 import type { Book, ReadingNote, Session } from '../types'
 import NoteView, { type BookLinks } from './NoteView'
 import ExportSheet from './ExportSheet'
 import NoteShareSheet from './NoteShareSheet'
 import { createSearchIndex, searchNotes, parseQuery, groupByDay, allTags } from '../lib/noteSearch'
+import { normalize } from '../../supabase/functions/_shared/ndlBook'
 
 // すべての本の読書メモを、日付ごとに読み、言葉で探す（Issue #230）
 
@@ -13,8 +14,11 @@ const WAIT_MS = 200
 
 export type BarFilter = { kind: 'all' } | { kind: 'starred' } | { kind: 'tag'; tag: string }
 
-/** 本の詳しい画面から戻ったときに元に戻すための、探した言葉・絞り込み・出した数 */
-export type AllNotesMemory = { draft: string; filter: BarFilter; more: { key: string; count: number } }
+/** 本の詳しい画面から戻ったときに元に戻すための、探した言葉・絞り込み・出した数・スクロールの位置 */
+export type AllNotesMemory = { draft: string; filter: BarFilter; more: { key: string; count: number }; scrollTop?: number }
+
+/** 画面全体をスクロールする場所（index.css の #root） */
+const scroller = (): HTMLElement | null => document.getElementById('root')
 
 type Props = {
   books: Book[]
@@ -89,19 +93,33 @@ export default function AllNotes({ books, notes, sessions, onOpenBook, initial }
   // 詳しい画面から戻ったときのために、いまの状態を覚えておく（打つたびに描き直さないよう ref に置く）
   const memoryRef = useRef<AllNotesMemory>({ draft, filter, more })
   useEffect(() => { memoryRef.current = { draft, filter, more } }, [draft, filter, more])
-  const openBook = useCallback((bookId: string) => onOpenBook(bookId, memoryRef.current), [onOpenBook])
+  const openBook = useCallback((bookId: string) => onOpenBook(bookId, { ...memoryRef.current, scrollTop: scroller()?.scrollTop ?? 0 }), [onOpenBook])
+  // 戻ってきたときは、スクロールの位置も戻す（#272）
+  const initialScroll = useRef(initial?.scrollTop)
+  useLayoutEffect(() => {
+    const top = initialScroll.current
+    const el = scroller()
+    if (top !== undefined && el) el.scrollTop = top
+  }, [])
   const bookLinks = useMemo<BookLinks>(() => ({ books, onOpen: openBook }), [books, openBook])
 
   // 打っている間（draft だけが変わる間）は、探し直しも描き直しもしない
   const tags = useMemo(() => allTags(items), [items])
-  const active: BarFilter = filter.kind === 'tag' && !tags.includes(filter.tag) ? { kind: 'all' } : filter
+  // 帯のタグは、そろえた形で比べる（メモの中の #ａｉ を押しても、帯の #AI が選ばれるように。#272）
+  const tagOf = (t: string) => tags.find(x => normalize(x) === normalize(t)) ?? null
+  const filterTag = filter.kind === 'tag' ? tagOf(filter.tag) : null
+  // 絞っていたタグがなくなったら、絞り込みも外す（同じタグがまた出たときに、ひとりでに効かないように。#272）
+  if (filter.kind === 'tag' && filterTag === null && items.length > 0) setFilter({ kind: 'all' })
+  const active: BarFilter = filter.kind === 'tag' ? (filterTag === null ? { kind: 'all' } : { kind: 'tag', tag: filterTag }) : filter
   const activeTag = active.kind === 'tag' ? active.tag : null
   const parsed = useMemo(() => parseQuery(query), [query])
   const hits = useMemo(() => searchNotes(items, parsed, active.kind === 'starred', activeTag), [items, parsed, active.kind, activeTag])
   const onTagClick = useCallback((t: string) => setFilter({ kind: 'tag', tag: t }), [])
 
-  // 言葉や絞り込みを変えたら 30 件に戻す
-  const filterKey = `${query}\u0000${active.kind}\u0000${active.kind === 'tag' ? active.tag : ''}`
+  // 言葉や絞り込みを変えたら 30 件に戻す。打った文字ではなく分けた言葉で比べる（空白を足しただけでは戻さない。#272）
+  const filterKey = JSON.stringify([parsed.words, parsed.tags, active.kind, activeTag === null ? '' : normalize(activeTag)])
+  // 前の言葉に戻したときに、前に出した数がよみがえらないよう、変わったら覚えていた数を捨てる
+  if (more.key !== filterKey && more.count !== PAGE_SIZE) setMore({ key: filterKey, count: PAGE_SIZE })
   const limit = more.key === filterKey ? more.count : PAGE_SIZE
   const shown = hits.slice(0, limit)
 
@@ -120,7 +138,7 @@ export default function AllNotes({ books, notes, sessions, onOpenBook, initial }
         value={draft}
         onChange={e => setDraft(e.target.value)}
         onCompositionStart={() => setComposing(true)}
-        onCompositionEnd={e => { setComposing(false); setDraft((e.target as HTMLInputElement).value) }}
+        onCompositionEnd={e => { setComposing(false); setDraft(e.currentTarget.value) }}
       />
       <div className="all-notes-tools">
         <button type="button" className="notebook-export" disabled={hits.length === 0} onClick={() => setExporting(true)}>書き出す</button>
