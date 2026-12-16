@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // 本物の supabase と同じく、await（then）されたときに初めて結果を返す偽物。
 // 呼ばれた順に [テーブル, 操作, 引数] を calls に残す
-type Result = { data?: unknown; error: { message: string } | null }
+type Result = { data?: unknown; error: { message: string; code?: string } | null }
 const calls: [string, string, unknown[]][] = []
 let failOn: string | null = null // 'books.delete' のように、失敗させる操作
+let failCode: string | undefined // 失敗させるときのエラーの番号（'23505' など）
 let user: { id: string } | null = { id: 'u1' }
 let rows: Record<string, unknown[]> = {} // 読み込み（select）で返す行
 const invokeMock = vi.fn()
@@ -13,7 +14,7 @@ function builder(table: string) {
   let op = 'select'
   let single = false
   const b: Record<string, unknown> = {}
-  for (const name of ['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'is', 'order', 'range', 'maybeSingle']) {
+  for (const name of ['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'is', 'order', 'range', 'limit', 'maybeSingle']) {
     b[name] = (...args: unknown[]) => {
       if (['select', 'insert', 'upsert', 'update', 'delete'].includes(name)) op = name
       if (name === 'maybeSingle') single = true
@@ -24,7 +25,7 @@ function builder(table: string) {
   // 本物と同じく await されたときに結果を返すため、わざと then を持たせる
   // oxlint-disable-next-line unicorn/no-thenable
   b.then = (resolve: (r: Result) => unknown) =>
-    resolve(failOn === `${table}.${op}` ? { data: null, error: { message: 'Failed to fetch' } } : { data: single ? ((rows[table] ?? [])[0] ?? null) : (rows[table] ?? []), error: null })
+    resolve(failOn === `${table}.${op}` ? { data: null, error: { message: failCode === '23505' ? 'duplicate key value violates unique constraint "suggest_books_isbn_key_unique"' : 'Failed to fetch', code: failCode } } : { data: single ? ((rows[table] ?? [])[0] ?? null) : (rows[table] ?? []), error: null })
   return b
 }
 
@@ -40,7 +41,7 @@ vi.mock('../lib/supabase', () => ({
 const readingForMock = vi.hoisted(() => vi.fn((_s: string): Promise<string | undefined> => Promise.resolve(undefined)))
 vi.mock('../lib/japanese', () => ({ readingFor: (s: string) => readingForMock(s) }))
 
-import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getUserSettings, saveUserSettings, getReadingNotes, saveReadingNote, deleteReadingNote, registerSuggestBook, searchNdlViaServer } from '../lib/db'
+import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getUserSettings, saveUserSettings, getReadingNotes, saveReadingNote, deleteReadingNote, registerSuggestBook, searchNdlViaServer, addSuggestBook, updateSuggestBook } from '../lib/db'
 import type { AdminAction, ReadingNote, Session } from '../types'
 
 const session: Session = { id: 's1', bookId: 'b1', bookTitle: '本', date: '2026-12-09', duration: 1500 }
@@ -369,6 +370,42 @@ describe('registerSuggestBook（Issue #234）', () => {
     invokeMock.mockResolvedValue({ data: null, error: { name: 'FunctionsHttpError', message: 'Edge Function returned a non-2xx status code', context: new Response('{}', { status: 400 }) } })
     await registerSuggestBook(book)
     expect(calls.some(([t, op]) => t === 'suggest_books' && op === 'insert')).toBe(false)
+  })
+})
+
+describe('addSuggestBook — 重ならないように入れる（Issue #250）', () => {
+  const book = { title: '博士の本棚', author: '小川洋子', publisher: '新潮社', totalPages: 253, genre: 'その他', isbn: '4-10-101305-0' }
+  beforeEach(() => { calls.length = 0; failOn = null; failCode = undefined; rows = {} })
+  afterEach(() => { failOn = null; failCode = undefined })
+
+  it('13 桁にそろえた ISBN が同じ本がもうあれば、入れない', async () => {
+    rows = { suggest_books: [{ id: 'x' }] }
+    await addSuggestBook(book)
+    expect(calls).toContainEqual(['suggest_books', 'eq', ['isbn_key', '9784101013053']])
+    expect(calls.some(([t, op]) => t === 'suggest_books' && op === 'insert')).toBe(false)
+  })
+
+  it('同じ本が 2 行あっても、入れ直さない', async () => {
+    rows = { suggest_books: [{ id: 'x' }, { id: 'y' }] }
+    await addSuggestBook({ ...book, isbn: undefined })
+    expect(calls.some(([t, op]) => t === 'suggest_books' && op === 'insert')).toBe(false)
+  })
+
+  it('入れるときに同じ ISBN の決まりに当たっても、失敗にしない', async () => {
+    failOn = 'suggest_books.insert'
+    failCode = '23505'
+    await expect(addSuggestBook(book)).resolves.toBeUndefined()
+  })
+
+  it('管理の画面で直した ISBN が、ほかの本と同じなら分かる言葉で知らせる', async () => {
+    failOn = 'suggest_books.update'
+    failCode = '23505'
+    await expect(updateSuggestBook({ ...book, id: 's1' })).rejects.toThrow('同じ ISBN の本がもうあります')
+  })
+
+  it('ほかの失敗は、これまでどおり知らせる', async () => {
+    failOn = 'suggest_books.insert'
+    await expect(addSuggestBook(book)).rejects.toThrow('Failed to fetch')
   })
 })
 

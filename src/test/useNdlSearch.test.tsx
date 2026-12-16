@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useNdlSearch } from '../hooks/useNdlSearch'
-import { resetNdlClientForTest, NDL_DEBOUNCE_MS, fetchNdlBooks } from '../lib/ndlClient'
-import { NDL_RSS_HAKASE, xmlResponse } from './fixtures/ndlRss'
+import { resetNdlClientForTest, NDL_DEBOUNCE_MS, NDL_RETRY_MS, fetchNdlBooks } from '../lib/ndlClient'
+import { NDL_RSS_HAKASE, NDL_ERROR_429, xmlResponse } from './fixtures/ndlRss'
 
 const fetchMock = vi.fn()
 const serverMock = vi.fn()
@@ -123,5 +123,36 @@ describe('useNdlSearch — 覚えた結果はすぐ出す（Issue #250）', () =
     act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS * 2) })
     await flush()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('useNdlSearch — 混んでいて休んでいる間（Issue #250）', () => {
+  // 直接たずねて 2 回とも断られると、30 秒休む
+  const rest = async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(xmlResponse(NDL_ERROR_429, 429)))
+    const p = fetchNdlBooks({ title: 'やすみ', author: '' })
+    await act(async () => { await vi.advanceTimersByTimeAsync(NDL_RETRY_MS) })
+    expect((await p).status).toBe('busy')
+    fetchMock.mockClear()
+  }
+
+  it('ログインしていないときは、0.8 秒待たずに、すぐ「混んでいる」を返し、たずねない', async () => {
+    await rest()
+    const { result } = renderHook(() => useNdlSearch('はかせ', '', true))
+    expect(result.current.status).toBe('busy')
+    expect(result.current.loading).toBe(false)
+    act(() => { vi.advanceTimersByTime(NDL_DEBOUNCE_MS * 2) })
+    await flush()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('ログインしているときは、貯めた答えだけを 0.3 秒でサーバーに聞く', async () => {
+    await rest()
+    serverMock.mockReset().mockResolvedValue({ status: 'ok', books: [{ title: '貯めた本', author: '', publisher: '' }] })
+    const { result } = renderHook(() => useNdlSearch('はかせ', '', true, true))
+    act(() => { vi.advanceTimersByTime(300) })
+    await flush()
+    expect(serverMock).toHaveBeenCalledWith({ title: 'はかせ', author: '' }, expect.anything(), { cacheOnly: true })
+    expect(result.current.books[0].title).toBe('貯めた本')
   })
 })

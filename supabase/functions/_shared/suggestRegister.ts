@@ -61,7 +61,24 @@ export function validateInput(x: unknown): RegisterInput | null {
     if (v === null) return null
     if (v !== undefined) out[key] = v
   }
+  // 13 桁や 10 桁に読めない ISBN は捨てる（Issue #250。本そのものは受け取る）
+  if (out.isbn !== undefined && !isbnKey(out.isbn)) delete out.isbn
   return out
+}
+
+/** ISBN の一意の決まり（索引 suggest_books_isbn_key_unique）に当たった失敗なら true（Issue #250） */
+export function isIsbnConflict(error: { code?: string; message?: string } | null | undefined): boolean {
+  return error?.code === '23505' && (error.message ?? '').includes('suggest_books_isbn_key_unique')
+}
+
+/**
+ * 「同じ本」を探すための、そろえたタイトル（副題を除く）の前方一致の形（Issue #250）。列 title_key に like で使う。
+ * % と _ と \ は文字として扱い、PostgREST が何にでも合う印として扱う * より後ろは使わない。何も残らなければ null
+ */
+export function titleKeyPrefix(title: string): string | null {
+  const key = normalize(mainTitle(title)).split('*')[0]
+  if (!key) return null
+  return key.replace(/[\\%_]/g, c => `\\${c}`)
 }
 
 type Checked = Pick<RegisterInput, 'title' | 'author' | 'publisher' | 'totalPages' | 'isbn'>
@@ -132,7 +149,7 @@ export function buildInsertRow(input: RegisterInput, record: NdlBook | undefined
     author: input.author,
     publisher: input.publisher,
     total_pages: input.totalPages,
-    isbn: isbnKey(input.isbn) ?? input.isbn ?? null,
+    isbn: isbnKey(input.isbn) ?? null,
     ccode: input.ccode ?? null,
     catalog_number: input.catalogNumber ?? null,
     ndc: input.ndc ?? null,

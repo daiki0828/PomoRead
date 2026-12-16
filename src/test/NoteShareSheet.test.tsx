@@ -69,6 +69,46 @@ describe('読書メモを画像で共有する', () => {
     expect(Array.from((screen.getByRole('textbox', { name: '一言' }) as HTMLTextAreaElement).value)).toHaveLength(60)
   })
 
+  it('60 文字を超えて貼り付けても、前からある言葉は消さず、貼った分を切ってその後ろにカーソルを置く（#280）', () => {
+    render(<NoteShareSheet book={book} note={note('本文')} onClose={() => {}} />)
+    const box = screen.getByRole('textbox', { name: '一言' }) as HTMLTextAreaElement
+    fireEvent.change(box, { target: { value: 'い'.repeat(58) } })
+    fireEvent.change(box, { target: { value: 'ABCD' + 'い'.repeat(58), selectionStart: 4, selectionEnd: 4 } })
+    expect(box.value).toBe('AB' + 'い'.repeat(58))
+    expect(box.selectionEnd).toBe(2)
+  })
+
+  it('一言の欄に、あと何文字書けるかを出す（#280）', () => {
+    render(<NoteShareSheet book={book} note={note('本文')} onClose={() => {}} />)
+    fireEvent.change(screen.getByRole('textbox', { name: '一言' }), { target: { value: 'あ'.repeat(55) } })
+    expect(screen.getByText('あと 5 文字')).toBeInTheDocument()
+  })
+
+  it('一言に改行は入れず、空白 1 つにする（#280）', () => {
+    render(<NoteShareSheet book={book} note={note('本文')} onClose={() => {}} />)
+    const box = screen.getByRole('textbox', { name: '一言' })
+    fireEvent.change(box, { target: { value: 'あ\n\n\nい' } })
+    expect(box).toHaveValue('あ い')
+  })
+
+  it('画像を作れなかった知らせは、次に作れたら消す（#280）', async () => {
+    drawNoteImage.mockRejectedValueOnce(new Error('x'))
+    render(<NoteShareSheet book={book} note={note('ひとこと')} onClose={() => {}} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('画像を作れませんでした')
+    fireEvent.change(screen.getByRole('textbox', { name: '一言' }), { target: { value: 'ふたこと' } })
+    await screen.findByAltText('共有する画像の見本')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('一言の終わりの空白だけを変えても、画像を作り直さない（#280）', async () => {
+    render(<NoteShareSheet book={book} note={note('ひとこと')} onClose={() => {}} />)
+    await screen.findByAltText('共有する画像の見本')
+    const calls = drawNoteImage.mock.calls.length
+    fireEvent.change(screen.getByRole('textbox', { name: '一言' }), { target: { value: 'ひとこと ' } })
+    await new Promise(r => setTimeout(r, 400))
+    expect(drawNoteImage.mock.calls.length).toBe(calls)
+  })
+
   it('引用を共有すると「より」の付いた文を渡す', async () => {
     render(<NoteShareSheet book={book} note={note('> 言葉')} onClose={() => {}} />)
     await screen.findByAltText('共有する画像の見本')
