@@ -141,3 +141,47 @@ describe('本へのつながり（Issue #232）', () => {
     expect(noteBodyToMarkdown('[[夜と霧', 'notion')).toBe('[[夜と霧')
   })
 })
+
+describe('書き出しの細かい点（#276）', () => {
+  it('iPhone の曲がった引用符のマーカーも置き換える', () => {
+    expect(noteBodyToMarkdown('=={“red”}赤==', 'obsidian')).toBe('==赤==')
+    expect(noteBodyToMarkdown('=={”blue”}青==', 'notion')).toBe('**青**')
+  })
+  it('Notion: 内側の空白は太字の外に出し、中の太字の記号は外し、2 行にまたがるマーカーは行ごとに太字にする', () => {
+    expect(noteBodyToMarkdown('a== x ==b', 'notion')).toBe('a **x** b')
+    expect(noteBodyToMarkdown('==**大事**な所==', 'notion')).toBe('**大事な所**')
+    expect(noteBodyToMarkdown('==一行目\n二行目==', 'notion')).toBe('**一行目**\n**二行目**')
+    expect(noteBodyToMarkdown('==一行目\n二行目==', 'obsidian')).toBe('==一行目==\n==二行目==')
+  })
+  it('アプリで見出しにならない #### 以上の行は、書き出しでも見出しにしない', () => {
+    expect(noteBodyToMarkdown('#### 小さい', 'obsidian')).toBe('\\#### 小さい')
+    expect(noteBodyToMarkdown('###### x', 'notion')).toBe('\\###### x')
+  })
+  it('日時が読めないメモは、日付を出さない', () => {
+    const { text } = exportNotes([book('b1', 'こころ')], [note('a', 'x', { createdAt: 'こわれた', page: 3 })], [], 'notion', NOW)
+    expect(text).not.toContain('1970')
+    expect(text).toContain('## p.3')
+  })
+  it('プロパティの題名の DEL・C1 制御文字・U+FEFF・行区切りを \\uXXXX にする', () => {
+    const { files } = exportNotes([book('b1', 'a\u007fb\u0085c\ufeffd\u2028e')], [note('a', 'x')], [], 'obsidian', NOW)
+    expect(files[0].text).toContain('title: "a\\u007fb\\u0085c\\ufeffd\\u2028e"')
+  })
+})
+
+describe('safeFileName（#276）', () => {
+  it('. で始まる名前は隠しファイルにならないよう前の . を外す', () => {
+    expect(safeFileName('.hack')).toBe('hack')
+    expect(safeFileName('...')).toBe('notes')
+  })
+  it('Windows の予約名には _ を付ける', () => {
+    expect(safeFileName('CON')).toBe('_CON')
+    expect(safeFileName('nul')).toBe('_nul')
+    expect(safeFileName('com1.txt')).toBe('_com1.txt')
+    expect(safeFileName('CONSOLE')).toBe('CONSOLE')
+  })
+  it('Obsidian のリンクを壊す # ^ [ ] | と制御文字を - にし、終わりの . と空白を外す', () => {
+    expect(safeFileName('a#b^c[d]e|f')).toBe('a-b-c-d-e-f')
+    expect(safeFileName('a\u0001b\u007fc')).toBe('a-b-c')
+    expect(safeFileName('題名. ')).toBe('題名')
+  })
+})
