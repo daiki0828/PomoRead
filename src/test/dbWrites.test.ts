@@ -25,7 +25,7 @@ function builder(table: string) {
   // 本物と同じく await されたときに結果を返すため、わざと then を持たせる
   // oxlint-disable-next-line unicorn/no-thenable
   b.then = (resolve: (r: Result) => unknown) =>
-    resolve(failOn === `${table}.${op}` ? { data: null, error: { message: 'Failed to fetch', code: failCode } } : { data: single ? ((rows[table] ?? [])[0] ?? null) : (rows[table] ?? []), error: null })
+    resolve(failOn === `${table}.${op}` ? { data: null, error: { message: failCode === '23505' ? 'duplicate key value violates unique constraint "suggest_books_isbn_key_unique"' : 'Failed to fetch', code: failCode } } : { data: single ? ((rows[table] ?? [])[0] ?? null) : (rows[table] ?? []), error: null })
   return b
 }
 
@@ -41,7 +41,7 @@ vi.mock('../lib/supabase', () => ({
 const readingForMock = vi.hoisted(() => vi.fn((_s: string): Promise<string | undefined> => Promise.resolve(undefined)))
 vi.mock('../lib/japanese', () => ({ readingFor: (s: string) => readingForMock(s) }))
 
-import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getUserSettings, saveUserSettings, getReadingNotes, saveReadingNote, deleteReadingNote, registerSuggestBook, searchNdlViaServer, addSuggestBook } from '../lib/db'
+import { saveSession, getSessions, usedLocalFallback, resetLocalFallback, deleteBook, updateUserRole, updateUserBanned, revertAdminAction, deleteSuggestBook, logAdminAction, getUserSettings, saveUserSettings, getReadingNotes, saveReadingNote, deleteReadingNote, registerSuggestBook, searchNdlViaServer, addSuggestBook, updateSuggestBook } from '../lib/db'
 import type { AdminAction, ReadingNote, Session } from '../types'
 
 const session: Session = { id: 's1', bookId: 'b1', bookTitle: '本', date: '2026-12-09', duration: 1500 }
@@ -395,6 +395,12 @@ describe('addSuggestBook — 重ならないように入れる（Issue #250）',
     failOn = 'suggest_books.insert'
     failCode = '23505'
     await expect(addSuggestBook(book)).resolves.toBeUndefined()
+  })
+
+  it('管理の画面で直した ISBN が、ほかの本と同じなら分かる言葉で知らせる', async () => {
+    failOn = 'suggest_books.update'
+    failCode = '23505'
+    await expect(updateSuggestBook({ ...book, id: 's1' })).rejects.toThrow('同じ ISBN の本がもうあります')
   })
 
   it('ほかの失敗は、これまでどおり知らせる', async () => {

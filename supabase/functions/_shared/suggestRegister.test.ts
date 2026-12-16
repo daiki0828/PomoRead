@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { validateInput, titleKeyPrefix, matchesNdl, decideRegistration, buildInsertRow, buildPromoteUpdate, type RegisterInput, type ExistingRow } from './suggestRegister.ts'
+import { validateInput, titleKeyPrefix, isIsbnConflict, matchesNdl, decideRegistration, buildInsertRow, buildPromoteUpdate, type RegisterInput, type ExistingRow } from './suggestRegister.ts'
 import type { NdlBook } from './ndlBook.ts'
 
 const ndl: NdlBook = { title: '博士の本棚', titleReading: 'はかせのほんだな', author: '小川洋子', publisher: '新潮社', totalPages: 253, isbn: '978-4-10-401305-0', year: 2007 }
@@ -133,5 +133,14 @@ describe('titleKeyPrefix（Issue #250）', () => {
   it('何も残らなければ null', () => {
     expect(titleKeyPrefix('*')).toBeNull()
     expect(titleKeyPrefix('   ')).toBeNull()
+  })
+})
+
+describe('isIsbnConflict（Issue #250）', () => {
+  it('ISBN の一意の決まりに当たったときだけ true', () => {
+    expect(isIsbnConflict({ code: '23505', message: 'duplicate key value violates unique constraint "suggest_books_isbn_key_unique"' })).toBe(true)
+    expect(isIsbnConflict({ code: '23505', message: 'duplicate key value violates unique constraint "suggest_books_pkey"' })).toBe(false)
+    expect(isIsbnConflict({ code: '42501', message: 'suggest_books_isbn_key_unique' })).toBe(false)
+    expect(isIsbnConflict(null)).toBe(false)
   })
 })

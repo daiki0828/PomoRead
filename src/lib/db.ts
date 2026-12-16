@@ -5,6 +5,7 @@ import { getBooks as lsGetBooks, saveBooks as lsSaveBooks, getSessions as lsGetS
 import { supabase } from './supabase'
 import { readingFor } from './japanese'
 import { isbnKey, type NdlBook } from '../../supabase/functions/_shared/ndlBook.ts'
+import { isIsbnConflict } from '../../supabase/functions/_shared/suggestRegister.ts'
 import type { NdlQuery, NdlResult } from './ndlClient'
 
 // ---- DB row types ----
@@ -619,7 +620,7 @@ export async function addSuggestBook(book: Omit<SuggestBookDB, 'id'>): Promise<v
     ndc: book.ndc || null,
   })
   // 同じ ISBN の本が、確かめたあとに入っていた（一意の決まりに当たった）: もうあるので失敗にしない
-  if (error?.code === '23505') return
+  if (isIsbnConflict(error)) return
   if (error) throw new Error(error.message)
 }
 
@@ -670,6 +671,7 @@ export async function updateSuggestBook(book: SuggestBookDB): Promise<void> {
     catalog_number: book.catalogNumber || null,
     ndc: book.ndc || null,
   }).eq('id', book.id)
+  if (isIsbnConflict(error)) throw new Error('同じ ISBN の本がもうあります')
   if (error) throw new Error(error.message)
 }
 

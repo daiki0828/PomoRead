@@ -66,6 +66,11 @@ export function validateInput(x: unknown): RegisterInput | null {
   return out
 }
 
+/** ISBN の一意の決まり（索引 suggest_books_isbn_key_unique）に当たった失敗なら true（Issue #250） */
+export function isIsbnConflict(error: { code?: string; message?: string } | null | undefined): boolean {
+  return error?.code === '23505' && (error.message ?? '').includes('suggest_books_isbn_key_unique')
+}
+
 /**
  * 「同じ本」を探すための、そろえたタイトル（副題を除く）の前方一致の形（Issue #250）。列 title_key に like で使う。
  * % と _ と \ は文字として扱い、PostgREST が何にでも合う印として扱う * より後ろは使わない。何も残らなければ null
