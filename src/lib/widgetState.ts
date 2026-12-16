@@ -12,6 +12,8 @@ export interface TimerSnapshot {
   pausedLeftMs: number | null
   selectedBookId: string | null
   dailyGoal: number
+  /** いまのフェーズの全体の長さ（ミリ秒。集中は延長を含む）。ウィジェットの円に使う */
+  totalMs: number
 }
 
 export interface WidgetState {
@@ -23,6 +25,8 @@ export interface WidgetState {
   paused: boolean
   endAt: number | null
   pausedLeftMs: number | null
+  /** いまのフェーズの全体の長さ（ミリ秒）。止まっているとき（idle）は null */
+  totalMs: number | null
 }
 
 /** 目標を決めていないときに、ウィジェットで使う目標 */
@@ -51,9 +55,9 @@ export function buildWidgetState(snap: TimerSnapshot, books: Book[], sessions: S
     goal: snap.dailyGoal > 0 ? snap.dailyGoal : DEFAULT_GOAL,
     book: b ? { id: b.id, title: b.title.trim() } : null,
   }
-  if (snap.running) return { ...base, phase: snap.phase, paused: false, endAt: snap.endAt, pausedLeftMs: null }
-  if (snap.pausedLeftMs !== null) return { ...base, phase: snap.phase, paused: true, endAt: null, pausedLeftMs: snap.pausedLeftMs }
-  return { ...base, phase: 'idle', paused: false, endAt: null, pausedLeftMs: null }
+  if (snap.running) return { ...base, phase: snap.phase, paused: false, endAt: snap.endAt, pausedLeftMs: null, totalMs: snap.totalMs }
+  if (snap.pausedLeftMs !== null) return { ...base, phase: snap.phase, paused: true, endAt: null, pausedLeftMs: snap.pausedLeftMs, totalMs: snap.totalMs }
+  return { ...base, phase: 'idle', paused: false, endAt: null, pausedLeftMs: null, totalMs: null }
 }
 
 export type WidgetLink = { kind: 'timer' } | { kind: 'start'; bookId: string }

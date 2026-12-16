@@ -14,7 +14,7 @@ interface Options {
   snapshot: TimerSnapshot | null
 }
 
-const IDLE: TimerSnapshot = { phase: 'focus', running: false, endAt: null, pausedLeftMs: null, selectedBookId: null, dailyGoal: 0 }
+const IDLE: TimerSnapshot = { phase: 'focus', running: false, endAt: null, pausedLeftMs: null, selectedBookId: null, dailyGoal: 0, totalMs: 25 * 60 * 1000 }
 
 /**
  * ホーム画面のウィジェット（Issue #320）に、今日の回数・目標・前の本・タイマーの様子を書く。

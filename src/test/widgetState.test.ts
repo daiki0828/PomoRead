@@ -8,7 +8,7 @@ const book = (id: string, title: string, status: Book['status'] = 'reading'): Bo
   ({ id, title, author: 'A', totalPages: 100, currentPage: 0, genre: '小説', status, sessions: 0, createdAt: '2026-12-01' } as Book)
 const ses = (id: string, bookId: string, date: string, endedAt?: string): Session =>
   ({ id, bookId, bookTitle: '', date, duration: 25, ...(endedAt ? { endedAt } : {}) })
-const idle: TimerSnapshot = { phase: 'focus', running: false, endAt: null, pausedLeftMs: null, selectedBookId: null, dailyGoal: 0 }
+const idle: TimerSnapshot = { phase: 'focus', running: false, endAt: null, pausedLeftMs: null, selectedBookId: null, dailyGoal: 0, totalMs: 25 * 60 * 1000 }
 const TODAY = '2026-12-16'
 
 describe('buildWidgetState', () => {
@@ -36,6 +36,13 @@ describe('buildWidgetState', () => {
   it('動いていれば、フェーズと終わる時刻', () => {
     const s = buildWidgetState({ ...idle, phase: 'break', running: true, endAt: 1000 }, [], [], TODAY)
     expect(s).toMatchObject({ phase: 'break', paused: false, endAt: 1000, pausedLeftMs: null })
+  })
+  it('動いている・一時停止中は全体の長さを渡し、止まっているときは null', () => {
+    const run = buildWidgetState({ ...idle, running: true, endAt: 1000, totalMs: 30 * 60 * 1000 }, [], [], TODAY)
+    expect(run.totalMs).toBe(30 * 60 * 1000)
+    const paused = buildWidgetState({ ...idle, pausedLeftMs: 5000, totalMs: 5 * 60 * 1000 }, [], [], TODAY)
+    expect(paused.totalMs).toBe(5 * 60 * 1000)
+    expect(buildWidgetState(idle, [], [], TODAY).totalMs).toBeNull()
   })
   it('一時停止中は、フェーズと残りを出し、終わる時刻は空', () => {
     const s = buildWidgetState({ ...idle, phase: 'focus', running: false, pausedLeftMs: 60000 }, [], [], TODAY)

@@ -835,6 +835,21 @@ describe('TimerTab とホーム画面のウィジェット（Issue #320）', () 
     expect(screen.getByRole('button', { name: /スタート/ })).toBeInTheDocument()
   })
 
+  it('全体の長さを渡し、＋5分で延びた長さを渡し直す', () => {
+    const { onSnapshot, request } = setup()
+    request({ bookId: 'b1', nonce: Date.now() })
+    expect(last(onSnapshot)).toMatchObject({ totalMs: 25 * 60 * 1000 })
+    fireEvent.click(screen.getByRole('button', { name: '集中を5分延長' }))
+    expect(last(onSnapshot)).toMatchObject({ totalMs: 30 * 60 * 1000 })
+  })
+
+  it('休憩に入ったら、休憩の長さを渡す', () => {
+    const { onSnapshot, request } = setup()
+    request({ bookId: 'b1', nonce: Date.now() })
+    jumpAndReturn(26 * 60 * 1000)
+    expect(last(onSnapshot)).toMatchObject({ phase: 'break', totalMs: 5 * 60 * 1000 })
+  })
+
   it('裏にいる間に休憩まで終わったら、次の集中の終わりの時刻を渡す', () => {
     const { onSnapshot, request } = setup()
     request({ bookId: 'b1', nonce: Date.now() })

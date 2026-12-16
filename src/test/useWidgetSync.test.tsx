@@ -21,7 +21,7 @@ import { useWidgetSync } from '../hooks/useWidgetSync'
 
 const book = { id: 'b1', title: '夜と霧', author: 'A', totalPages: 100, currentPage: 0, genre: '小説', status: 'reading', sessions: 0, createdAt: '2026-12-01' } as Book
 const ses = (date: string): Session => ({ id: date, bookId: 'b1', bookTitle: '', date, duration: 25 })
-const snap: TimerSnapshot = { phase: 'focus', running: false, endAt: null, pausedLeftMs: null, selectedBookId: null, dailyGoal: 0 }
+const snap: TimerSnapshot = { phase: 'focus', running: false, endAt: null, pausedLeftMs: null, selectedBookId: null, dailyGoal: 0, totalMs: 25 * 60 * 1000 }
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
