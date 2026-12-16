@@ -36,7 +36,7 @@ type CardProps = {
   highlight: string[] | undefined
   onOpenBook: (bookId: string) => void
   onTagClick: (tag: string) => void
-  onShare: (note: ReadingNote) => void
+  onShare: (note: ReadingNote, book: Book) => void
   /** メモの [[本の名前]] を押せるようにする（Issue #232） */
   bookLinks: BookLinks
 }
@@ -52,7 +52,7 @@ const NoteCard = memo(function NoteCard({ note, book, page, highlight, onOpenBoo
           {page !== undefined && page !== null && ` ・ p.${page}`}
           {note.starred && <span aria-label="お気に入り"> ★</span>}
         </span>
-        <button type="button" className="btn-ghost all-note-share" aria-label="共有" onClick={() => onShare(note)}><IconShare size={16} /></button>
+        <button type="button" className="btn-ghost all-note-share" aria-label={`『${book.title}』のメモを共有`} onClick={() => onShare(note, book)}><IconShare size={16} /></button>
       </div>
       <NoteView body={note.body} highlight={highlight} onTagClick={onTagClick} bookLinks={bookLinks} />
     </article>
@@ -76,8 +76,9 @@ export default function AllNotes({ books, notes, sessions, onOpenBook, initial }
   const [query, setQuery] = useState(initial?.draft ?? '')
   const [filter, setFilter] = useState<BarFilter>(initial?.filter ?? { kind: 'all' })
   const [exporting, setExporting] = useState(false)
-  const [sharing, setSharing] = useState<ReadingNote | null>(null)
-  const sharingBook = sharing ? books.find(b => b.id === sharing.bookId) : undefined
+  // 共有するメモと、そのカードの本（探し直さない。#280）
+  const [sharing, setSharing] = useState<{ note: ReadingNote; book: Book } | null>(null)
+  const handleShare = useCallback((note: ReadingNote, book: Book) => setSharing({ note, book }), [])
   const [more, setMore] = useState(initial?.more ?? { key: '', count: PAGE_SIZE })
   // 下ごしらえを作る関数は 1 回だけ作り、メモや本が変わったときに呼ぶ（変わらないメモは使い回す）
   const [index] = useState(() => createSearchIndex())
@@ -144,7 +145,7 @@ export default function AllNotes({ books, notes, sessions, onOpenBook, initial }
         <button type="button" className="notebook-export" disabled={hits.length === 0} onClick={() => setExporting(true)}>書き出す</button>
       </div>
       {exporting && <ExportSheet books={books} notes={hits.map(h => h.note)} sessions={sessions} onClose={() => setExporting(false)} />}
-      {sharing && sharingBook && <NoteShareSheet note={sharing} book={sharingBook} onClose={() => setSharing(null)} />}
+      {sharing && <NoteShareSheet note={sharing.note} book={sharing.book} onClose={() => setSharing(null)} />}
       {items.length > 0 && (
         <div className="notebook-filters" role="group" aria-label="メモの絞り込み">
           <button type="button" aria-pressed={active.kind === 'all'} onClick={() => setFilter({ kind: 'all' })}>すべて</button>
@@ -165,7 +166,7 @@ export default function AllNotes({ books, notes, sessions, onOpenBook, initial }
             <section key={g.day} className="all-notes-day">
               <h3>{dayLabel(g.day)}</h3>
               {g.items.map(({ note, book }) => (
-                <NoteCard key={note.id} note={note} book={book} page={pageOf(note)} highlight={highlight} onOpenBook={openBook} onTagClick={onTagClick} onShare={setSharing} bookLinks={bookLinks} />
+                <NoteCard key={note.id} note={note} book={book} page={pageOf(note)} highlight={highlight} onOpenBook={openBook} onTagClick={onTagClick} onShare={handleShare} bookLinks={bookLinks} />
               ))}
             </section>
           ))}

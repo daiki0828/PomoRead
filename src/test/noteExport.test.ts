@@ -136,6 +136,19 @@ describe('本へのつながり（Issue #232）', () => {
   it('Notion は『名前』', () => {
     expect(noteBodyToMarkdown('→[[夜と霧]]', 'notion')).toBe('→『夜と霧』')
   })
+  it('入れ子の [[a [[b]] は、アプリと同じく内側の b だけをつなぐ（#317）', () => {
+    expect(noteBodyToMarkdown('[[a [[夜と霧]]', 'notion')).toBe('[[a 『夜と霧』')
+    expect(noteBodyToMarkdown('[[a [[夜と霧]]', 'obsidian')).toBe('[[a [[夜と霧]]')
+  })
+  it('Obsidian で、大文字・小文字だけ違う名前の本は、書き出したファイルの名前でつなぐ（#317）', () => {
+    const r = exportNotes([book('b1', 'Abc'), book('b2', 'abc')], [
+      note('n1', 'A のメモ', { bookId: 'b1', createdAt: '2026-12-10T03:00:00.000Z' }),
+      note('n2', '→[[abc]] と [[Abc]]', { bookId: 'b2', createdAt: '2026-12-11T03:00:00.000Z' }),
+    ], [], 'obsidian', NOW)
+    expect(r.files.map(f => f.name)).toEqual(['abc.md', 'Abc (2).md'])
+    const b2 = r.files.find(f => f.name === 'abc.md')!.text
+    expect(b2).toContain('→[[abc]] と [[Abc (2)|Abc]]')
+  })
   it('閉じない [[ はどちらでもそのまま', () => {
     expect(noteBodyToMarkdown('[[夜と霧', 'obsidian')).toBe('[[夜と霧')
     expect(noteBodyToMarkdown('[[夜と霧', 'notion')).toBe('[[夜と霧')
