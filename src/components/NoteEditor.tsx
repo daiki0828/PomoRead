@@ -49,12 +49,13 @@ export default function NoteEditor({ value, onChange, placeholder, autoFocus, la
   const [menu, setMenu] = useState<'none' | 'mark' | 'more' | 'quote' | 'book'>('none')
   // 引用のページの欄（Issue #229）。欄を開いたときの選択を覚えておき、「入れる」でその位置に引用を入れる
   const [quotePage, setQuotePage] = useState('')
-  const quoteSel = useRef<{ start: number; end: number } | null>(null)
+  // 欄を開いたときの選択と本文。開いている間に本文が変わったら、覚えた位置は使わずに、いまの選択に入れる（#271）
+  const quoteSel = useRef<{ start: number; end: number; body: string } | null>(null)
   const quotePageValid = quotePage.trim() === '' || /^[1-9]\d{0,5}$/.test(quotePage.trim())
   const pendingSel = useRef<{ start: number; end: number } | null>(null)
   // 本へのつながり（Issue #232）。一覧を開いたときの選択を覚えておき、選んだ本をその位置に入れる
   const [bookQuery, setBookQuery] = useState('')
-  const bookSel = useRef<{ start: number; end: number } | null>(null)
+  const bookSel = useRef<{ start: number; end: number; body: string } | null>(null)
   const bookHits = (() => {
     if (!bookTitles) return []
     const q = normalize(bookQuery)
@@ -85,9 +86,9 @@ export default function NoteEditor({ value, onChange, placeholder, autoFocus, la
     return el ? { start: el.selectionStart, end: el.selectionEnd } : { start: value.length, end: value.length }
   }
 
-  const apply = (fmt: Format, at?: { start: number; end: number }) => {
+  const apply = (fmt: Format, at?: { start: number; end: number; body: string }) => {
     const el = ref.current
-    const sel = at ?? currentSel()
+    const sel = at && at.body === value ? at : currentSel()
     const next = applyFormat(value, sel, fmt)
     pendingSel.current = next.sel
     // 入力欄の値はすぐに変え、親にも伝える（テストや、書式を続けて押したときに、選択がずれないように）
@@ -115,14 +116,14 @@ export default function NoteEditor({ value, onChange, placeholder, autoFocus, la
         <ToolButton name="マーカー" expanded={menu === 'mark'} onClick={() => setMenu(m => (m === 'mark' ? 'none' : 'mark'))}><IconHighlight size={18} /></ToolButton>
         <ToolButton name="引用" expanded={menu === 'quote'} onClick={() => {
           if (menu === 'quote') { setMenu('none'); return }
-          quoteSel.current = currentSel()
+          quoteSel.current = { ...currentSel(), body: value }
           setQuotePage('')
           setMenu('quote')
         }}><IconQuote size={18} /></ToolButton>
         {bookTitles && (
           <ToolButton name="本へのつながり" expanded={menu === 'book'} onClick={() => {
             if (menu === 'book') { setMenu('none'); return }
-            bookSel.current = currentSel()
+            bookSel.current = { ...currentSel(), body: value }
             setBookQuery('')
             setMenu('book')
           }}><IconBook size={18} /></ToolButton>

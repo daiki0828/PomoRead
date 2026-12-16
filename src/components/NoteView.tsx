@@ -91,7 +91,8 @@ function renderInline(list: Inline[], key: string, opts: InlineOpts): ReactNode 
         : <span key={k} className="note-tag">#{n.tag}</span>
     }
     if (n.kind === 'book') return renderBook(n.title, k, opts.bookLinks)
-    if (n.kind === 'page') return <span key={k} className="note-page" aria-label={`${n.page}ページ`}>p.{n.page}</span>
+    // span の aria-label は読み上げられないことがあるので、読み上げ用の文字を中に置く（#271）
+    if (n.kind === 'page') return <span key={k} className="note-page"><span aria-hidden="true">p.{n.page}</span><span className="sr-only">{n.page}ページ</span></span>
     return <mark key={k} className={`note-mark mark-${n.color}`}>{renderInline(n.children, k, opts)}</mark>
   })
 }
