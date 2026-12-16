@@ -121,4 +121,9 @@ describe('allTags', () => {
     const items = createSearchIndex()([note('a', '#少ない #多い'), note('b', '#多い'), note('c', '#多い #中'), note('d', '#中')], [book('b1')])
     expect(allTags(items)).toEqual(['多い', '中', '少ない'])
   })
+
+  it('大きさや半角・全角だけが違うタグはまとめ、最初に出た書き方で出す（#272）', () => {
+    const items = createSearchIndex()([note('a', '#AI', { createdAt: T(12) }), note('b', '#ａｉ', { createdAt: T(11) }), note('c', '#ai #本', { createdAt: T(10) })], [book('b1')])
+    expect(allTags(items)).toEqual(['AI', '本'])
+  })
 })
