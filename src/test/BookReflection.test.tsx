@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import BookReflection from '../components/BookReflection'
 import type { Book, ReadingNote, Session } from '../types'
 
@@ -129,5 +129,35 @@ describe('感想の画面（見直しで足したこと）', () => {
     rerender(<BookReflection book={{ ...book, memo: 'ほかで書いた' } as Book} sessions={sessions} notes={chapterNotes} onSave={onSave} onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '閉じる' }))
     expect(onSave).not.toHaveBeenCalled()
+  })
+})
+
+describe('感想の画面（#308）', () => {
+  it('欄の中で押し始めて外で離しても閉じない（文字を選びながら外までなぞったとき）', () => {
+    const { onClose } = setup()
+    const memo = screen.getByLabelText('本全体の感想')
+    const overlay = document.querySelector('.confirm-overlay') as HTMLElement
+    fireEvent.mouseDown(memo)
+    fireEvent.mouseUp(overlay)
+    fireEvent.click(overlay)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('外で押し始めて外で離したときは閉じる', () => {
+    const { onClose } = setup()
+    const overlay = document.querySelector('.confirm-overlay') as HTMLElement
+    fireEvent.mouseDown(overlay)
+    fireEvent.mouseUp(overlay)
+    fireEvent.click(overlay)
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('集中の記録がない本では、集中の時間と回数を出さない', () => {
+    cleanup()
+    const onSave = vi.fn<(memo: string) => void>()
+    render(<BookReflection book={book} sessions={[]} notes={chapterNotes} onSave={onSave} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog', { name: '『こころ』の感想' })
+    expect(dialog).not.toHaveTextContent('集中')
+    expect(dialog).not.toHaveTextContent('0回')
   })
 })
