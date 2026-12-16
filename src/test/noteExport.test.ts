@@ -125,3 +125,19 @@ describe('safeFileName', () => {
     expect(name).toBe('😀'.repeat(50))
   })
 })
+
+describe('本へのつながり（Issue #232）', () => {
+  it('Obsidian はそのまま [[名前]]', () => {
+    expect(noteBodyToMarkdown('→[[夜と霧]]', 'obsidian')).toBe('→[[夜と霧]]')
+  })
+  it('Obsidian で、ファイル名に使えない文字のある名前は [[ファイル名|名前]]', () => {
+    expect(noteBodyToMarkdown('[[A: B]]', 'obsidian')).toBe('[[A- B|A: B]]')
+  })
+  it('Notion は『名前』', () => {
+    expect(noteBodyToMarkdown('→[[夜と霧]]', 'notion')).toBe('→『夜と霧』')
+  })
+  it('閉じない [[ はどちらでもそのまま', () => {
+    expect(noteBodyToMarkdown('[[夜と霧', 'obsidian')).toBe('[[夜と霧')
+    expect(noteBodyToMarkdown('[[夜と霧', 'notion')).toBe('[[夜と霧')
+  })
+})

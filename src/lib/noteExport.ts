@@ -8,6 +8,17 @@ export interface ExportFile { name: string; text: string }
 
 const STATUS_LABEL: Record<BookStatus, string> = { want: '読みたい', reading: '読書中', done: '読了' }
 const MARK = /==(?:\{"(?:yellow|red|blue|green)"\})?(.+?)==/g
+// 本へのつながり `[[名前]]`（Issue #232）。中身が空や、改行・[[ を含むものは、アプリと同じく文字のまま
+const BOOK_LINK = /\[\[([^\n]*?)\]\]/g
+
+function bookLink(inner: string, format: ExportFormat): string | null {
+  const title = inner.trim()
+  if (!title || inner.includes('[[')) return null
+  if (format === 'notion') return `『${title}』`
+  // Obsidian は本ごとのファイルの名前でつながるので、ファイル名に直した名前が違うときは [[ファイル名|名前]] にする
+  const file = safeFileName(title)
+  return file === title ? `[[${title}]]` : `[[${file}|${title}]]`
+}
 
 type LineKind = 'blank' | 'quote' | 'list' | 'heading' | 'rule' | 'text'
 function lineKind(line: string): LineKind {
@@ -43,7 +54,9 @@ export function noteBodyToMarkdown(body: string, format: ExportFormat): string {
     else if (kind === 'text' && (prev === 'quote' || prev === 'list')) out.push('')
     const h = /^(#{1,6}) /.exec(line)
     const shifted = h ? `${'#'.repeat(headingLevel(h[1].length, format))} ${line.slice(h[0].length)}` : line
-    out.push(shifted.replace(MARK, (_, inner: string) => format === 'obsidian' ? `==${inner}==` : `**${inner}**`))
+    out.push(shifted
+      .replace(BOOK_LINK, (all: string, inner: string) => bookLink(inner, format) ?? all)
+      .replace(MARK, (_, inner: string) => format === 'obsidian' ? `==${inner}==` : `**${inner}**`))
     prev = kind
   }
   return out.join('\n')
