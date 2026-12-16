@@ -169,11 +169,14 @@ describe('タグとページの札（Issue #229）', () => {
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.getByText('#名言')).toHaveClass('note-tag')
   })
-  it('引用の終わりのページは「42ページ」と読める札', () => {
-    render(<NoteView body="> 本の言葉（p.42）" />)
-    expect(screen.getByLabelText('42ページ')).toHaveTextContent('p.42')
+  it('引用の終わりのページは「42ページ」と読める札（読み上げ用の文字を中に持つ。#271）', () => {
+    const { container } = render(<NoteView body="> 本の言葉（p.42）" />)
+    const page = container.querySelector('.note-page') as HTMLElement
+    expect(page.querySelector('[aria-hidden="true"]')?.textContent).toBe('p.42')
+    expect(page.querySelector('.sr-only')?.textContent).toBe('42ページ')
     expect(screen.queryByText(/（p\.42）/)).toBeNull()
   })
+
 })
 
 describe('NoteEditor: 引用のページ（Issue #229）', () => {
@@ -186,6 +189,17 @@ describe('NoteEditor: 引用のページ（Issue #229）', () => {
     fireEvent.click(screen.getByRole('button', { name: '入れる' }))
     expect(box.value).toBe('> 本の言葉（p.42）')
     expect(screen.queryByLabelText('ページ（空でもよい）')).toBeNull()
+  })
+  it('ページを入れている間に本文を変えたら、いまの選択の位置に入れる（#271）', () => {
+    render(<Editor initial="本の言葉" />)
+    const box = screen.getByRole('textbox', { name: 'メモ' }) as HTMLTextAreaElement
+    box.setSelectionRange(0, 4)
+    fireEvent.click(screen.getByRole('button', { name: '引用' }))
+    fireEvent.change(box, { target: { value: 'まえがき\n本の言葉' } })
+    box.setSelectionRange(5, 9)
+    fireEvent.change(screen.getByLabelText('ページ（空でもよい）'), { target: { value: '42' } })
+    fireEvent.click(screen.getByRole('button', { name: '入れる' }))
+    expect(box.value).toBe('まえがき\n> 本の言葉（p.42）')
   })
   it('ページが空のまま「入れる」と > だけ', () => {
     render(<Editor initial="本の言葉" />)

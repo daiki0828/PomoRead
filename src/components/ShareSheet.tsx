@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconX, IconShare } from '@tabler/icons-react'
 import type { Book, Session } from '../types'
@@ -6,6 +6,7 @@ import { summarize, formatMinutes, shareText, PERIOD_LABEL, type SharePeriod } f
 import { drawSummaryImage, type ImageShape } from '../lib/shareImage'
 import { shareImage } from '../lib/native'
 import { toLocalDate } from '../lib/format'
+import { useSheetFocus } from '../hooks/useSheetFocus'
 
 const PERIODS: SharePeriod[] = ['today', 'week', 'month', 'year']
 
@@ -19,6 +20,8 @@ export default function ShareSheet({ books, sessions, onClose }: Props) {
   const [period, setPeriod] = useState<SharePeriod>('today')
   const [shape, setShape] = useState<ImageShape>('portrait')
   const [now] = useState(() => new Date())
+  const sheetRef = useRef<HTMLDivElement>(null)
+  useSheetFocus(sheetRef)
   const summary = useMemo(() => summarize(sessions, period, now, books), [sessions, period, now, books])
   // 期間と形ごとに作った画像。いまの期間と形のものだけを使う（切り替えた直後に前の画像を出さないため）
   const [drawn, setDrawn] = useState<{ period: SharePeriod; shape: ImageShape; blob: Blob; url: string } | null>(null)
@@ -67,7 +70,7 @@ export default function ShareSheet({ books, sessions, onClose }: Props) {
 
   return createPortal(
     <div className="confirm-overlay" onClick={onClose}>
-      <div className="share-sheet" role="dialog" aria-modal="true" aria-label="ふり返りを共有" onClick={e => e.stopPropagation()}>
+      <div ref={sheetRef} tabIndex={-1} className="share-sheet" role="dialog" aria-modal="true" aria-label="ふり返りを共有" onClick={e => e.stopPropagation()}>
         <div className="share-sheet-head">
           <h2>ふり返りを共有</h2>
           <button className="share-close" aria-label="閉じる" onClick={onClose}><IconX size={18} /></button>
