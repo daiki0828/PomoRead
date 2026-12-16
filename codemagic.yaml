@@ -7,13 +7,8 @@ workflows:
       app_store_connect: Codemagic
     # master への push では自動でビルドしない。本番への反映が承認されたあと、
     # GitHub Actions（deploy.yml の ios ジョブ）が、承認したコミットのタグ release-<番号> を指定して API でビルドを始める。
-    # PR では、iOS のチェックを満たすためだけに動く（中身はすぐ終わる）
-    triggering:
-      events:
-        - pull_request
-      branch_patterns:
-        - pattern: master
-          include: true
+    # PR ではビルドしない（無料の分は月 250 分しかなく、PR のための中身のないビルドで毎月 50 分ほど使っていたため。Issue #340）。
+    # PR の Codemagic のチェックは、master のルールで必須になっていない
     environment:
       # latest だと試験版（v27.0.0-alpha など）が入ることがあるので、CI（ci.yml）と同じ 24 に固定する
       node: 24
@@ -28,19 +23,15 @@ workflows:
     scripts:
       - name: Install dependencies
         script: |
-          [ "$CM_PULL_REQUEST" = "true" ] && { echo "PR build: iOS release check satisfied. Full build runs after merge."; exit 0; }
           npm install
       - name: Build web app
         script: |
-          [ "$CM_PULL_REQUEST" = "true" ] && exit 0
           npm run build
       - name: Sync Capacitor
         script: |
-          [ "$CM_PULL_REQUEST" = "true" ] && exit 0
           npx cap sync ios
       - name: Set up code signing
         script: |
-          [ "$CM_PULL_REQUEST" = "true" ] && exit 0
           keychain initialize
           # 本体・共有の拡張（#319）・ウィジェット（#320）の 3 つ分のプロファイルを取ってくる
           for BUNDLE_ID in com.readingpomodoro.app com.readingpomodoro.app.share com.readingpomodoro.app.widget; do
@@ -54,14 +45,12 @@ workflows:
           xcode-project use-profiles
       - name: Set build number
         script: |
-          [ "$CM_PULL_REQUEST" = "true" ] && exit 0
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "ios/App/App/Info.plist"
           # 共有の拡張も本体と同じ番号にする（違うと App Store Connect が受け付けない）
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "ios/App/ShareExtension/Info.plist"
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "ios/App/Widget/Info.plist"
       - name: Build iOS
         script: |
-          [ "$CM_PULL_REQUEST" = "true" ] && exit 0
           # プロファイルを ID ごとに探す（本体と共有の拡張）
           profile_name() {
             for f in ~/Library/Developer/Xcode/UserData/Provisioning\ Profiles/*.mobileprovision; do
