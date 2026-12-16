@@ -119,7 +119,8 @@ function renderParts(list: Inline[], key: string, opts: InlineOpts, cur: HitCurs
     if (n.kind === 'book') return renderBook(n.title, k, opts.bookLinks, take(cur, `『${n.title}』`.length))
     if (n.kind === 'page') {
       const text = `p.${n.page}`
-      return <span key={k} className="note-page" aria-label={`${n.page}ページ`}>{label(text, k, take(cur, text.length))}</span>
+      // span の aria-label は読み上げられないことがあるので、読み上げ用の文字を中に置く（#271）
+      return <span key={k} className="note-page"><span aria-hidden="true">{label(text, k, take(cur, text.length))}</span><span className="sr-only">{n.page}ページ</span></span>
     }
     return <mark key={k} className={`note-mark mark-${n.color}`}>{renderParts(n.children, k, opts, cur)}</mark>
   })
