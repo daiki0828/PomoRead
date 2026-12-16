@@ -111,6 +111,13 @@ function pagesText(e: Extract<NotebookEntry, { kind: 'session' }>): string | nul
 }
 
 // 本の詳しい画面（Issue #223）。本の情報・進み具合・本のメモ・読書ノート
+/** 星のボタンの名前に入れる、メモを書いた日時（M/D H:MM）。メモごとに読み上げで区別できるように（#271） */
+function noteWhen(note: ReadingNote): string {
+  const d = new Date(note.createdAt)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
 export default function BookDetail({ book, sessions, notes, onBack, onUpdate, onDelete, onEdit, editSlot, onSaveNote, onDeleteNote, onSetPage, books, onOpenBook }: Props) {
   // この本に触れているメモ（Issue #232）。メモが多いと重いので、本・メモ・本の名前が変わったときだけ数え直す
   const linked = useMemo(() => (books ? backlinks(books, notes, book) : []), [books, notes, book])
@@ -242,7 +249,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
         <button
           type="button"
           className={`btn-ghost note-star${note.starred ? ' on' : ''}`}
-          aria-label="お気に入り"
+          aria-label={`お気に入り（${noteWhen(note)} のメモ）`}
           aria-pressed={!!note.starred}
           onClick={() => toggleStar(note)}
         >
