@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { IconChevronLeft, IconPencil, IconTrash, IconPlus, IconStar, IconStarFilled } from '@tabler/icons-react'
 import type { Book, ReadingNote, Session } from '../types'
 import { buildNotebook, filterNotebook, bookTags, groupByChapter, type NotebookEntry, type NotebookFilter } from '../lib/readingNotebook'
@@ -112,8 +112,8 @@ function pagesText(e: Extract<NotebookEntry, { kind: 'session' }>): string | nul
 
 // 本の詳しい画面（Issue #223）。本の情報・進み具合・本のメモ・読書ノート
 export default function BookDetail({ book, sessions, notes, onBack, onUpdate, onDelete, onEdit, editSlot, onSaveNote, onDeleteNote, onSetPage, books, onOpenBook }: Props) {
-  const bookLinks = books && onOpenBook ? { books, onOpen: onOpenBook } : undefined
-  const linked = books ? backlinks(books, notes, book) : []
+  // この本に触れているメモ（Issue #232）。メモが多いと重いので、本・メモ・本の名前が変わったときだけ数え直す
+  const linked = useMemo(() => (books ? backlinks(books, notes, book) : []), [books, notes, book])
   // 本のメモは、書いている間だけ手元の値を使い、それ以外は本の値をそのまま出す（ほかで書きかわっても古い値で上書きしない）
   const [memoDraft, setMemoDraft] = useState<string | null>(null)
   const memo = memoDraft ?? book.memo ?? ''
@@ -145,6 +145,9 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
     return next
   })
   const [deletingNote, setDeletingNote] = useState<ReadingNote | null>(null)
+  // 書きかけのメモがある間は、ほかの本へ移れないようにする（移ると書いた分が消えるため。Issue #232 の見直し）
+  const canLeave = Object.keys(bodies).length === 0
+  const bookLinks = books && onOpenBook && canLeave ? { books, onOpen: onOpenBook } : undefined
   const [prompt] = useState(() => pickNotePrompt(Date.now()))
 
   // 絞り込みと章ごとのまとまり（Issue #229）
@@ -440,7 +443,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
           <ul>
             {linked.map(({ note, book: from }) => (
               <li key={note.id}>
-                <button type="button" className="book-backlink" onClick={() => onOpenBook?.(from.id)}>
+                <button type="button" className="book-backlink" disabled={!canLeave} onClick={() => onOpenBook?.(from.id)}>
                   <span className="book-backlink-title">{from.title}</span>
                   <span className="book-backlink-date">{monthDay(new Date(note.createdAt))}</span>
                   <span className="book-backlink-line">{noteFirstLine(note.body)}</span>

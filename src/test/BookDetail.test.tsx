@@ -504,6 +504,21 @@ describe('本へのつながり（Issue #232）', () => {
     expect(screen.getByRole('region', { name: 'この本に触れているメモ（2）' })).toBeInTheDocument()
   })
 
+  it('書きかけのメモがある間は、本へ移れない（書いた分が消えないように。見直し）', () => {
+    const p = props()
+    const ns: ReadingNote[] = [
+      { id: 'x', bookId: 'b2', body: '→[[星を継ぐもの]]と似ている', createdAt: T(10, 9), updatedAt: T(10, 9) },
+      { id: 'y', bookId: 'b1', body: '[[夜と霧]] と同じ話', createdAt: T(11, 9), updatedAt: T(11, 9) },
+    ]
+    render(<BookDetail book={other} books={[book, other]} sessions={[]} notes={ns} {...p} />)
+    fireEvent.click(screen.getByRole('button', { name: '読書ノートを編集' }))
+    fireEvent.click(screen.getByRole('button', { name: /この本のメモを足す/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: '書きかけ' } })
+    expect(screen.queryByRole('button', { name: '本『星を継ぐもの』を開く' })).toBeNull()
+    const row = within(screen.getByRole('region', { name: /この本に触れているメモ/ })).getByRole('button')
+    expect(row).toBeDisabled()
+  })
+
   it('触れているメモが 0 件なら、その節を出さない', () => {
     render(<BookDetail book={other} books={[book, other]} sessions={[]} notes={[]} {...props()} />)
     expect(screen.queryByText(/この本に触れているメモ/)).toBeNull()

@@ -22,6 +22,8 @@ export function backlinks(books: Book[], notes: ReadingNote[], target: Book): Ba
     if (note.bookId === target.id) continue
     const book = byId.get(note.bookId)
     if (!book) continue
+    // [[ のないメモは読まずに飛ばす（メモが多いときに軽くするため）
+    if (!note.body.includes('[[')) continue
     if (noteBookLinks(note.body).includes(title)) out.push({ note, book })
   }
   return out.sort((a, b) => (a.note.createdAt < b.note.createdAt ? 1 : a.note.createdAt > b.note.createdAt ? -1 : 0))
