@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { validateInput, matchesNdl, decideRegistration, buildInsertRow, buildPromoteUpdate, type RegisterInput, type ExistingRow } from './suggestRegister.ts'
+import { validateInput, titleKeyPrefix, isIsbnConflict, matchesNdl, decideRegistration, buildInsertRow, buildPromoteUpdate, type RegisterInput, type ExistingRow } from './suggestRegister.ts'
 import type { NdlBook } from './ndlBook.ts'
 
 const ndl: NdlBook = { title: '博士の本棚', titleReading: 'はかせのほんだな', author: '小川洋子', publisher: '新潮社', totalPages: 253, isbn: '978-4-10-401305-0', year: 2007 }
@@ -20,6 +20,11 @@ describe('validateInput', () => {
     expect(validateInput({ ...input, isbn: '1'.repeat(21) })).toBeNull()
     expect(validateInput(null)).toBeNull()
     expect(validateInput('x')).toBeNull()
+  })
+  it('13 桁や 10 桁に読めない ISBN は、捨てて受け取る（Issue #250）', () => {
+    expect(validateInput({ ...input, isbn: 'abc' })).toEqual((({ isbn: _, ...rest }) => rest)(input))
+    expect(validateInput({ ...input, isbn: '978-4-10-401305' })?.isbn).toBeUndefined()
+    expect(validateInput({ ...input, isbn: '4-10-401305-X' })?.isbn).toBe('4-10-401305-X')
   })
   it('ISBN などは空でもよい', () => {
     const { isbn: _, ...noIsbn } = input
@@ -112,5 +117,30 @@ describe('著者名の読み（Issue #261）', () => {
     const u = buildPromoteUpdate({ ...ndl, titleReading: undefined })
     expect('title_reading' in u).toBe(false)
     expect('author_reading' in u).toBe(false)
+  })
+})
+
+describe('titleKeyPrefix（Issue #250）', () => {
+  it('副題を除いてそろえたタイトルを、前方一致の形で返す', () => {
+    expect(titleKeyPrefix('ハカセの本棚 : 新装版')).toBe('はかせの本棚')
+  })
+  it('% と _ と \\ は文字として扱う', () => {
+    expect(titleKeyPrefix('100%_本\\')).toBe('100\\%\\_本\\\\')
+  })
+  it('* より後ろは使わない（PostgREST では何にでも合う印のため）', () => {
+    expect(titleKeyPrefix('ア*イ')).toBe('あ')
+  })
+  it('何も残らなければ null', () => {
+    expect(titleKeyPrefix('*')).toBeNull()
+    expect(titleKeyPrefix('   ')).toBeNull()
+  })
+})
+
+describe('isIsbnConflict（Issue #250）', () => {
+  it('ISBN の一意の決まりに当たったときだけ true', () => {
+    expect(isIsbnConflict({ code: '23505', message: 'duplicate key value violates unique constraint "suggest_books_isbn_key_unique"' })).toBe(true)
+    expect(isIsbnConflict({ code: '23505', message: 'duplicate key value violates unique constraint "suggest_books_pkey"' })).toBe(false)
+    expect(isIsbnConflict({ code: '42501', message: 'suggest_books_isbn_key_unique' })).toBe(false)
+    expect(isIsbnConflict(null)).toBe(false)
   })
 })
