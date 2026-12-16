@@ -7,6 +7,7 @@ export const NDL_CACHE_FRESH_MS = 30 * 24 * 60 * 60 * 1000
 /** 混んでいると言われてから、たずね直すまでの時間 */
 export const NDL_SERVER_RETRY_MS = 2_000
 /** 1 つの言葉で貯めて返す本の数（問い合わせの件数と同じ。表の 1 行が大きくなりすぎないように。Issue #257） */
+// 表 ndl_cache の決まり（20261226000000_ndl_cache_books_check.sql）も 30 冊まで。上げるときは決まりも上げるマイグレーションを足す
 export const NDL_CACHE_MAX_BOOKS = 30
 /** たずね直す回数 */
 export const NDL_SERVER_RETRIES = 3
