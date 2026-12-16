@@ -2,6 +2,7 @@
 // iPhone アプリでないときは何もしない（または Web の動きに戻す）。部品の呼び出しが失敗しても、アプリの動きは止めない
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { parseInbox, type InboxRead, type ShareBookEntry } from './shareInbox'
+import type { WidgetState } from './widgetState'
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
 import { Dialog } from '@capacitor/dialog'
 import { Share } from '@capacitor/share'
@@ -202,4 +203,17 @@ export async function readSharedNotes(): Promise<InboxRead> {
 export async function removeSharedNotes(ids: string[]): Promise<void> {
   if (!isApp()) return
   try { await ShareInbox.remove({ ids }) } catch { /* 部品がない */ }
+}
+
+// ホーム画面のウィジェット（Issue #320）。iPhone アプリの自前の部品（ios/App/App/WidgetBridgePlugin.swift）で
+// App Group の pr_widget_state に書き、ウィジェットに書き直しを頼む
+interface WidgetBridgePlugin {
+  setState(opts: { json: string | null }): Promise<void>
+}
+const WidgetBridge = registerPlugin<WidgetBridgePlugin>('WidgetBridge')
+
+/** ウィジェットに出す値を書く。null なら消す（ログアウトしたとき） */
+export async function writeWidgetState(state: WidgetState | null): Promise<void> {
+  if (!isApp()) return
+  try { await WidgetBridge.setState({ json: state === null ? null : JSON.stringify(state) }) } catch { /* 部品がない */ }
 }

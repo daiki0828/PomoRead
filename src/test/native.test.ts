@@ -4,10 +4,10 @@ const env = vi.hoisted(() => ({ native: false }))
 const m = vi.hoisted(() => ({
   notification: vi.fn(), impact: vi.fn(), selectionStart: vi.fn(), selectionChanged: vi.fn(), selectionEnd: vi.fn(),
   confirm: vi.fn(), share: vi.fn(), writeFile: vi.fn(), setStyle: vi.fn(), keepAwakeSet: vi.fn(() => Promise.resolve()),
-  setBooks: vi.fn(), getInbox: vi.fn(), removeInbox: vi.fn(),
+  setBooks: vi.fn(), getInbox: vi.fn(), removeInbox: vi.fn(), widgetSet: vi.fn(),
 }))
 
-vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => env.native }, registerPlugin: (name: string) => (name === 'ShareInbox' ? { setBooks: m.setBooks, getInbox: m.getInbox, remove: m.removeInbox } : { set: m.keepAwakeSet }) }))
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => env.native }, registerPlugin: (name: string) => (name === 'ShareInbox' ? { setBooks: m.setBooks, getInbox: m.getInbox, remove: m.removeInbox } : name === 'WidgetBridge' ? { setState: m.widgetSet } : { set: m.keepAwakeSet }) }))
 vi.mock('@capacitor/haptics', () => ({
   Haptics: { notification: m.notification, impact: m.impact, selectionStart: m.selectionStart, selectionChanged: m.selectionChanged, selectionEnd: m.selectionEnd },
   NotificationType: { Success: 'SUCCESS' },
@@ -18,7 +18,7 @@ vi.mock('@capacitor/share', () => ({ Share: { share: m.share } }))
 vi.mock('@capacitor/filesystem', () => ({ Filesystem: { writeFile: m.writeFile }, Directory: { Cache: 'CACHE' } }))
 vi.mock('@capacitor/status-bar', () => ({ StatusBar: { setStyle: m.setStyle }, Style: { Light: 'LIGHT', Dark: 'DARK', Default: 'DEFAULT' } }))
 
-import { haptic, nativeConfirm, setKeepAwake, shareImage, shareFile, copyText, writeShareBooks, readSharedNotes, removeSharedNotes } from '../lib/native'
+import { haptic, nativeConfirm, setKeepAwake, shareImage, shareFile, copyText, writeShareBooks, readSharedNotes, removeSharedNotes, writeWidgetState } from '../lib/native'
 
 const blob = () => new Blob(['png'], { type: 'image/png' })
 
@@ -203,5 +203,26 @@ describe('共有の置き場所（Issue #319）', () => {
     expect(m.setBooks).not.toHaveBeenCalled()
     expect(m.getInbox).not.toHaveBeenCalled()
     expect(m.removeInbox).not.toHaveBeenCalled()
+  })
+})
+
+describe('ウィジェットの置き場所（Issue #320）', () => {
+  const state = { date: '2026-12-16', count: 1, goal: 4, book: null, phase: 'idle' as const, paused: false, endAt: null, pausedLeftMs: null }
+
+  it('アプリで writeWidgetState は JSON を渡し、null ならキーを消す', async () => {
+    env.native = true
+    await writeWidgetState(state)
+    expect(m.widgetSet).toHaveBeenCalledWith({ json: JSON.stringify(state) })
+    await writeWidgetState(null)
+    expect(m.widgetSet).toHaveBeenLastCalledWith({ json: null })
+  })
+  it('部品が失敗しても投げない', async () => {
+    env.native = true
+    m.widgetSet.mockRejectedValue(new Error('no plugin'))
+    await expect(writeWidgetState(state)).resolves.toBeUndefined()
+  })
+  it('Web では部品を呼ばない', async () => {
+    await writeWidgetState(state)
+    expect(m.widgetSet).not.toHaveBeenCalled()
   })
 })
