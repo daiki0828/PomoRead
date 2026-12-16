@@ -48,8 +48,9 @@ function readColor(inner: string): { color: MarkColor; rest: string } {
   return { color: 'yellow', rest: inner }
 }
 
-// タグの前に来てよい文字と、タグの終わりになる文字（空白・句読点・括弧・#）
-const TAG_BOUNDARY = /[\s、。,.!?！？「」『』()（）[\]#]/
+// タグの前に来てよい文字と、タグの終わりになる文字（空白・句読点・括弧・記号・#）。
+// 全角の句読点・コロン・三点リーダー・かぎ括弧のなかまも区切りにする（#271）
+const TAG_BOUNDARY = /[\s、。,.!?！？，．：；:;…‥「」『』()（）[\]【】〈〉《》＜＞<>“”‘’"'#＃]/
 // 行の終わり（次が改行か、文の終わり）の（p.数字）
 const PAGE_AT_LINE_END = /[（(]p\.(\d+)[）)](?=\n|$)/
 
@@ -90,7 +91,8 @@ function parseInlineInner(s: string): Inline[] {
         continue
       }
     }
-    if (s[i] === '#' && (i === 0 || afterTag || TAG_BOUNDARY.test(s[i - 1]))) {
+    // 全角の ＃ もタグの始まりにする（#271）
+    if ((s[i] === '#' || s[i] === '＃') && (i === 0 || afterTag || TAG_BOUNDARY.test(s[i - 1]))) {
       let j = i + 1
       while (j < s.length && !TAG_BOUNDARY.test(s[j])) j++
       const tag = s.slice(i + 1, j)

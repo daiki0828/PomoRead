@@ -238,16 +238,23 @@ describe('メモの星と章（Issue #229）', () => {
 
   it('星のボタンで、お気に入りを付け外しする', () => {
     const p = setup({ notes: two })
-    const star = within(entries()[0]).getByRole('button', { name: 'お気に入り' })
+    const star = within(entries()[0]).getByRole('button', { name: /^お気に入り/ })
     expect(star).toHaveAttribute('aria-pressed', 'false')
     fireEvent.click(star)
     expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n2', starred: true }))
     expect(p.onSaveNote.mock.calls[0][0].updatedAt).not.toBe(T(11, 9))
   })
 
+  it('星のボタンは、メモごとに日付の入った名前で読み上げる（#271）', () => {
+    setup({ notes: two })
+    const names = screen.getAllByRole('button', { name: /^お気に入り/ }).map(b => b.getAttribute('aria-label'))
+    expect(new Set(names).size).toBe(names.length)
+    expect(names).toContain('お気に入り（12/11 9:00 のメモ）')
+  })
+
   it('星の付いたメモは、押すと外れる', () => {
     const p = setup({ notes: [{ ...notes[0], starred: true }] })
-    const star = screen.getByRole('button', { name: 'お気に入り' })
+    const star = screen.getByRole('button', { name: /^お気に入り/ })
     expect(star).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(star)
     const saved = p.onSaveNote.mock.calls[0][0] as ReadingNote
@@ -288,7 +295,7 @@ describe('メモの星と章（Issue #229）', () => {
 
   it('メモのない回には、星も章もない', () => {
     setup()
-    expect(within(entries()[1]).queryByRole('button', { name: 'お気に入り' })).toBeNull()
+    expect(within(entries()[1]).queryByRole('button', { name: /^お気に入り/ })).toBeNull()
     expect(within(entries()[1]).queryByRole('combobox', { name: '章' })).toBeNull()
   })
 })
@@ -428,7 +435,7 @@ describe('読む・編集（Issue #309）', () => {
     const p = setup({ read: true })
     fireEvent.click(within(entries()[0]).getByRole('checkbox'))
     expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', body: '主人公が気づく\n- [x] あとで調べる' }))
-    fireEvent.click(within(entries()[0]).getByRole('button', { name: 'お気に入り' }))
+    fireEvent.click(within(entries()[0]).getByRole('button', { name: /^お気に入り/ }))
     expect(p.onSaveNote).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'n1', starred: true }))
     expect(within(entries()[0]).getByRole('button', { name: '共有' })).toBeInTheDocument()
   })
