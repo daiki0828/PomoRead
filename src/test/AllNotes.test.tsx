@@ -142,8 +142,14 @@ describe('メモを画像で共有する（Issue #274）', () => {
     URL.createObjectURL = vi.fn(() => 'blob:x')
     URL.revokeObjectURL = vi.fn()
     setup([note('n1', '> 言葉', { bookId: 'b1', createdAt: T(10) })])
-    fireEvent.click(screen.getByRole('button', { name: '共有' }))
+    fireEvent.click(screen.getByRole('button', { name: '『三四郎』のメモを共有' }))
     expect(screen.getByRole('dialog', { name: 'メモを共有' })).toBeInTheDocument()
+  })
+
+  it('共有のボタンの読み上げ名に、本の名前を入れる（#280）', () => {
+    setup([note('n1', '> 言葉', { createdAt: T(10) }), note('n2', 'メモ', { bookId: 'b2', createdAt: T(11) })])
+    expect(screen.getByRole('button', { name: '『三四郎』のメモを共有' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '『こころ』のメモを共有' })).toBeInTheDocument()
   })
 })
 

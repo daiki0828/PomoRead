@@ -1,5 +1,6 @@
 import type { Book, BookStatus, ReadingNote, Session } from '../types'
 import { toLocalDate } from './format'
+import { resolveBook } from './bookLinks'
 
 // 読書メモを、Obsidian・Notion に貼れる Markdown にする（Issue #273）
 
@@ -10,15 +11,19 @@ const STATUS_LABEL: Record<BookStatus, string> = { want: '読みたい', reading
 // マーカー。iPhone のキーボードが " を “” に変えることがあるので、アプリと同じくどちらも受け付ける（#276）。
 // 段落の中では 2 行にまたがることがある
 const MARK = /==(?:\{["“”](?:yellow|red|blue|green)["“”]\})?([\s\S]+?)==/g
-// 本へのつながり `[[名前]]`（Issue #232）。中身が空や、改行・[[ を含むものは、アプリと同じく文字のまま
-const BOOK_LINK = /\[\[([^\n]*?)\]\]/g
+// 本へのつながり `[[名前]]`（Issue #232）。中身が空や改行を含むものは、アプリと同じく文字のまま。
+// 中身に [[ を含めないので、入れ子の [[a [[b]] はアプリと同じく内側の b だけをつなぐ（#317）
+const BOOK_LINK = /\[\[((?:(?!\[\[)[^\n])*?)\]\]/g
 
-function bookLink(inner: string, format: ExportFormat): string | null {
+/** Obsidian で、本の名前からつなぐファイルの名前（.md なし）を決める */
+export type LinkFile = (title: string) => string
+
+function bookLink(inner: string, format: ExportFormat, linkFile: LinkFile): string | null {
   const title = inner.trim()
-  if (!title || inner.includes('[[')) return null
+  if (!title) return null
   if (format === 'notion') return `『${title}』`
-  // Obsidian は本ごとのファイルの名前でつながるので、ファイル名に直した名前が違うときは [[ファイル名|名前]] にする
-  const file = safeFileName(title)
+  // Obsidian は本ごとのファイルの名前でつながるので、ファイル名が名前と違うときは [[ファイル名|名前]] にする
+  const file = linkFile(title)
   return file === title ? `[[${title}]]` : `[[${file}|${title}]]`
 }
 
@@ -60,7 +65,7 @@ function headingLevel(level: number, format: ExportFormat): number {
  * アプリは引用・箇条書きを次のふつうの行で終え、区切り線の上の行は見出しにしないので、
  * ふつうの Markdown でも同じ見え方になるよう、そこに空行を足す
  */
-export function noteBodyToMarkdown(body: string, format: ExportFormat): string {
+export function noteBodyToMarkdown(body: string, format: ExportFormat, linkFile: LinkFile = safeFileName): string {
   const lines = body.split('\n')
   const kinds = lines.map(lineKind)
   // マーカーは、アプリと同じく段落（続いたふつうの行）の中ではまたげるので、段落ごとに置き換える。ほかの行は行ごと
@@ -81,7 +86,7 @@ export function noteBodyToMarkdown(body: string, format: ExportFormat): string {
     let shifted = h ? `${'#'.repeat(headingLevel(h[1].length, format))} ${line.slice(h[0].length)}` : line
     // アプリで見出しにならない #### 以上の行は、書き出し先でも見出しにならないよう # を逃がす（#276）
     if (kind === 'text' && /^#{4,} /.test(lines[i])) shifted = `\\${shifted}`
-    out.push(shifted.replace(BOOK_LINK, (all: string, inner: string) => bookLink(inner, format) ?? all))
+    out.push(shifted.replace(BOOK_LINK, (all: string, inner: string) => bookLink(inner, format, linkFile) ?? all))
     prev = kind
   })
   return out.join('\n')
@@ -157,25 +162,36 @@ export function exportNotes(books: Book[], notes: ReadingNote[], sessions: Sessi
     return { book: byId.get(bookId) as Book, notes: sorted, last: Math.max(...sorted.map(n => ms(n.createdAt))) }
   }).sort((a, b) => b.last - a.last)
 
+  // Obsidian のファイルの名前。付けた名前とぶつからないよう番号を上げる。
+  // iPhone・Mac は大文字小文字や合成の違いを同じ名前とみなすので、そろえて比べる
+  const fileName = new Map<string, string>()
+  if (format === 'obsidian') {
+    const used = new Set<string>()
+    const key = (n: string) => n.normalize('NFC').toLowerCase()
+    for (const g of ordered) {
+      const base = safeFileName(g.book.title)
+      let name = base
+      for (let i = 2; used.has(key(name)); i++) name = `${base} (${i})`
+      used.add(key(name))
+      fileName.set(g.book.id, name)
+    }
+  }
+  // [[名前]] は、アプリと同じ本（同じ名前なら本棚で先の本）のファイルにつなぐ。書き出さない本は名前から作る（#317）
+  const linkFile: LinkFile = title => {
+    const target = resolveBook(books, title)
+    return (target && fileName.get(target.id)) ?? safeFileName(title)
+  }
+
   const bookBody = (b: Book, list: ReadingNote[]) => {
     const head = `# ${b.title}\n${[b.author, b.publisher].filter(Boolean).join(' ・ ')}`
-    const items = list.map(n => `## ${noteHeader(n, endPage)}\n\n${noteBodyToMarkdown(n.body, format)}`)
+    const items = list.map(n => `## ${noteHeader(n, endPage)}\n\n${noteBodyToMarkdown(n.body, format, linkFile)}`)
     return [head, ...items].join('\n\n')
   }
 
   const text = ordered.map(g => bookBody(g.book, g.notes)).join('\n\n---\n\n') + (ordered.length ? '\n' : '')
   let files: ExportFile[]
   if (format === 'obsidian') {
-    // 付けた名前とぶつからないよう番号を上げる。iPhone・Mac は大文字小文字や合成の違いを同じ名前とみなすので、そろえて比べる
-    const used = new Set<string>()
-    const key = (n: string) => n.normalize('NFC').toLowerCase()
-    files = ordered.map(g => {
-      const base = safeFileName(g.book.title)
-      let name = `${base}.md`
-      for (let i = 2; used.has(key(name)); i++) name = `${base} (${i}).md`
-      used.add(key(name))
-      return { name, text: `${properties(g.book, now)}\n\n${bookBody(g.book, g.notes)}\n` }
-    })
+    files = ordered.map(g => ({ name: `${fileName.get(g.book.id)}.md`, text: `${properties(g.book, now)}\n\n${bookBody(g.book, g.notes)}\n` }))
   } else {
     files = [{ name: `pomoread-notes-${toLocalDate(now)}.md`, text }]
   }

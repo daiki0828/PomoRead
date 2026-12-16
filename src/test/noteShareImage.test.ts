@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fitText, NOTE_SIZES } from '../lib/shareImage'
+import { fitText, NOTE_SIZES, quotedTitle } from '../lib/shareImage'
 
 // 全角 1 字 = 字の大きさの幅、として測る
 const measure = (s: string, size: number) => Array.from(s).length * size
@@ -37,5 +37,18 @@ describe('fitText', () => {
     expect(r.lines.every(l => measure(l, r.size) <= 72 * 3)).toBe(true)
     expect(r.lines.some(l => l.startsWith('。') || l.startsWith('」'))).toBe(false)
     expect(r.lines.join('')).toBe('あああ。」あ')
+  })
+})
+
+describe('quotedTitle（#280）', () => {
+  const m = (s: string) => Array.from(s).length * 10
+  it('入るときは『』で囲むだけ', () => {
+    expect(quotedTitle('こころ', 100, m)).toBe('『こころ』')
+  })
+  it('長い名前は、名前だけを切って閉じかっこ 』を残す', () => {
+    const r = quotedTitle('あ'.repeat(30), 100, m)
+    expect(r.startsWith('『')).toBe(true)
+    expect(r.endsWith('…』')).toBe(true)
+    expect(m(r)).toBeLessThanOrEqual(100)
   })
 })

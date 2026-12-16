@@ -240,7 +240,7 @@ function booksCard(ctx: CanvasRenderingContext2D, s: ShareSummary, x: number, y:
     const measure = (t: string) => ctx.measureText(t).width
     const left = x + IN + 52
     // かっこは残して、タイトルだけを短くする
-    text(ctx, `『${ellipsize(title, right - left - measure('『』'), measure)}』`, left - 10, base, 32, 600, C.text)
+    text(ctx, quotedTitle(title, right - left, measure), left - 10, base, 32, 600, C.text)
   })
   if (fit.rest > 0) text(ctx, `ほか ${fit.rest} 冊`, x + IN + 52, y + BOOK_FIRST + fit.shown * BOOK_LINE_H, 28, 500, C.muted)
 }
@@ -429,6 +429,11 @@ function wrapParagraph(t: string, maxW: number, size: number, measure: (s: strin
  * 言葉を幅 maxW・高さ maxH に収める字の大きさと行を決める。行の高さは字の 1.5 倍、改行は段落の区切り。
  * いちばん小さい字でも入らなければ、入る行数まで残して最後の行の終わりを「…」にする
  */
+/** 本の名前を『』で囲む。入らなければ名前だけを切り、閉じかっこ 』は残す（#280） */
+export function quotedTitle(title: string, maxW: number, measure: (s: string) => number): string {
+  return `『${ellipsize(title, maxW - measure('『』'), measure)}』`
+}
+
 export function fitText(t: string, maxW: number, maxH: number, measure: (s: string, size: number) => number): { size: number; lines: string[] } {
   const paragraphs = t.split('\n')
   for (const size of NOTE_SIZES) {
@@ -490,7 +495,7 @@ export async function drawNoteImage(card: NoteCard, shape: ImageShape = 'portrai
   // カードの下に、ページ・本の名前・著者
   let y = cardY + cardH + (wide ? 70 : 84)
   ctx.font = `800 40px ${FONT}`
-  const title = ellipsize(`『${card.title}』`, cardW, s => ctx.measureText(s).width)
+  const title = quotedTitle(card.title, cardW, s => ctx.measureText(s).width)
   text(ctx, title, pad, y, 40, 800, C.text)
   y += wide ? 48 : 56
   const sub = [card.author.trim(), card.kind === 'quote' && card.page !== undefined ? `p.${card.page}` : ''].filter(Boolean).join('  ·  ')

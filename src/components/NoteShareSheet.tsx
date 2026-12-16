@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { IconX, IconShare } from '@tabler/icons-react'
 import type { Book, ReadingNote } from '../types'
@@ -15,7 +15,9 @@ interface Props {
 }
 
 const WORDS_DELAY_MS = 300
-const cut = (s: string): string => Array.from(s).slice(0, NOTE_WORDS_MAX).join('')
+// 一言は 1 行。改行（とその前後の空白）は空白 1 つにする（#280）
+const flat = (s: string): string => s.replace(/[^\S\n]*\n\s*/g, ' ')
+const count = (s: string): number => Array.from(s).length
 const short = (s: string): string => {
   const flat = s.replace(/\n/g, ' ')
   return Array.from(flat).length > 30 ? `${Array.from(flat).slice(0, 30).join('')}…` : flat
@@ -25,6 +27,9 @@ export default function NoteShareSheet({ note, book, onClose }: Props) {
   const quotes = useMemo(() => noteQuotes(note.body), [note.body])
   const [choice, setChoice] = useState<number | 'words'>(() => (quotes.length > 0 ? 0 : 'words'))
   const [words, setWords] = useState(() => noteFirstLine(note.body))
+  const wordsRef = useRef<HTMLTextAreaElement>(null)
+  // 文字を切ったあとに置くカーソルの位置（切らなかったときは触らない）
+  const caretRef = useRef<number | null>(null)
   // 画像に使う一言。打つ手が止まってから画像を作り直す
   const [settledWords, setSettledWords] = useState(words)
   const [shape, setShape] = useState<ImageShape>('portrait')
@@ -37,13 +42,15 @@ export default function NoteShareSheet({ note, book, onClose }: Props) {
     return () => clearTimeout(t)
   }, [words])
 
+  // 前後の空白だけを変えても同じ画像なので、作り直さない（#280）
+  const trimmedWords = settledWords.trim()
   const card = useMemo<NoteCard | null>(() => {
     const base = { title: book.title, author: book.author }
-    if (choice === 'words') return settledWords.trim() === '' ? null : { kind: 'words', text: settledWords.trim(), ...base }
+    if (choice === 'words') return trimmedWords === '' ? null : { kind: 'words', text: trimmedWords, ...base }
     const q = quotes[choice]
     if (!q) return null
     return { kind: 'quote', text: q.text, ...(q.page !== undefined ? { page: q.page } : {}), ...base }
-  }, [choice, settledWords, quotes, book.title, book.author])
+  }, [choice, trimmedWords, quotes, book.title, book.author])
   const key = card ? JSON.stringify([card, shape]) : null
   const image = key !== null && drawn?.key === key ? drawn : null
   // 一言を打っている途中（画像がまだ追いついていない）は共有しない
@@ -54,7 +61,11 @@ export default function NoteShareSheet({ note, book, onClose }: Props) {
     if (!card || key === null) return
     let cancelled = false
     drawNoteImage(card, shape)
-      .then(blob => { if (!cancelled) setDrawn({ key, blob, url: URL.createObjectURL(blob) }) })
+      .then(blob => {
+        if (cancelled) return
+        setDrawn({ key, blob, url: URL.createObjectURL(blob) })
+        setError(null)
+      })
       .catch(() => { if (!cancelled) setError('画像を作れませんでした') })
     return () => { cancelled = true }
   }, [card, shape, key])
@@ -65,6 +76,26 @@ export default function NoteShareSheet({ note, book, onClose }: Props) {
     if (!drawnUrl) return
     return () => URL.revokeObjectURL(drawnUrl)
   }, [drawnUrl])
+
+  useLayoutEffect(() => {
+    const at = caretRef.current
+    if (at === null || !wordsRef.current) return
+    caretRef.current = null
+    wordsRef.current.setSelectionRange(at, at)
+  }, [words])
+
+  // 上限を超えたら、いま入れた分（カーソルの前の終わり）を切る。前からある言葉とカーソルのあとは残す（#280）
+  const handleWords = (e: ChangeEvent<HTMLTextAreaElement>) => {
+    const raw = e.target.value
+    const at = e.target.selectionEnd ?? raw.length
+    const before = flat(raw.slice(0, at))
+    const after = flat(raw.slice(at))
+    const room = Math.max(0, NOTE_WORDS_MAX - count(after))
+    const head = Array.from(before).slice(0, room).join('')
+    const next = head + after
+    if (next !== raw) caretRef.current = head.length
+    setWords(next)
+  }
 
   useEffect(() => {
     // 日本語の変換中の Escape は変換の取り消しなので、閉じない（打った一言が消えないように）
@@ -111,14 +142,20 @@ export default function NoteShareSheet({ note, book, onClose }: Props) {
             </span>
           </label>
           {choice === 'words' && (
-            <textarea
-              className="note-share-words"
-              aria-label="一言"
-              rows={2}
-              value={words}
-              placeholder={`${NOTE_WORDS_MAX}文字まで`}
-              onChange={e => setWords(cut(e.target.value))}
-            />
+            <>
+              <textarea
+                ref={wordsRef}
+                className="note-share-words"
+                aria-label="一言"
+                aria-describedby="note-share-count"
+                rows={2}
+                value={words}
+                placeholder={`${NOTE_WORDS_MAX}文字まで`}
+                onChange={handleWords}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.preventDefault() }}
+              />
+              <p id="note-share-count" className="note-share-count">あと {NOTE_WORDS_MAX - count(words)} 文字</p>
+            </>
           )}
         </fieldset>
         <div className="share-period share-shape" role="group" aria-label="画像の形">
