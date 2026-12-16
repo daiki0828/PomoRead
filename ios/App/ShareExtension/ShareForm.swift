@@ -26,7 +26,10 @@ struct SharedNote: Codable {
 final class ShareStore {
     static let suite = "group.com.readingpomodoro.app"
     static let booksKey = "pr_share_books"
+    /// 前の形（全部のメモを 1 つの配列で持つ）。いまは読むだけで、書き足さない
     static let inboxKey = "pr_share_inbox"
+    /// メモは 1 件ずつ別のキー（pr_share_inbox.<id>）に置く。アプリが消すのと同時に書き足しても、片方が失われないように（Issue #321）
+    static let itemPrefix = "pr_share_inbox."
     static let lastBookKey = "pr_share_last_book"
 
     private let defaults = UserDefaults(suiteName: ShareStore.suite)
@@ -41,9 +44,19 @@ final class ShareStore {
 
     /// まだ取り込まれていないメモ。1 行ずつ読み、読めない行は飛ばす（1 行が壊れていても、ほかの行は使う）
     func inbox() -> [SharedNote] {
-        guard let raw = defaults?.string(forKey: Self.inboxKey),
-              let data = raw.data(using: .utf8),
-              let rows = try? JSONSerialization.jsonObject(with: data) as? [Any] else { return [] }
+        guard let defaults else { return [] }
+        var rows: [Any] = []
+        if let raw = defaults.string(forKey: Self.inboxKey),
+           let data = raw.data(using: .utf8),
+           let parsed = try? JSONSerialization.jsonObject(with: data) as? [Any] {
+            rows = parsed
+        }
+        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(Self.itemPrefix) {
+            if let text = value as? String, let data = text.data(using: .utf8),
+               let object = try? JSONSerialization.jsonObject(with: data) {
+                rows.append(object)
+            }
+        }
         let decoder = JSONDecoder()
         return rows.compactMap { row in
             guard JSONSerialization.isValidJSONObject(row),
@@ -67,20 +80,11 @@ final class ShareStore {
     var lastBookId: String? { defaults?.string(forKey: Self.lastBookKey) }
 
     func append(_ note: SharedNote, lastBookId: String) -> Bool {
-        guard let defaults else { return false }
-        // 壊れた中身でも、読める形で残っているものは消さない
-        var list: [Any] = []
-        if let raw = defaults.string(forKey: Self.inboxKey),
-           let data = raw.data(using: .utf8),
-           let parsed = try? JSONSerialization.jsonObject(with: data) as? [Any] {
-            list = parsed
-        }
-        guard let encoded = try? JSONEncoder().encode(note),
-              let object = try? JSONSerialization.jsonObject(with: encoded) else { return false }
-        list.append(object)
-        guard let out = try? JSONSerialization.data(withJSONObject: list),
-              let text = String(data: out, encoding: .utf8) else { return false }
-        defaults.set(text, forKey: Self.inboxKey)
+        guard let defaults,
+              let encoded = try? JSONEncoder().encode(note),
+              let text = String(data: encoded, encoding: .utf8) else { return false }
+        // ほかのメモは読み書きしない（1 件ずつのキーなので、アプリが消している最中でも失われない）
+        defaults.set(text, forKey: Self.itemPrefix + note.id)
         defaults.set(lastBookId, forKey: Self.lastBookKey)
         return true
     }
