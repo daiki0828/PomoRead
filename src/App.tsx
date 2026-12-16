@@ -30,6 +30,7 @@ import { getRecentPicks } from './lib/recentPicks'
 import { buildReadingIndex } from './lib/japanese'
 import { useStatusBarStyle } from './hooks/useStatusBarStyle'
 import { useCelebrations } from './hooks/useCelebrations'
+import { useShareInbox } from './hooks/useShareInbox'
 import CelebrationLayer from './components/CelebrationLayer'
 
 export type Theme = 'light' | 'dark' | 'system'
@@ -267,6 +268,9 @@ function AppInner() {
     withSync(() => saveReadingNote(note))
   }, [withSync])
 
+  // iPhone の共有から送られたメモを取り込む（Issue #319）
+  const shareInbox = useShareInbox({ loggedIn: !!user, ready: dataLoaded, books, onAddBook: handleAddBook, onSaveNote: handleSaveNote })
+
   const handleDeleteNote = useCallback((id: string) => {
     setNotes(prev => prev.filter(n => n.id !== id))
     withSync(() => deleteReadingNote(id))
@@ -358,6 +362,13 @@ function AppInner() {
           </div>
           <button className="feedback-toast-open" onClick={() => { dismissAlert(); openAdminFeedback() }}>見る</button>
           <button className="feedback-toast-close" onClick={dismissAlert} aria-label="閉じる">×</button>
+        </div>
+      )}
+      {shareInbox.message && (
+        <div className="feedback-toast share-toast" role="status">
+          <IconMessageCircle size={18} className="feedback-toast-icon" />
+          <div className="feedback-toast-text"><span className="share-toast-text">{shareInbox.message}</span></div>
+          <button className="feedback-toast-close" onClick={shareInbox.dismiss} aria-label="閉じる">×</button>
         </div>
       )}
       {bannedError && (

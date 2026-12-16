@@ -9,6 +9,8 @@ import { Directory, Filesystem } from '@capacitor/filesystem'
 import { StatusBar, Style } from '@capacitor/status-bar'
 
 const isApp = (): boolean => Capacitor.isNativePlatform()
+/** iPhone・Android のアプリの中で動いているか */
+export const isNativeApp = isApp
 
 /** 振動。待たずに返し、失敗は握りつぶす */
 export function haptic(kind: 'success' | 'light' | 'selection'): void {

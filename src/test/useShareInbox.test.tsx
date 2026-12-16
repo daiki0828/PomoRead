@@ -1,0 +1,106 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { renderHook, act, waitFor } from '@testing-library/react'
+import type { Book } from '../types'
+import type { SharedNote } from '../lib/shareInbox'
+
+// アプリを開いたときに共有のメモを取り込む（Issue #319）
+
+const m = vi.hoisted(() => ({
+  native: true,
+  write: vi.fn(async () => {}),
+  read: vi.fn(async (): Promise<unknown[]> => []),
+  remove: vi.fn(async () => {}),
+  listeners: [] as ((s: { isActive: boolean }) => void)[],
+}))
+vi.mock('../lib/native', () => ({
+  isNativeApp: () => m.native,
+  writeShareBooks: (...a: unknown[]) => m.write(...(a as [])),
+  readSharedNotes: () => m.read(),
+  removeSharedNotes: (...a: unknown[]) => m.remove(...(a as [])),
+}))
+vi.mock('@capacitor/app', () => ({
+  App: { addListener: async (_: string, cb: (s: { isActive: boolean }) => void) => { m.listeners.push(cb); return { remove: () => {} } } },
+}))
+
+import { useShareInbox } from '../hooks/useShareInbox'
+
+const book = (id: string, title: string): Book =>
+  ({ id, title, author: '著者', totalPages: 100, currentPage: 0, genre: '小説', status: 'reading', sessions: 0, createdAt: '2026-12-01' } as Book)
+const sent = (over: Partial<SharedNote>): SharedNote =>
+  ({ id: 'n1', text: '言葉', page: null, bookId: 'b1', newBook: null, createdAt: '2026-12-16T01:00:00.000Z', ...over })
+
+beforeEach(() => {
+  m.native = true
+  m.listeners = []
+  m.write.mockClear(); m.read.mockReset(); m.read.mockResolvedValue([]); m.remove.mockClear()
+})
+
+function setup(init: { loggedIn?: boolean; ready?: boolean; books?: Book[] } = {}) {
+  const onAddBook = vi.fn(), onSaveNote = vi.fn()
+  const r = renderHook(p => useShareInbox({ onAddBook, onSaveNote, ...p }), {
+    initialProps: { loggedIn: init.loggedIn ?? true, ready: init.ready ?? true, books: init.books ?? [book('b1', '夜と霧')] },
+  })
+  return { ...r, onAddBook, onSaveNote }
+}
+
+describe('useShareInbox', () => {
+  it('本が変わるたびに本の一覧を書き出し、ログアウトしたら消す', async () => {
+    const { rerender } = setup()
+    await waitFor(() => expect(m.write).toHaveBeenCalledWith([{ id: 'b1', title: '夜と霧', status: 'reading' }]))
+    rerender({ loggedIn: true, ready: true, books: [book('b1', '夜と霧'), book('b2', '自省録')] })
+    await waitFor(() => expect(m.write).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({ id: 'b2' })])))
+    rerender({ loggedIn: false, ready: true, books: [] })
+    await waitFor(() => expect(m.write).toHaveBeenLastCalledWith(null))
+  })
+
+  it('開いたときに取り込み、本を足してメモを保存し、置き場所から消して知らせる', async () => {
+    m.read.mockResolvedValue([sent({ id: 'a' }), sent({ id: 'b', bookId: null, newBook: { id: 'nb', title: '自省録', author: 'A' } })])
+    const { result, onAddBook, onSaveNote } = setup()
+    await waitFor(() => expect(m.remove).toHaveBeenCalledWith(['a', 'b']))
+    expect(onAddBook).toHaveBeenCalledTimes(1)
+    expect(onSaveNote).toHaveBeenCalledTimes(2)
+    expect(result.current.message).toBe('共有から 2 件のメモを入れました（本を 1 冊足しました。ページ数などは本の画面の「編集」から入れられます）')
+    act(() => result.current.dismiss())
+    expect(result.current.message).toBeNull()
+  })
+
+  it('本を足さないときの知らせ', async () => {
+    m.read.mockResolvedValue([sent({ id: 'a' })])
+    const { result } = setup()
+    await waitFor(() => expect(result.current.message).toBe('共有から 1 件のメモを入れました'))
+  })
+
+  it('捨てたメモも消し、取り込めた件数が 0 なら知らせない', async () => {
+    m.read.mockResolvedValue([sent({ id: 'gone', bookId: 'x' })])
+    const { result, onSaveNote } = setup()
+    await waitFor(() => expect(m.remove).toHaveBeenCalledWith(['gone']))
+    expect(onSaveNote).not.toHaveBeenCalled()
+    expect(result.current.message).toBeNull()
+  })
+
+  it('読み終える前（ready が false）と、ログインしていない間は読まない', async () => {
+    const { rerender } = setup({ ready: false })
+    rerender({ loggedIn: false, ready: true, books: [] })
+    await act(async () => {})
+    expect(m.read).not.toHaveBeenCalled()
+  })
+
+  it('裏から戻ったときにも取り込む', async () => {
+    setup()
+    await waitFor(() => expect(m.read).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(m.listeners.length).toBe(1))
+    m.read.mockResolvedValue([sent({ id: 'c' })])
+    await act(async () => { m.listeners[0]({ isActive: true }) })
+    await waitFor(() => expect(m.remove).toHaveBeenCalledWith(['c']))
+  })
+
+  it('取り込みが重なって走らない', async () => {
+    let release: (v: unknown[]) => void = () => {}
+    m.read.mockImplementation(() => new Promise(r => { release = r }))
+    setup()
+    await waitFor(() => expect(m.listeners.length).toBe(1))
+    await act(async () => { m.listeners[0]({ isActive: true }) })
+    expect(m.read).toHaveBeenCalledTimes(1)
+    await act(async () => { release([]) })
+  })
+})
