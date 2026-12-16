@@ -151,6 +151,8 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   // 実行中のフェーズが終わる時刻（ミリ秒）。止まっている間は null。
   // 1秒ごとに数を減らす方式だと、別タブ表示中やアプリが裏にいる間にタイマーが遅れるため、終了時刻から残りを計算する
   const endAtRef = useRef<number | null>(null)
+  // 集中・休憩が終わって次に入ったときの終わりの時刻（ウィジェットに渡し直すきっかけ。表示には使わない）
+  const [phaseEndAt, setPhaseEndAt] = useState<number | null>(null)
   // 描画を待たずに同じフェーズを二重に終わらせないよう、今のフェーズを ref でも持つ
   const phaseRef = useRef<Phase>(phase)
   // 一時停止中の残り時間（ミリ秒）。秒に丸めると、止めるたびに1秒未満ずつずれるため、ミリ秒のまま持つ
@@ -339,6 +341,8 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
         finishPhaseRef.current(breakEndAt)
       }
       const nextEndAt = endAtRef.current
+      // 休憩まで一度に終わるとフェーズが集中のまま変わらないので、終わりの時刻でウィジェットに知らせる
+      setPhaseEndAt(nextEndAt)
       if (nextEndAt !== null) setSecondsLeft(Math.max(0, Math.ceil((nextEndAt - Date.now()) / 1000)))
     }
     // 表示の秒が切り替わる瞬間に合わせて次の更新を予約する（一定間隔だと最大で間隔ぶん表示が遅れるため）
@@ -428,12 +432,13 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   const handledNonceRef = useRef<number | null>(null)
   useEffect(() => {
     if (!startRequest || handledNonceRef.current === startRequest.nonce) return
-    handledNonceRef.current = startRequest.nonce
     // nonce は頼んだ時刻。1 分より前の頼みは扱わない（ログインし直して画面が作り直されたときに、古いリンクで始まらないように）
     if (Date.now() - startRequest.nonce > 60 * 1000) return
-    if (running || pausedMsRef.current !== null || phaseRef.current !== 'focus') return
+    // 本がまだ見つからないときは扱い済みにせず、本棚が届いてからもう一度見る（アプリが閉じていたときは、本棚より先にリンクが届く）
     const target = selectableBooks.find(b => b.id === startRequest.bookId)
     if (!target) return
+    handledNonceRef.current = startRequest.nonce
+    if (running || pausedMsRef.current !== null || phaseRef.current !== 'focus') return
     // oxlint-disable-next-line react/set-state-in-effect
     setSelectedBookId(target.id)
     setShowBookHint(false)
@@ -450,7 +455,7 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
       selectedBookId: selectedBookId || null,
       dailyGoal,
     })
-  }, [onSnapshot, phase, running, selectedBookId, dailyGoal, extraMin])
+  }, [onSnapshot, phase, running, selectedBookId, dailyGoal, extraMin, phaseEndAt])
 
   // 集中の終わりと、そのあとの休憩の終わりを予約し直す（延長したときや、長い休憩までを変えたとき）
   const rescheduleFocus = (every: number) => {

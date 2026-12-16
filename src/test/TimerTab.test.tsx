@@ -835,6 +835,23 @@ describe('TimerTab とホーム画面のウィジェット（Issue #320）', () 
     expect(screen.getByRole('button', { name: /スタート/ })).toBeInTheDocument()
   })
 
+  it('裏にいる間に休憩まで終わったら、次の集中の終わりの時刻を渡す', () => {
+    const { onSnapshot, request } = setup()
+    request({ bookId: 'b1', nonce: Date.now() })
+    jumpAndReturn(31 * 60 * 1000)
+    expect(last(onSnapshot)).toMatchObject({ phase: 'focus', running: true, endAt: Date.now() + 25 * 60 * 1000 })
+  })
+
+  it('本棚がまだ読み込まれていないときに届いた頼みは、本が届いてから扱う', () => {
+    const onSnapshot = vi.fn()
+    const props = { sessions: [], onSessionComplete: vi.fn(), onStatusChange: vi.fn(), onSnapshot }
+    const req = { bookId: 'b1', nonce: Date.now() }
+    const r = render(<TimerTab {...props} books={[]} startRequest={req} />)
+    expect(screen.queryByRole('button', { name: /一時停止/ })).not.toBeInTheDocument()
+    r.rerender(<TimerTab {...props} books={[book]} startRequest={req} />)
+    expect(screen.getByRole('button', { name: /一時停止/ })).toBeInTheDocument()
+  })
+
   it('同じ nonce では 2 回目を扱わない', () => {
     const { request } = setup()
     request({ bookId: 'b1', nonce: Date.now() })
