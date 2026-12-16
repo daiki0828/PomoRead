@@ -227,7 +227,12 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
 - **iPhone の共有から読書メモを送る**（Issue #319）: ほかのアプリの共有の「PomoRead」で、本（本棚の本か、タイトルと著者名だけの新しい本）・ページ・文を選んで送る。共有の拡張（`ios/App/ShareExtension/`）が App Group `group.com.readingpomodoro.app` の UserDefaults の `pr_share_inbox` に積み、PomoRead は開いたとき・裏から戻ったときに自前の部品 `ShareInboxPlugin.swift` で読んで、引用のメモ（`> 文（p.数字）`）として入れる（`src/hooks/useShareInbox.ts`、直し方は `src/lib/shareInbox.ts`）。本の一覧は PomoRead が `pr_share_books` に書く（ログアウトで消す）
   - 置き場所の JSON の形を変えるときは、Swift（`ShareForm.swift`・`ShareInboxPlugin.swift`）と `shareInbox.ts` の両方を変える
   - 共有の拡張は PR でも手元でもビルドされない。承認後の Codemagic で初めてビルドされ、TestFlight で確かめる。Apple の開発者サイトの準備は `docs/share-extension-setup.md`
-  - Codemagic は本体と共有の拡張の 2 つ分のプロファイルを取ってきて、ビルド番号も両方にそろえる（`codemagic.yaml`）
+  - Codemagic は本体・共有の拡張・ウィジェットの 3 つ分のプロファイルを取ってきて、ビルド番号もそろえる（`codemagic.yaml`）
+- **ホーム画面のウィジェット**（Issue #320）: 小さい・中くらいの 2 つ。今日の集中の回数と目標（決めていなければ 4 回として出す）、前の本、タイマーの残り（「読書中 あと 12:34」「休憩中 あと 3:10」）を出す。小さいのと、中くらいのボタン以外を押すとタイマーの画面が開き（`com.readingpomodoro.app://widget/timer`）、中くらいの「▶ 集中を始める」は前の本で集中を始める（`widget/start?book=<id>`。止まっている集中のときだけ。一時停止中・動いている間は画面が開くだけ）
+  - 値はアプリが作り（`src/lib/widgetState.ts`）、`src/hooks/useWidgetSync.ts` が App Group の `pr_widget_state` に書く（中身が同じなら書かない。ログアウトで消す）。書くのは自前の部品 `ios/App/App/WidgetBridgePlugin.swift`、ウィジェットは `ios/App/Widget/PomoWidget.swift`。リンクは App の `appUrlOpen` で受け、TimerTab の `startRequest` で始める（1 分より前の頼みは扱わない）
+  - ウィジェットは自分でサーバーに読みに行かない。ほかの端末で記録した分は、その端末でアプリを開くまで出ない。日付が変わると、アプリを開かなくても 0 回に戻る
+  - 置き場所の JSON の形を変えるときは、Swift（`PomoWidget.swift`）と `widgetState.ts` の両方を変える
+  - PR でも手元でもビルドされない。承認後の Codemagic で初めてビルドされ、TestFlight で確かめる。Apple の開発者サイトの準備は `docs/share-extension-setup.md` の手順 4
 - **本の候補は国立国会図書館サーチ（NDL サーチ）も使う**（Issue #234）。タイトルの欄で入力が 0.8 秒止まると、画面から直接 `ndlsearch.ndl.go.jp/api/opensearch` をたずねる（`src/lib/ndlClient.ts`・`src/hooks/useNdlSearch.ts`）。負担をかけないよう、同じ条件は覚えてたずね直さない。NDL サーチは全体の同時アクセス数が上限に達すると、だれの問い合わせも 429（Too Many Requests）で断る（よく起きる）。429 なら 3 秒待って 1 回だけたずね直し、だめなら 30 秒休んで、一覧の下に「混んでいるため、いまは探せません」と出す（つながらないときは「つながりませんでした」）。返事の読み方と「同じ本」の見分け方は `supabase/functions/_shared/ndlBook.ts`（アプリと Edge Function で共有）
   - ログインしているときは、先に Edge Function `ndl-search` にたずねる（Issue #256）。国立国会図書館の答えを表 `ndl_cache`（言葉ごとの本の一覧と取った時刻。利用者からは読み書きできない）に 30 日貯めて、みんなで使い回す。なければ国立国会図書館にたずね、429 なら 2 秒あけて 3 回まで（返事を待つ長さも含めて全体 15 秒まで）たずね直し、だめなら古い答えを返す。RSS でない返事は「つながらない」と同じ扱い。関数が「混んでいる」と返したら、アプリは直接はたずねず、30 秒は関数にも貯めた答えだけを聞く（`cacheOnly`）。関数の中でも、1 人 1 分 20 回まで・混んでいると分かったら 30 秒はだれも国立国会図書館にたずねない（実行環境ごとに数える）。関数を使えない・つながらないときと、ログインしていないときは、いままでどおり直接たずねる。判断は `supabase/functions/_shared/ndlCache.ts`。90 日より古い行は関数がときどき消す
   - ログインして本を登録すると、Edge Function `register-suggest-book` が ISBN で NDL と照らし合わせ、タイトル・著者・出版社・ページ数が同じなら承認済みで候補（`suggest_books`）に入れる。違えば承認待ち。関数を呼べないときは、いままでどおり直接入れる（承認待ち）
