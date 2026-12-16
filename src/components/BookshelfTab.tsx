@@ -167,7 +167,10 @@ function renderNameOrBook(item: NameOrBook<SuggestBook>) {
   return item.kind === 'name' ? <span className="suggest-title">{item.name}</span> : renderBook(item.book)
 }
 
-export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, sessions = [], notes = [], onSaveNote = () => {}, onDeleteNote = () => {}, onSetPage }: Props) {
+// notes を渡さないときの空の一覧。描くたびに新しい配列にならないよう外に置く（#272）
+const NO_NOTES: ReadingNote[] = []
+
+export default function BookshelfTab({ books, onAdd, onUpdate, onDelete, sessions = [], notes = NO_NOTES, onSaveNote = () => {}, onDeleteNote = () => {}, onSetPage }: Props) {
   const { user } = useAuth()
   const [showHelp, setShowHelp] = useState(false)
   // 削除しようとしている本（確認画面を出している間だけ入る）

@@ -14,6 +14,8 @@ export interface TimerSnapshot {
   dailyGoal: number
   /** いまのフェーズの全体の長さ（ミリ秒。集中は延長を含む）。ウィジェットの円に使う */
   totalMs: number
+  /** 集中のとき、そのあとの休憩の長さ（ミリ秒。長い休憩なら長い休憩の長さ）。休憩のときは null */
+  nextBreakMs: number | null
 }
 
 export interface WidgetState {
@@ -27,6 +29,8 @@ export interface WidgetState {
   pausedLeftMs: number | null
   /** いまのフェーズの全体の長さ（ミリ秒）。止まっているとき（idle）は null */
   totalMs: number | null
+  /** 動いている集中のとき、そのあとの休憩の長さ（ミリ秒）。アプリが裏で止まっていても、ウィジェットが休憩を出せるように（Issue #323） */
+  nextBreakMs: number | null
 }
 
 /** 目標を決めていないときに、ウィジェットで使う目標 */
@@ -55,9 +59,9 @@ export function buildWidgetState(snap: TimerSnapshot, books: Book[], sessions: S
     goal: snap.dailyGoal > 0 ? snap.dailyGoal : DEFAULT_GOAL,
     book: b ? { id: b.id, title: b.title.trim() } : null,
   }
-  if (snap.running) return { ...base, phase: snap.phase, paused: false, endAt: snap.endAt, pausedLeftMs: null, totalMs: snap.totalMs }
-  if (snap.pausedLeftMs !== null) return { ...base, phase: snap.phase, paused: true, endAt: null, pausedLeftMs: snap.pausedLeftMs, totalMs: snap.totalMs }
-  return { ...base, phase: 'idle', paused: false, endAt: null, pausedLeftMs: null, totalMs: null }
+  if (snap.running) return { ...base, phase: snap.phase, paused: false, endAt: snap.endAt, pausedLeftMs: null, totalMs: snap.totalMs, nextBreakMs: snap.phase === 'focus' ? snap.nextBreakMs : null }
+  if (snap.pausedLeftMs !== null) return { ...base, phase: snap.phase, paused: true, endAt: null, pausedLeftMs: snap.pausedLeftMs, totalMs: snap.totalMs, nextBreakMs: null }
+  return { ...base, phase: 'idle', paused: false, endAt: null, pausedLeftMs: null, totalMs: null, nextBreakMs: null }
 }
 
 export type WidgetLink = { kind: 'timer' } | { kind: 'start'; bookId: string }

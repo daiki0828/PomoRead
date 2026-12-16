@@ -295,4 +295,20 @@ describe('NoteEditor: 本へのつながり（Issue #232）', () => {
     fireEvent.click(screen.getByRole('button', { name: '本へのつながり' }))
     expect(screen.getByText('本棚に本がありません')).toBeInTheDocument()
   })
+
+  it('半角の「ｳﾞｧ」も、ひとまとまりで見つけて色を付ける（#272）', () => {
+    const { container } = render(<NoteView body="ｳﾞｧｲｵﾘﾝの音" highlight={[normalize('バイオリン')]} />)
+    expect(container.querySelector('mark.note-hit')?.textContent).toBe('ｳﾞｧｲｵﾘﾝ')
+  })
+
+  it('太字の境目をまたぐ言葉にも色を付ける（#272）', () => {
+    const { container } = render(<NoteView body="大切な**友**情の話" highlight={[normalize('友情')]} />)
+    expect([...container.querySelectorAll('mark.note-hit')].map(m => m.textContent).join('')).toBe('友情')
+  })
+
+  it('タグとページの中の言葉にも色を付ける（#272）', () => {
+    const { container } = render(<NoteView body="> メモ #名言（p.42）" highlight={[normalize('名言'), normalize('p.42')]} />)
+    expect(container.querySelector('.note-tag mark.note-hit')?.textContent).toBe('名言')
+    expect(container.querySelector('.note-page mark.note-hit')?.textContent).toBe('p.42')
+  })
 })

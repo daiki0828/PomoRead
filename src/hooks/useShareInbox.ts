@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Book, ReadingNote } from '../types'
 import { importShared, shareBookList } from '../lib/shareInbox'
-import { isNativeApp, readSharedNotes, removeSharedNotes, writeShareBooks } from '../lib/native'
+import { clearSharedNotes, isNativeApp, readSharedNotes, removeSharedNotes, writeShareBooks } from '../lib/native'
 
 interface Options {
   loggedIn: boolean
@@ -11,7 +11,8 @@ interface Options {
    */
   ready: boolean
   books: Book[]
-  onAddBook: (b: Book) => void
+  /** 本を足して保存する。サーバーへの保存に失敗したら false（本は本棚から外す） */
+  onAddBook: (b: Book) => Promise<boolean>
   onSaveNote: (n: ReadingNote) => void
 }
 
@@ -33,6 +34,16 @@ export function useShareInbox({ loggedIn, ready, books, onAddBook, onSaveNote }:
     else if (ready) void writeShareBooks(shareBookList(books))
   }, [loggedIn, ready, books])
 
+  // ログアウトしたら、まだ取り込んでいないメモも消す（1 台を何人かで使うとき、前の人のメモが次の人の本棚に入らないように）。
+  // 開いた直後のログインの確かめ中も loggedIn は false なので、ログインしていた人がログアウトしたときだけ消す
+  const wasLoggedIn = useRef(false)
+  useEffect(() => {
+    if (loggedIn) { wasLoggedIn.current = true; return }
+    if (!wasLoggedIn.current) return
+    wasLoggedIn.current = false
+    void clearSharedNotes()
+  }, [loggedIn])
+
   const runImport = useCallback(async () => {
     if (!latest.current.active || running.current) return
     running.current = true
@@ -41,13 +52,20 @@ export function useShareInbox({ loggedIn, ready, books, onAddBook, onSaveNote }:
       if (items.length === 0 && !dirty) return
       const { books: now, onAddBook: add, onSaveNote: save } = latest.current
       const { newBooks, notes } = importShared(items, now)
-      newBooks.forEach(add)
-      notes.forEach(save)
+      // 本の保存が終わってから、その本のメモを保存する。保存できなかった本のメモは置き場所に残し、次に開いたときにやり直す
+      const failed = new Set<string>()
+      for (const b of newBooks) {
+        if (!(await add(b))) failed.add(b.id)
+      }
+      const saved = notes.filter(n => !failed.has(n.bookId))
+      saved.forEach(save)
+      const keep = new Set(notes.filter(n => failed.has(n.bookId)).map(n => n.id))
       // 保存を頼んだあとで消す（途中で閉じても、同じ id なので二重にはならない）。読めなかった行も消す
-      await removeSharedNotes([...items.map(i => i.id), ...dropIds])
-      if (notes.length > 0) {
-        const extra = newBooks.length > 0 ? `（本を ${newBooks.length} 冊足しました。ページ数などは本の画面の「編集」から入れられます）` : ''
-        setMessage(`共有から ${notes.length} 件のメモを入れました${extra}`)
+      await removeSharedNotes([...items.map(i => i.id).filter(id => !keep.has(id)), ...dropIds])
+      const added = newBooks.length - failed.size
+      if (saved.length > 0) {
+        const extra = added > 0 ? `（本を ${added} 冊足しました。ページ数などは本の画面の「編集」から入れられます）` : ''
+        setMessage(`共有から ${saved.length} 件のメモを入れました${extra}`)
       }
     } finally {
       running.current = false
