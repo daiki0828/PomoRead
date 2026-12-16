@@ -73,8 +73,8 @@ workflows:
             echo "No profile for $1" >&2
             return 1
           }
-          APP_PROFILE=$(profile_name com.readingpomodoro.app)
-          SHARE_PROFILE=$(profile_name com.readingpomodoro.app.share)
+          APP_PROFILE=$(profile_name com.readingpomodoro.app) || exit 1
+          SHARE_PROFILE=$(profile_name com.readingpomodoro.app.share) || exit 1
           echo "App profile: $APP_PROFILE"
           echo "Share extension profile: $SHARE_PROFILE"
           cat > ios/ExportOptions.plist << PLIST

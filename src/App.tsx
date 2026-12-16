@@ -51,6 +51,8 @@ function AppInner() {
   const [timerRunning, setTimerRunning] = useState(false)
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [dataLoaded, setDataLoaded] = useState(false)
+  // 今の利用者の本棚をサーバーから読めたか（オフライン・時間切れでは false。共有のメモの取り込みに使う。Issue #319）
+  const [serverLoaded, setServerLoaded] = useState(false)
   const [splashDone, setSplashDone] = useState(false)
   const [splashVisible, setSplashVisible] = useState(true)
   const [showTutorial, setShowTutorial] = useState(false)
@@ -140,6 +142,9 @@ function AppInner() {
     // サーバーからの読み込みの開始を表示する（読み込み自体が外部とのやり取りなので effect の中で行う）
     // oxlint-disable-next-line react/set-state-in-effect
     setSyncState('syncing')
+    // oxlint-disable-next-line react/set-state-in-effect
+    setServerLoaded(false)
+    let cancelled = false
     const timeout = setTimeout(() => {
       setSyncState('offline')
       setDataLoaded(true)
@@ -154,6 +159,8 @@ function AppInner() {
         setNotes(n)
         // サーバーに届かず端末の記録を出したときは「オフライン」にして、押すと読み込み直せるようにする
         setSyncState(usedLocalFallback() ? 'offline' : 'synced')
+        // 前の利用者の読み込みが遅れて届いたときは、読めた印を付けない
+        if (!cancelled) setServerLoaded(!usedLocalFallback())
         setDataLoaded(true)
         if (shouldShowTutorial()) setShowTutorial(true)
         const allTexts = [
@@ -163,6 +170,7 @@ function AppInner() {
         buildReadingIndex(allTexts)
       })
       .catch(() => { clearTimeout(timeout); setSyncState('offline'); setDataLoaded(true) })
+    return () => { cancelled = true }
   }, [authLoading, user, reloadKey])
 
   useEffect(() => {
@@ -269,7 +277,7 @@ function AppInner() {
   }, [withSync])
 
   // iPhone の共有から送られたメモを取り込む（Issue #319）
-  const shareInbox = useShareInbox({ loggedIn: !!user, ready: dataLoaded, books, onAddBook: handleAddBook, onSaveNote: handleSaveNote })
+  const shareInbox = useShareInbox({ loggedIn: !!user, ready: serverLoaded, books, onAddBook: handleAddBook, onSaveNote: handleSaveNote })
 
   const handleDeleteNote = useCallback((id: string) => {
     setNotes(prev => prev.filter(n => n.id !== id))

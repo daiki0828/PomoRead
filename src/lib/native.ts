@@ -1,7 +1,7 @@
 // iPhone アプリの iOS の部品（振動・確認・共有・ステータスバー・画面を消さない）を呼ぶ窓口。
 // iPhone アプリでないときは何もしない（または Web の動きに戻す）。部品の呼び出しが失敗しても、アプリの動きは止めない
 import { Capacitor, registerPlugin } from '@capacitor/core'
-import { parseInbox, type ShareBookEntry, type SharedNote } from './shareInbox'
+import { parseInbox, type InboxRead, type ShareBookEntry } from './shareInbox'
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
 import { Dialog } from '@capacitor/dialog'
 import { Share } from '@capacitor/share'
@@ -186,19 +186,20 @@ export async function writeShareBooks(list: ShareBookEntry[] | null): Promise<vo
   try { await ShareInbox.setBooks({ json: list === null ? null : JSON.stringify(list) }) } catch { /* 部品がない */ }
 }
 
-/** 共有から送られて、まだ取り込んでいないメモ */
-export async function readSharedNotes(): Promise<SharedNote[]> {
-  if (!isApp()) return []
+/** 共有から送られて、まだ取り込んでいないメモ（読めなかった行の印も返す） */
+export async function readSharedNotes(): Promise<InboxRead> {
+  const none: InboxRead = { notes: [], dropIds: [], dirty: false }
+  if (!isApp()) return none
   try {
     const { json } = await ShareInbox.getInbox()
     return parseInbox(json)
   } catch {
-    return []
+    return none
   }
 }
 
-/** 取り込んだ（捨てた）メモを置き場所から消す */
+/** 取り込んだ（捨てた）メモを置き場所から消す。id のない読めない行と壊れた中身も一緒に消える */
 export async function removeSharedNotes(ids: string[]): Promise<void> {
-  if (!isApp() || ids.length === 0) return
+  if (!isApp()) return
   try { await ShareInbox.remove({ ids }) } catch { /* 部品がない */ }
 }

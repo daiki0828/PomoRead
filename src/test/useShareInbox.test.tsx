@@ -8,7 +8,7 @@ import type { SharedNote } from '../lib/shareInbox'
 const m = vi.hoisted(() => ({
   native: true,
   write: vi.fn(async () => {}),
-  read: vi.fn(async (): Promise<unknown[]> => []),
+  read: vi.fn(async (): Promise<unknown> => inbox([])),
   remove: vi.fn(async () => {}),
   listeners: [] as ((s: { isActive: boolean }) => void)[],
 }))
@@ -26,13 +26,16 @@ import { useShareInbox } from '../hooks/useShareInbox'
 
 const book = (id: string, title: string): Book =>
   ({ id, title, author: '著者', totalPages: 100, currentPage: 0, genre: '小説', status: 'reading', sessions: 0, createdAt: '2026-12-01' } as Book)
+function inbox(notes: unknown[], dropIds: string[] = [], dirty = false) {
+  return { notes, dropIds, dirty }
+}
 const sent = (over: Partial<SharedNote>): SharedNote =>
   ({ id: 'n1', text: '言葉', page: null, bookId: 'b1', newBook: null, createdAt: '2026-12-16T01:00:00.000Z', ...over })
 
 beforeEach(() => {
   m.native = true
   m.listeners = []
-  m.write.mockClear(); m.read.mockReset(); m.read.mockResolvedValue([]); m.remove.mockClear()
+  m.write.mockClear(); m.read.mockReset(); m.read.mockResolvedValue(inbox([])); m.remove.mockClear()
 })
 
 function setup(init: { loggedIn?: boolean; ready?: boolean; books?: Book[] } = {}) {
@@ -53,8 +56,29 @@ describe('useShareInbox', () => {
     await waitFor(() => expect(m.write).toHaveBeenLastCalledWith(null))
   })
 
+  it('本棚をサーバーから読めていない間（ready が false）は、本の一覧を書き出さない。ログアウトなら消す', async () => {
+    const { rerender } = setup({ ready: false })
+    await act(async () => {})
+    expect(m.write).not.toHaveBeenCalled()
+    rerender({ loggedIn: false, ready: false, books: [] })
+    await waitFor(() => expect(m.write).toHaveBeenLastCalledWith(null))
+  })
+
+  it('読めない行しかなくても、置き場所から消す', async () => {
+    m.read.mockResolvedValue(inbox([], ['bad'], true))
+    const { result } = setup()
+    await waitFor(() => expect(m.remove).toHaveBeenCalledWith(['bad']))
+    expect(result.current.message).toBeNull()
+  })
+
+  it('読めた行と読めない行の両方を消す', async () => {
+    m.read.mockResolvedValue(inbox([sent({ id: 'a' })], ['bad'], true))
+    setup()
+    await waitFor(() => expect(m.remove).toHaveBeenCalledWith(['a', 'bad']))
+  })
+
   it('開いたときに取り込み、本を足してメモを保存し、置き場所から消して知らせる', async () => {
-    m.read.mockResolvedValue([sent({ id: 'a' }), sent({ id: 'b', bookId: null, newBook: { id: 'nb', title: '自省録', author: 'A' } })])
+    m.read.mockResolvedValue(inbox([sent({ id: 'a' }), sent({ id: 'b', bookId: null, newBook: { id: 'nb', title: '自省録', author: 'A' } })]))
     const { result, onAddBook, onSaveNote } = setup()
     await waitFor(() => expect(m.remove).toHaveBeenCalledWith(['a', 'b']))
     expect(onAddBook).toHaveBeenCalledTimes(1)
@@ -65,13 +89,13 @@ describe('useShareInbox', () => {
   })
 
   it('本を足さないときの知らせ', async () => {
-    m.read.mockResolvedValue([sent({ id: 'a' })])
+    m.read.mockResolvedValue(inbox([sent({ id: 'a' })]))
     const { result } = setup()
     await waitFor(() => expect(result.current.message).toBe('共有から 1 件のメモを入れました'))
   })
 
   it('捨てたメモも消し、取り込めた件数が 0 なら知らせない', async () => {
-    m.read.mockResolvedValue([sent({ id: 'gone', bookId: 'x' })])
+    m.read.mockResolvedValue(inbox([sent({ id: 'gone', bookId: 'x' })]))
     const { result, onSaveNote } = setup()
     await waitFor(() => expect(m.remove).toHaveBeenCalledWith(['gone']))
     expect(onSaveNote).not.toHaveBeenCalled()
@@ -89,18 +113,18 @@ describe('useShareInbox', () => {
     setup()
     await waitFor(() => expect(m.read).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(m.listeners.length).toBe(1))
-    m.read.mockResolvedValue([sent({ id: 'c' })])
+    m.read.mockResolvedValue(inbox([sent({ id: 'c' })]))
     await act(async () => { m.listeners[0]({ isActive: true }) })
     await waitFor(() => expect(m.remove).toHaveBeenCalledWith(['c']))
   })
 
   it('取り込みが重なって走らない', async () => {
-    let release: (v: unknown[]) => void = () => {}
+    let release: (v: unknown) => void = () => {}
     m.read.mockImplementation(() => new Promise(r => { release = r }))
     setup()
     await waitFor(() => expect(m.listeners.length).toBe(1))
     await act(async () => { m.listeners[0]({ isActive: true }) })
     expect(m.read).toHaveBeenCalledTimes(1)
-    await act(async () => { release([]) })
+    await act(async () => { release(inbox([])) })
   })
 })

@@ -24,8 +24,11 @@ describe('shareBookList', () => {
 })
 
 describe('parseInbox', () => {
-  it.each([null, '壊れた', '{}', '"文字"'])('%j は空', s => {
-    expect(parseInbox(s)).toEqual([])
+  it('null は空で、消すものもない', () => {
+    expect(parseInbox(null)).toEqual({ notes: [], dropIds: [], dirty: false })
+  })
+  it.each(['壊れた', '{}', '"文字"'])('%j は空で、読めないものがある印を付ける', s => {
+    expect(parseInbox(s)).toEqual({ notes: [], dropIds: [], dirty: true })
   })
   it('形の合わない行は除き、正しい行だけ返す', () => {
     const ok = sent({ id: 'ok', page: 12 })
@@ -40,7 +43,11 @@ describe('parseInbox', () => {
       okNew,
       'ゴミ',
     ]
-    expect(parseInbox(JSON.stringify(rows)).map(r => r.id)).toEqual(['ok', 'ok2'])
+    const r = parseInbox(JSON.stringify(rows))
+    expect(r.notes.map(n => n.id)).toEqual(['ok', 'ok2'])
+    // 読めない行は、id があれば消す id に入れ、読めないものがある印を付ける
+    expect(r.dropIds).toEqual(['x1', 'x2', 'x3', 'x4', 'x5'])
+    expect(r.dirty).toBe(true)
   })
 })
 
@@ -73,6 +80,21 @@ describe('importShared', () => {
     const r = importShared([sent({ id: 'a', bookId: null, newBook: nb }), sent({ id: 'b', bookId: null, newBook: nb })], [])
     expect(r.newBooks).toHaveLength(1)
     expect(r.notes.map(n => n.bookId)).toEqual(['nb', 'nb'])
+  })
+  it('取り込み待ちの新しい本を、あとのメモが bookId で指しても、その本に付ける', () => {
+    const nb = { id: 'nb', title: '自省録', author: 'A' }
+    const r = importShared([sent({ id: 'a', bookId: null, newBook: nb }), sent({ id: 'b', bookId: 'nb' })], [])
+    expect(r.newBooks.map(b => b.id)).toEqual(['nb'])
+    expect(r.notes.map(n => [n.id, n.bookId])).toEqual([['a', 'nb'], ['b', 'nb']])
+  })
+  it('取り込み待ちの新しい本が本棚の本に置きかわっても、bookId で指したメモはその本に付く', () => {
+    const nb = { id: 'nb', title: '夜と霧', author: 'フランクル' }
+    const r = importShared([sent({ id: 'b', bookId: 'nb' }), sent({ id: 'a', bookId: null, newBook: nb })], [book('b1', '夜と霧', 'want', 'フランクル')])
+    expect(r.newBooks).toEqual([])
+    expect(r.notes.map(n => [n.id, n.bookId])).toEqual([['b', 'b1'], ['a', 'b1']])
+  })
+  it('文が空の行では、新しい本も足さない', () => {
+    expect(importShared([sent({ text: '  ', bookId: null, newBook: { id: 'nb', title: 'T', author: 'A' } })], [])).toEqual({ newBooks: [], notes: [] })
   })
   it('同じタイトルと著者名の本が本棚にあれば、足さずにその本に付ける', () => {
     const r = importShared([sent({ bookId: null, newBook: { id: 'nb', title: ' 夜と霧 ', author: 'フランクル' } })], [book('b1', '夜と霧', 'want', 'フランクル')])

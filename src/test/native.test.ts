@@ -179,22 +179,27 @@ describe('共有の置き場所（Issue #319）', () => {
   it('アプリで readSharedNotes は置き場所の JSON を読み、形の合わない行を除く', async () => {
     env.native = true
     m.getInbox.mockResolvedValue({ json: JSON.stringify([row, { id: 'x' }]) })
-    expect(await readSharedNotes()).toEqual([row])
+    expect(await readSharedNotes()).toEqual({ notes: [row], dropIds: ['x'], dirty: true })
   })
   it('部品が失敗したら readSharedNotes は空', async () => {
     env.native = true
     m.getInbox.mockRejectedValue(new Error('no plugin'))
-    expect(await readSharedNotes()).toEqual([])
+    expect(await readSharedNotes()).toEqual({ notes: [], dropIds: [], dirty: false })
   })
   it('アプリで removeSharedNotes は id を渡す', async () => {
     env.native = true
     await removeSharedNotes(['n1'])
     expect(m.removeInbox).toHaveBeenCalledWith({ ids: ['n1'] })
   })
+  it('id がなくても removeSharedNotes は部品を呼ぶ（id のない読めない行を消すため）', async () => {
+    env.native = true
+    await removeSharedNotes([])
+    expect(m.removeInbox).toHaveBeenCalledWith({ ids: [] })
+  })
   it('Web では部品を呼ばず、readSharedNotes は空', async () => {
     await writeShareBooks([entry])
     await removeSharedNotes(['n1'])
-    expect(await readSharedNotes()).toEqual([])
+    expect(await readSharedNotes()).toEqual({ notes: [], dropIds: [], dirty: false })
     expect(m.setBooks).not.toHaveBeenCalled()
     expect(m.getInbox).not.toHaveBeenCalled()
     expect(m.removeInbox).not.toHaveBeenCalled()

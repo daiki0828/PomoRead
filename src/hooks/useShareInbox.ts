@@ -5,7 +5,10 @@ import { isNativeApp, readSharedNotes, removeSharedNotes, writeShareBooks } from
 
 interface Options {
   loggedIn: boolean
-  /** 本棚のデータを読み終えたか（読み終える前に取り込むと、本がないと思って捨ててしまう） */
+  /**
+   * 今の利用者の本棚をサーバーから読めたか。オフライン・時間切れ・利用者が変わった直後は false にする
+   * （本棚が本当でないまま取り込むと、本がないと思ってメモを捨ててしまい、共有の画面の本の一覧も空になる）
+   */
   ready: boolean
   books: Book[]
   onAddBook: (b: Book) => void
@@ -24,24 +27,24 @@ export function useShareInbox({ loggedIn, ready, books, onAddBook, onSaveNote }:
   useEffect(() => { latest.current = { active, books, onAddBook, onSaveNote } })
   const running = useRef(false)
 
-  // 本の一覧を書き出す（ログインしていなければ消す）
+  // 本の一覧を書き出す（ログインしていなければ消す。本棚を読めていない間は前の一覧を残す）
   useEffect(() => {
-    if (!ready) return
-    void writeShareBooks(loggedIn ? shareBookList(books) : null)
+    if (!loggedIn) void writeShareBooks(null)
+    else if (ready) void writeShareBooks(shareBookList(books))
   }, [loggedIn, ready, books])
 
   const runImport = useCallback(async () => {
     if (!latest.current.active || running.current) return
     running.current = true
     try {
-      const items = await readSharedNotes()
-      if (items.length === 0) return
+      const { notes: items, dropIds, dirty } = await readSharedNotes()
+      if (items.length === 0 && !dirty) return
       const { books: now, onAddBook: add, onSaveNote: save } = latest.current
       const { newBooks, notes } = importShared(items, now)
       newBooks.forEach(add)
       notes.forEach(save)
-      // 保存を頼んだあとで消す（途中で閉じても、同じ id なので二重にはならない）
-      await removeSharedNotes(items.map(i => i.id))
+      // 保存を頼んだあとで消す（途中で閉じても、同じ id なので二重にはならない）。読めなかった行も消す
+      await removeSharedNotes([...items.map(i => i.id), ...dropIds])
       if (notes.length > 0) {
         const extra = newBooks.length > 0 ? `（本を ${newBooks.length} 冊足しました。ページ数などは本の画面の「編集」から入れられます）` : ''
         setMessage(`共有から ${notes.length} 件のメモを入れました${extra}`)

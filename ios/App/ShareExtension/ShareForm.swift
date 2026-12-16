@@ -39,12 +39,17 @@ final class ShareStore {
         return list
     }
 
-    /// まだ取り込まれていないメモ。壊れているときは空として扱う
+    /// まだ取り込まれていないメモ。1 行ずつ読み、読めない行は飛ばす（1 行が壊れていても、ほかの行は使う）
     func inbox() -> [SharedNote] {
         guard let raw = defaults?.string(forKey: Self.inboxKey),
               let data = raw.data(using: .utf8),
-              let list = try? JSONDecoder().decode([SharedNote].self, from: data) else { return [] }
-        return list
+              let rows = try? JSONSerialization.jsonObject(with: data) as? [Any] else { return [] }
+        let decoder = JSONDecoder()
+        return rows.compactMap { row in
+            guard JSONSerialization.isValidJSONObject(row),
+                  let rowData = try? JSONSerialization.data(withJSONObject: row) else { return nil }
+            return try? decoder.decode(SharedNote.self, from: rowData)
+        }
     }
 
     /// まだ本棚にない、共有で足した本（同じ id は 1 冊）
