@@ -2208,6 +2208,8 @@ a.help-btn { text-decoration: none; }
 .admin-toast-close { background: none; border: none; color: var(--color-text-muted); padding: 2px; display: inline-flex; }
 
 /* ふり返りの共有 */
+/* 開いたときにフォーカスを受けるシートの枠には、フォーカスの線を出さない（#276） */
+.share-sheet:focus { outline: none; }
 .share-sheet {
   background: var(--color-surface);
   border: 1px solid var(--color-border);

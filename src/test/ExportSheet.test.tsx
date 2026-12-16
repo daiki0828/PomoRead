@@ -79,4 +79,33 @@ describe('書き出すボタン（Issue #273）', () => {
     render(<AllNotes books={books} notes={[]} sessions={[]} onOpenBook={vi.fn()} />)
     expect(screen.getByRole('button', { name: '書き出す' })).toBeDisabled()
   })
+
+  it('Web でダウンロードしたら「保存しました」を出す（#276）', async () => {
+    m.shareFile.mockResolvedValue('saved')
+    setup([note('a', 'b1')])
+    fireEvent.click(sheet().getByRole('button', { name: 'ファイルに保存' }))
+    expect(await sheet().findByText('保存しました')).toBeInTheDocument()
+  })
+
+  it('開いたらシートの中にフォーカスを移し、閉じたら元のボタンに戻す（#276）', () => {
+    render(<AllNotes books={books} notes={notes} sessions={[]} onOpenBook={vi.fn()} />)
+    const open = screen.getByRole('button', { name: '書き出す' })
+    open.focus()
+    fireEvent.click(open)
+    const dialog = screen.getByRole('dialog', { name: 'メモを書き出す' })
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    fireEvent.click(within(dialog).getByRole('button', { name: '閉じる' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '書き出す' }))
+  })
+
+  it('開いている間に親が描き直しても、書き出す文章は作り直さない（#276）', async () => {
+    const mod = await import('../lib/noteExport')
+    const spy = vi.spyOn(mod, 'exportNotes')
+    const onClose = vi.fn()
+    const r = render(<ExportSheet books={books} notes={[...notes]} sessions={[]} onClose={onClose} />)
+    const calls = spy.mock.calls.length
+    r.rerender(<ExportSheet books={books} notes={[...notes]} sessions={[]} onClose={onClose} />)
+    expect(spy.mock.calls.length).toBe(calls)
+    spy.mockRestore()
+  })
 })

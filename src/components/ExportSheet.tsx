@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { IconX } from '@tabler/icons-react'
 import type { Book, ReadingNote, Session } from '../types'
@@ -6,6 +6,7 @@ import { exportNotes, type ExportFormat } from '../lib/noteExport'
 import { makeZip } from '../lib/zip'
 import { copyText, shareFile } from '../lib/native'
 import { toLocalDate } from '../lib/format'
+import { useSheetFocus } from '../hooks/useSheetFocus'
 
 // 読書メモを書き出すシート（Issue #273）。Obsidian 向け・Notion 向けを選び、コピーかファイルに保存
 
@@ -36,7 +37,11 @@ export default function ExportSheet({ books, notes, sessions, onClose }: Props) 
   const [busy, setBusy] = useState(false)
   // 書き出した日（プロパティとファイル名）は、シートを開いた時刻で決める
   const [now] = useState(() => new Date())
-  const result = useMemo(() => exportNotes(books, notes, sessions, format, now), [books, notes, sessions, format, now])
+  // 書き出す中身は、シートを開いたときのものにする（親が描き直すたびに作り直さないように。#276）
+  const [input] = useState(() => ({ books, notes, sessions }))
+  const result = useMemo(() => exportNotes(input.books, input.notes, input.sessions, format, now), [input, format, now])
+  const sheetRef = useRef<HTMLDivElement>(null)
+  useSheetFocus(sheetRef)
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -55,11 +60,14 @@ export default function ExportSheet({ books, notes, sessions, onClose }: Props) 
     setMessage(null)
     setBusy(true)
     try {
+      let done: Awaited<ReturnType<typeof shareFile>> | null = null
       if (result.files.length > 1) {
-        await shareFile({ blob: makeZip(result.files, now), fileName: `pomoread-notes-${toLocalDate(now)}.zip` })
+        done = await shareFile({ blob: makeZip(result.files, now), fileName: `pomoread-notes-${toLocalDate(now)}.zip` })
       } else if (result.files.length === 1) {
-        await shareFile({ blob: new Blob([result.files[0].text], { type: 'text/markdown' }), fileName: result.files[0].name })
+        done = await shareFile({ blob: new Blob([result.files[0].text], { type: 'text/markdown' }), fileName: result.files[0].name })
       }
+      // Web でダウンロードしたときは、保存したことが分かりにくいので知らせる（#276）
+      if (done === 'saved') setMessage({ ok: true, text: '保存しました' })
     } catch {
       setMessage({ ok: false, text: '保存できませんでした。もう一度お試しください' })
     } finally {
@@ -71,7 +79,7 @@ export default function ExportSheet({ books, notes, sessions, onClose }: Props) 
 
   return createPortal(
     <div className="confirm-overlay" onClick={onClose}>
-      <div className="share-sheet" role="dialog" aria-modal="true" aria-label="メモを書き出す" onClick={e => e.stopPropagation()}>
+      <div ref={sheetRef} tabIndex={-1} className="share-sheet" role="dialog" aria-modal="true" aria-label="メモを書き出す" onClick={e => e.stopPropagation()}>
         <div className="share-sheet-head">
           <h2>メモを書き出す</h2>
           <button className="share-close" aria-label="閉じる" onClick={onClose}><IconX size={18} /></button>
