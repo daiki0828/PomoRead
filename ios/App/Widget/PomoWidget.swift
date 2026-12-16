@@ -17,6 +17,8 @@ struct WidgetData: Codable {
     let paused: Bool
     let endAt: Double?
     let pausedLeftMs: Double?
+    /// いまのフェーズの全体の長さ（ミリ秒。Issue #325）。古いアプリが書いた値にはない
+    let totalMs: Double?
 
     static func load() -> WidgetData? {
         guard let raw = UserDefaults(suiteName: "group.com.readingpomodoro.app")?.string(forKey: "pr_widget_state"),
@@ -44,7 +46,7 @@ struct PomoProvider: TimelineProvider {
     func placeholder(in context: Context) -> PomoEntry {
         PomoEntry(date: Date(), data: WidgetData(date: localDateString(Date()), count: 2, goal: 4,
                                                  book: .init(id: "", title: "夜と霧"), phase: "idle",
-                                                 paused: false, endAt: nil, pausedLeftMs: nil))
+                                                 paused: false, endAt: nil, pausedLeftMs: nil, totalMs: nil))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (PomoEntry) -> Void) {
@@ -77,8 +79,8 @@ private let appScheme = "com.readingpomodoro.app://widget/"
 /// ある時刻に出す中身
 struct WidgetDisplay {
     enum Timer {
-        case running(label: String, end: Date)
-        case paused(label: String, leftMs: Double)
+        case running(label: String, color: Color, end: Date, totalMs: Double?)
+        case paused(label: String, color: Color, leftMs: Double, totalMs: Double?)
     }
     let count: Int
     let goal: Int
@@ -90,15 +92,101 @@ struct WidgetDisplay {
         goal = data.goal
         book = data.book
         let label = data.phase == "break" ? "休憩中" : "読書中"
+        let color = data.phase == "break" ? accentLight : accent
         if data.phase == "idle" {
             timer = nil
         } else if data.paused, let left = data.pausedLeftMs {
-            timer = .paused(label: "\(label)（一時停止）", leftMs: left)
+            timer = .paused(label: "\(label)（一時停止）", color: color, leftMs: left, totalMs: data.totalMs)
         } else if let endAt = data.endAt, Date(timeIntervalSince1970: endAt / 1000) > date {
-            timer = .running(label: label, end: Date(timeIntervalSince1970: endAt / 1000))
+            timer = .running(label: label, color: color, end: Date(timeIntervalSince1970: endAt / 1000), totalMs: data.totalMs)
         } else {
             timer = nil
         }
+    }
+
+    var label: String {
+        switch timer {
+        case .some(.running(let label, _, _, _)), .some(.paused(let label, _, _, _)): return label
+        case .none: return "今日の集中"
+        }
+    }
+}
+
+/// 残り時間（ミリ秒）を m:ss にする
+func mmss(_ ms: Double) -> String {
+    let total = Int((ms / 1000).rounded(.up))
+    return String(format: "%d:%02d", total / 60, total % 60)
+}
+
+/// タイマーの円（Issue #325）。動いている間は iPhone が自動で減らす円、一時停止と止まっているときは自前の円
+private struct Ring: View {
+    let display: WidgetDisplay
+    let now: Date
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            switch display.timer {
+            case .some(.running(_, let color, let end, let totalMs)):
+                ProgressView(timerInterval: Ring.start(end: end, totalMs: totalMs, now: now)...end, countsDown: true,
+                             label: { EmptyView() }, currentValueLabel: { EmptyView() })
+                    .progressViewStyle(.circular)
+                    .tint(color)
+                    .frame(width: size, height: size)
+                Text(timerInterval: now...end, countsDown: true)
+                    .font(.title3.weight(.bold).monospacedDigit())
+                    .multilineTextAlignment(.center)
+                    .foregroundColor(color)
+                    .minimumScaleFactor(0.6)
+                    .frame(width: size * 0.72)
+            case .some(.paused(_, let color, let leftMs, let totalMs)):
+                StaticRing(fraction: Ring.fraction(left: leftMs, total: totalMs), color: color)
+                centerText(mmss(leftMs), color)
+            case .none:
+                StaticRing(fraction: min(1, Double(display.count) / Double(max(display.goal, 1))), color: accent)
+                centerText("\(display.count)/\(display.goal)", accent)
+            }
+        }
+        .frame(width: size, height: size)
+    }
+
+    private func centerText(_ text: String, _ color: Color) -> some View {
+        Text(text)
+            .font(.title3.weight(.bold).monospacedDigit())
+            .foregroundColor(color)
+            .minimumScaleFactor(0.6)
+            .lineLimit(1)
+            .frame(width: size * 0.72)
+    }
+
+    /// 円の始まり。全体の長さが分からないときは、いまから（満タンから減る）
+    static func start(end: Date, totalMs: Double?, now: Date) -> Date {
+        guard let totalMs, totalMs > 0 else { return now }
+        let start = end.addingTimeInterval(-totalMs / 1000)
+        return start < end ? start : now
+    }
+
+    /// 一時停止の円の割合。全体の長さが分からないときは満タン
+    static func fraction(left: Double, total: Double?) -> Double {
+        guard let total, total > 0 else { return 1 }
+        return min(1, max(0, left / total))
+    }
+}
+
+/// 自前で描く円（止まっている円）
+private struct StaticRing: View {
+    let fraction: Double
+    let color: Color
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(color.opacity(0.18), lineWidth: 8)
+            Circle()
+                .trim(from: 0, to: fraction)
+                .stroke(color, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .padding(4)
     }
 }
 
@@ -124,79 +212,41 @@ struct PomoWidgetView: View {
     @ViewBuilder
     private func content(_ d: WidgetDisplay) -> some View {
         if family == .systemMedium {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    status(d)
-                    bookLine(d)
-                }
-                Spacer(minLength: 0)
-                if d.timer == nil, let book = d.book, let url = URL(string: appScheme + "start?book=" + (book.id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) {
-                    Link(destination: url) {
-                        Text("▶ 集中を始める")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(Capsule().fill(accent))
+            HStack(alignment: .center, spacing: 14) {
+                Ring(display: d, now: entry.date, size: 84)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(d.label).font(.caption).foregroundColor(.secondary)
+                    Text("今日 \(d.count) / \(d.goal) 回").font(.footnote.weight(.semibold))
+                    bookLine(d, lines: 1)
+                    if d.timer == nil, let book = d.book, let url = URL(string: appScheme + "start?book=" + (book.id.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")) {
+                        Link(destination: url) {
+                            Text("▶ 集中を始める")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(Capsule().fill(accent))
+                        }
+                        .padding(.top, 2)
                     }
                 }
+                Spacer(minLength: 0)
             }
         } else {
-            VStack(alignment: .leading, spacing: 6) {
-                status(d)
-                Spacer(minLength: 0)
-                bookLine(d)
+            VStack(spacing: 4) {
+                Ring(display: d, now: entry.date, size: 72)
+                Text(d.label).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                bookLine(d, lines: 1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
     }
 
-    @ViewBuilder
-    private func status(_ d: WidgetDisplay) -> some View {
-        switch d.timer {
-        case .some(.running(let label, let end)):
-            Text(label).font(.caption).foregroundColor(.secondary)
-            HStack(spacing: 4) {
-                Text("あと").font(.footnote)
-                Text(timerInterval: entry.date...end, countsDown: true)
-                    .font(.title2.weight(.bold).monospacedDigit())
-                    .foregroundColor(accent)
-            }
-        case .some(.paused(let label, let leftMs)):
-            Text(label).font(.caption).foregroundColor(.secondary)
-            HStack(spacing: 4) {
-                Text("あと").font(.footnote)
-                Text(mmss(leftMs))
-                    .font(.title2.weight(.bold).monospacedDigit())
-                    .foregroundColor(accentLight)
-            }
-        case .none:
-            Text("今日の集中").font(.caption).foregroundColor(.secondary)
-            Text("\(d.count) / \(d.goal) 回")
-                .font(.title2.weight(.bold))
-                .foregroundColor(accent)
-            if d.goal <= 8 {
-                HStack(spacing: 4) {
-                    ForEach(0..<d.goal, id: \.self) { i in
-                        Circle()
-                            .fill(i < d.count ? accent : accent.opacity(0.18))
-                            .frame(width: 8, height: 8)
-                    }
-                }
-            }
-        }
-    }
-
-    private func bookLine(_ d: WidgetDisplay) -> some View {
+    private func bookLine(_ d: WidgetDisplay, lines: Int) -> some View {
         Text(d.book?.title ?? "本を選んで始めましょう")
             .font(.footnote)
-            .lineLimit(family == .systemMedium ? 1 : 2)
+            .lineLimit(lines)
             .foregroundColor(d.book == nil ? .secondary : .primary)
-    }
-
-    private func mmss(_ ms: Double) -> String {
-        let total = Int((ms / 1000).rounded(.up))
-        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
 
