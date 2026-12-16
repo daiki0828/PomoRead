@@ -198,7 +198,8 @@ function AppInner() {
 
   // 保存は 1 つずつ順に送る（同じ本や記録への保存が前後して、古い値で上書きされないように）
   const [saveQueue] = useState(createSerialQueue)
-  const withSync = useCallback(async (fn: () => Promise<void>) => {
+  // 保存できたか（サーバーで断られて投げたら false。届かず端末に保存したときは true で、あとで送り直す）
+  const withSync = useCallback(async (fn: () => Promise<void>): Promise<boolean> => {
     setSyncState('syncing')
     try {
       // 「端末に保存した」の印は、順番が来た保存ごとに数え直す
@@ -209,8 +210,10 @@ function AppInner() {
       })
       // サーバーに届かず端末に保存したときは「オフライン」にする（次の起動・ログインで送り直す）
       setSyncState(fellBack ? 'offline' : 'synced')
+      return true
     } catch {
       setSyncState('offline')
+      return false
     }
   }, [saveQueue])
 
@@ -289,12 +292,19 @@ function AppInner() {
     withSync(() => saveReadingNote(note))
   }, [withSync])
 
-  // iPhone の共有から送られたメモを取り込む（Issue #319）
+  // iPhone の共有から送られたメモを取り込む（Issue #319）。新しい本は保存が終わるのを待ち、
+  // 失敗したら本棚から外す（メモは置き場所に残り、次に開いたときにやり直す。Issue #321）
+  const handleImportBook = useCallback(async (book: Book): Promise<boolean> => {
+    setBooks(prev => [...prev, book])
+    const ok = await withSync(() => saveBook(book))
+    if (!ok) setBooks(prev => prev.filter(b => b.id !== book.id))
+    return ok
+  }, [withSync])
   // ログアウトしたら、まだ扱っていないウィジェットの頼みを捨てる（次にログインした人の画面で始まらないように）
   // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => { if (!user) setWidgetStart(null) }, [user])
   useWidgetSync({ loggedIn: !!user, ready: serverLoaded, books, sessions, snapshot: timerSnapshot })
-  const shareInbox = useShareInbox({ loggedIn: !!user, ready: serverLoaded, books, onAddBook: handleAddBook, onSaveNote: handleSaveNote })
+  const shareInbox = useShareInbox({ loggedIn: !!user, ready: serverLoaded, books, onAddBook: handleImportBook, onSaveNote: handleSaveNote })
 
   const handleDeleteNote = useCallback((id: string) => {
     setNotes(prev => prev.filter(n => n.id !== id))
