@@ -850,6 +850,27 @@ describe('TimerTab とホーム画面のウィジェット（Issue #320）', () 
     expect(last(onSnapshot)).toMatchObject({ phase: 'break', totalMs: 5 * 60 * 1000 })
   })
 
+  it('長い休憩に入ったら、長い休憩の長さを渡す', () => {
+    setTimerDurations({ ...DEFAULT_DURATIONS, longBreakEvery: 2, longBreakMin: 15 })
+    const { onSnapshot, request } = setup()
+    request({ bookId: 'b1', nonce: Date.now() })
+    jumpAndReturn(26 * 60 * 1000)
+    jumpAndReturn(5 * 60 * 1000)
+    jumpAndReturn(25 * 60 * 1000)
+    expect(last(onSnapshot)).toMatchObject({ phase: 'break', totalMs: 15 * 60 * 1000 })
+  })
+
+  it('集中の間は、そのあとの休憩の長さを渡す（長い休憩の前は長い休憩の長さ）', () => {
+    setTimerDurations({ ...DEFAULT_DURATIONS, longBreakEvery: 2, longBreakMin: 15 })
+    const { onSnapshot, request } = setup()
+    request({ bookId: 'b1', nonce: Date.now() })
+    expect(last(onSnapshot)).toMatchObject({ phase: 'focus', nextBreakMs: 5 * 60 * 1000 })
+    jumpAndReturn(26 * 60 * 1000)
+    expect(last(onSnapshot)).toMatchObject({ phase: 'break', nextBreakMs: null })
+    jumpAndReturn(5 * 60 * 1000)
+    expect(last(onSnapshot)).toMatchObject({ phase: 'focus', nextBreakMs: 15 * 60 * 1000 })
+  })
+
   it('裏にいる間に休憩まで終わったら、次の集中の終わりの時刻を渡す', () => {
     const { onSnapshot, request } = setup()
     request({ bookId: 'b1', nonce: Date.now() })

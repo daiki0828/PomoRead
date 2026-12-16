@@ -8,7 +8,7 @@ const book = (id: string, title: string, status: Book['status'] = 'reading'): Bo
   ({ id, title, author: 'A', totalPages: 100, currentPage: 0, genre: '小説', status, sessions: 0, createdAt: '2026-12-01' } as Book)
 const ses = (id: string, bookId: string, date: string, endedAt?: string): Session =>
   ({ id, bookId, bookTitle: '', date, duration: 25, ...(endedAt ? { endedAt } : {}) })
-const idle: TimerSnapshot = { phase: 'focus', running: false, endAt: null, pausedLeftMs: null, selectedBookId: null, dailyGoal: 0, totalMs: 25 * 60 * 1000 }
+const idle: TimerSnapshot = { phase: 'focus', running: false, endAt: null, pausedLeftMs: null, selectedBookId: null, dailyGoal: 0, totalMs: 25 * 60 * 1000, nextBreakMs: null }
 const TODAY = '2026-12-16'
 
 describe('buildWidgetState', () => {
@@ -59,5 +59,13 @@ describe('parseWidgetLink', () => {
     ['https://example.com/widget/timer', null],
   ])('%s', (url, want) => {
     expect(parseWidgetLink(url)).toEqual(want)
+  })
+
+  it('動いている集中のときだけ、そのあとの休憩の長さを渡す（アプリが裏で止まっていても、ウィジェットが休憩を出せるように）', () => {
+    const run = buildWidgetState({ ...idle, running: true, endAt: 1000, nextBreakMs: 5 * 60 * 1000 }, [], [], TODAY)
+    expect(run.nextBreakMs).toBe(5 * 60 * 1000)
+    expect(buildWidgetState({ ...idle, pausedLeftMs: 5000, nextBreakMs: 5 * 60 * 1000 }, [], [], TODAY).nextBreakMs).toBeNull()
+    expect(buildWidgetState({ ...idle, phase: 'break', running: true, endAt: 1000, nextBreakMs: null }, [], [], TODAY).nextBreakMs).toBeNull()
+    expect(buildWidgetState({ ...idle, nextBreakMs: 5 * 60 * 1000 }, [], [], TODAY).nextBreakMs).toBeNull()
   })
 })

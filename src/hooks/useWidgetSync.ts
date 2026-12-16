@@ -14,11 +14,11 @@ interface Options {
   snapshot: TimerSnapshot | null
 }
 
-const IDLE: TimerSnapshot = { phase: 'focus', running: false, endAt: null, pausedLeftMs: null, selectedBookId: null, dailyGoal: 0, totalMs: 25 * 60 * 1000 }
+const IDLE: TimerSnapshot = { phase: 'focus', running: false, endAt: null, pausedLeftMs: null, selectedBookId: null, dailyGoal: 0, totalMs: 25 * 60 * 1000, nextBreakMs: null }
 
 /**
  * ホーム画面のウィジェット（Issue #320）に、今日の回数・目標・前の本・タイマーの様子を書く。
- * 中身が前と同じなら書かない。ログアウトしたら消す。裏から戻ったときは日付を見直す
+ * 中身が前と同じなら書かない。ログアウトしたら消す。裏から戻ったときと、開いたまま 0 時をまたいだときは日付を見直す
  */
 export function useWidgetSync({ loggedIn, ready, books, sessions, snapshot }: Options): void {
   const [today, setToday] = useState(toLocalDate)
@@ -38,6 +38,14 @@ export function useWidgetSync({ loggedIn, ready, books, sessions, snapshot }: Op
     lastRef.current = json
     void writeWidgetState(state)
   }, [loggedIn, ready, books, sessions, snapshot, today])
+
+  // 開いたまま次の 0 時をまたいだら、新しい日付で書き直す（Issue #323）
+  useEffect(() => {
+    const now = new Date()
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+    const id = setTimeout(() => setToday(toLocalDate()), next.getTime() - now.getTime() + 1000)
+    return () => clearTimeout(id)
+  }, [today])
 
   // 裏から戻ったとき、日付が変わっていれば書き直す
   useEffect(() => {

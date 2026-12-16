@@ -234,6 +234,8 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
   - タイマーの円も出す（Issue #325）。動いている間は iPhone が自動で減らす円（`ProgressView(timerInterval:)`）、一時停止と止まっているときは自前の円。止まっているときは今日の目標に対する回数（中に「2/4」）。中くらいは左に文字、右端に円（Issue #327）。円の全体の長さは `totalMs`（集中は延長を含む）で渡す
   - 値はアプリが作り（`src/lib/widgetState.ts`）、`src/hooks/useWidgetSync.ts` が App Group の `pr_widget_state` に書く（中身が同じなら書かない。ログアウトで消す）。書くのは自前の部品 `ios/App/App/WidgetBridgePlugin.swift`、ウィジェットは `ios/App/Widget/PomoWidget.swift`。リンクは App の `appUrlOpen` で受け、TimerTab の `startRequest` で始める（1 分より前の頼みは扱わない）
   - ウィジェットは自分でサーバーに読みに行かない。ほかの端末で記録した分は、その端末でアプリを開くまで出ない。日付が変わると、アプリを開かなくても 0 回に戻る
+  - アプリが裏で止まったまま集中が終わっても、ウィジェットは終わった集中を 1 回に数えて休憩を出す（アプリが渡す `nextBreakMs`。Issue #323）。アプリを開いたまま 0 時をまたぐと、アプリが新しい日付で書き直す
+  - ウィジェットの部品のモジュール名は `PomoWidget`（部品の名前 `Widget` が WidgetKit の `Widget` と同じため）
   - 置き場所の JSON の形を変えるときは、Swift（`PomoWidget.swift`）と `widgetState.ts` の両方を変える
   - PR でも手元でもビルドされない。承認後の Codemagic で初めてビルドされ、TestFlight で確かめる。Apple の開発者サイトの準備は `docs/share-extension-setup.md` の手順 4
 - **本の候補は国立国会図書館サーチ（NDL サーチ）も使う**（Issue #234）。タイトルの欄で入力が 0.8 秒止まると、画面から直接 `ndlsearch.ndl.go.jp/api/opensearch` をたずねる（`src/lib/ndlClient.ts`・`src/hooks/useNdlSearch.ts`）。負担をかけないよう、同じ条件は覚えてたずね直さない。NDL サーチは全体の同時アクセス数が上限に達すると、だれの問い合わせも 429（Too Many Requests）で断る（よく起きる）。429 なら 3 秒待って 1 回だけたずね直し、だめなら 30 秒休んで、一覧の下に「混んでいるため、いまは探せません」と出す（つながらないときは「つながりませんでした」）。返事の読み方と「同じ本」の見分け方は `supabase/functions/_shared/ndlBook.ts`（アプリと Edge Function で共有）

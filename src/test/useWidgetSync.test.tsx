@@ -21,7 +21,7 @@ import { useWidgetSync } from '../hooks/useWidgetSync'
 
 const book = { id: 'b1', title: '夜と霧', author: 'A', totalPages: 100, currentPage: 0, genre: '小説', status: 'reading', sessions: 0, createdAt: '2026-12-01' } as Book
 const ses = (date: string): Session => ({ id: date, bookId: 'b1', bookTitle: '', date, duration: 25 })
-const snap: TimerSnapshot = { phase: 'focus', running: false, endAt: null, pausedLeftMs: null, selectedBookId: null, dailyGoal: 0, totalMs: 25 * 60 * 1000 }
+const snap: TimerSnapshot = { phase: 'focus', running: false, endAt: null, pausedLeftMs: null, selectedBookId: null, dailyGoal: 0, totalMs: 25 * 60 * 1000, nextBreakMs: null }
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -74,5 +74,16 @@ describe('useWidgetSync', () => {
     vi.setSystemTime(new Date(2026, 11, 17, 8, 0, 0))
     await act(async () => { m.listeners[0]({ isActive: true }) })
     await waitFor(() => expect(m.write).toHaveBeenLastCalledWith(expect.objectContaining({ date: '2026-12-17', count: 0 })))
+  })
+
+  it('アプリを開いたまま日付をまたいだら、新しい日付で書く', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 11, 16, 23, 59, 0))
+    const { rerender } = setup()
+    await waitFor(() => expect(m.write).toHaveBeenLastCalledWith(expect.objectContaining({ date: '2026-12-16', count: 1 })))
+    await act(async () => { vi.advanceTimersByTime(2 * 60 * 1000) })
+    await waitFor(() => expect(m.write).toHaveBeenLastCalledWith(expect.objectContaining({ date: '2026-12-17', count: 0 })))
+    rerender({ loggedIn: true, ready: true, books: [book], sessions: [ses('2026-12-16'), ses('2026-12-17')], snapshot: snap })
+    await waitFor(() => expect(m.write).toHaveBeenLastCalledWith(expect.objectContaining({ date: '2026-12-17', count: 1 })))
   })
 })
