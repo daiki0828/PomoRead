@@ -43,6 +43,7 @@ class PomoBridgeViewController: CAPBridgeViewController, UITabBarDelegate {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(NativeTabBarPlugin())
         bridge?.registerPluginInstance(KeepAwakePlugin())
+        bridge?.registerPluginInstance(ShareInboxPlugin())
     }
 
     override func viewDidLoad() {

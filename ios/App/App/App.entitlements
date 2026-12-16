@@ -9,5 +9,9 @@
     <array>
         <string>Default</string>
     </array>
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.com.readingpomodoro.app</string>
+    </array>
 </dict>
 </plist>
