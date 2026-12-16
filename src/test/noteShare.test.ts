@@ -33,6 +33,17 @@ describe('noteQuotes', () => {
   })
 })
 
+describe('notePreviewLine（#317）', () => {
+  it('引用以外の最初の行があれば、それ', async () => {
+    const { notePreviewLine } = await import('../lib/noteShare')
+    expect(notePreviewLine('> 引用\n本文')).toBe('本文')
+  })
+  it('引用だけのメモは、最初の引用の言葉', async () => {
+    const { notePreviewLine } = await import('../lib/noteShare')
+    expect(notePreviewLine('> 一行目\n> 精神的に向上心のないものは馬鹿だ（p.42）')).toBe('一行目 精神的に向上心のないものは馬鹿だ')
+  })
+})
+
 describe('noteFirstLine', () => {
   it('引用以外で最初の空でない行（書式の記号を除く）', () => {
     expect(noteFirstLine('> 引用\n\n# 見出し\n本文')).toBe('見出し')

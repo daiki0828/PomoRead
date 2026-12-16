@@ -8,7 +8,7 @@ import { formatAuthor } from '../lib/format'
 import { cleanChapter, NOTE_CHAPTER_MAX } from '../lib/noteChapter'
 import NoteView from './NoteView'
 import { backlinks, linkTitles } from '../lib/bookLinks'
-import { noteFirstLine } from '../lib/noteShare'
+import { notePreviewLine } from '../lib/noteShare'
 import NoteEditor from './NoteEditor'
 import StatusPicker from './StatusPicker'
 import ConfirmDialog from './ConfirmDialog'
@@ -453,7 +453,7 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
                 <button type="button" className="book-backlink" disabled={!canLeave} onClick={() => onOpenBook?.(from.id)}>
                   <span className="book-backlink-title">{from.title}</span>
                   <span className="book-backlink-date">{monthDay(new Date(note.createdAt))}</span>
-                  <span className="book-backlink-line">{noteFirstLine(note.body)}</span>
+                  <span className="book-backlink-line">{notePreviewLine(note.body)}</span>
                 </button>
               </li>
             ))}
