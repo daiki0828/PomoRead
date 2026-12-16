@@ -73,6 +73,7 @@ function renderInline(list: Inline[], key: string, onTagClick?: (tag: string) =>
         ? <button key={k} type="button" className="note-tag" aria-label={`タグ ${n.tag}`} onClick={() => onTagClick(n.tag)}>#{n.tag}</button>
         : <span key={k} className="note-tag">#{n.tag}</span>
     }
+    if (n.kind === 'book') return <span key={k} className="note-book-link">『{n.title}』</span>
     if (n.kind === 'page') return <span key={k} className="note-page" aria-label={`${n.page}ページ`}>p.{n.page}</span>
     return <mark key={k} className={`note-mark mark-${n.color}`}>{renderInline(n.children, k, onTagClick, highlight)}</mark>
   })

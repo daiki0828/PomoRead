@@ -13,6 +13,7 @@ export function inlineText(list: Inline[]): string {
       case 'mark': return inlineText(n.children)
       case 'tag': return `#${n.tag}`
       case 'page': return `p.${n.page}`
+      case 'book': return `『${n.title}』`
     }
   }).join('')
 }

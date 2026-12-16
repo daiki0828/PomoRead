@@ -22,6 +22,12 @@ describe('notePlainText', () => {
   })
 })
 
+describe('notePlainText の本へのつながり（Issue #232）', () => {
+  it('[[名前]] は『名前』にする', () => {
+    expect(notePlainText('→[[夜と霧]]')).toBe('→『夜と霧』')
+  })
+})
+
 describe('parseQuery', () => {
   it('空白で区切った言葉と、#のタグに分ける', () => {
     expect(parseQuery('漱石　友情 #名言 # ')).toEqual({ words: [normalize('漱石'), normalize('友情')], tags: [normalize('名言')] })
