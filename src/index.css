@@ -2526,6 +2526,7 @@ button.note-book-link { color: var(--accent); text-decoration: underline; text-u
 /* 横長のときは見本が小さくならないよう、シートを広げる */
 .share-sheet.note-share-sheet.wide { width: min(720px, 100%); }
 .note-share-words { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); color: var(--color-text); resize: none; }
+.note-share-count { margin: 4px 0 0; font-size: 12px; color: var(--color-text-muted); text-align: right; }
 .all-note-share { margin-left: auto; padding: 4px; color: var(--color-text-muted); }
 
 /* 読み終えたあとの感想の画面（Issue #275）。上で読書ノートを読み返し、下に感想を書く */
