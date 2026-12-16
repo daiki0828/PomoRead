@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { searchWithCache, validateNdlQuery, ndlCacheKey, isFresh, NDL_CACHE_MAX_BOOKS, type NdlCacheDeps } from '../../supabase/functions/_shared/ndlCache'
+import { searchWithCache, validateNdlQuery, parseCachedBooks, ndlCacheKey, isFresh, NDL_CACHE_MAX_BOOKS, type NdlCacheDeps } from '../../supabase/functions/_shared/ndlCache'
 import type { NdlBook } from '../../supabase/functions/_shared/ndlBook'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -169,5 +169,23 @@ describe('searchWithCache — 貯める本の数の上限（Issue #257）', () =
     expect(r.status === 'ok' && r.books.length).toBe(NDL_CACHE_MAX_BOOKS)
     const written = (deps.write as ReturnType<typeof vi.fn>).mock.calls[0][1] as NdlBook[]
     expect(written).toHaveLength(NDL_CACHE_MAX_BOOKS)
+  })
+})
+
+describe('parseCachedBooks（表から読んだ本の一覧を確かめる。Issue #257）', () => {
+  it('配列でなければ null', () => {
+    expect(parseCachedBooks(null)).toBeNull()
+    expect(parseCachedBooks({ title: 'x' })).toBeNull()
+    expect(parseCachedBooks('[]')).toBeNull()
+  })
+  it('タイトル・著者・出版社が文字でない本は除く', () => {
+    expect(parseCachedBooks([book('三四郎'), { title: 1, author: '', publisher: '' }, null, 'x', { title: 'a', author: 'b' }])).toEqual([book('三四郎')])
+  })
+  it('任意の項目は、型が合うものだけ残す', () => {
+    expect(parseCachedBooks([{ ...book('こころ'), totalPages: 300, isbn: '9784101010137', year: '1952', titleReading: 5, authorReading: 'なつめそうせき', extra: 'x' }]))
+      .toEqual([{ ...book('こころ'), totalPages: 300, isbn: '9784101010137', authorReading: 'なつめそうせき' }])
+  })
+  it(`多くても ${NDL_CACHE_MAX_BOOKS} 冊まで`, () => {
+    expect(parseCachedBooks(Array.from({ length: NDL_CACHE_MAX_BOOKS + 5 }, (_, i) => book(`本${i}`)))).toHaveLength(NDL_CACHE_MAX_BOOKS)
   })
 })
