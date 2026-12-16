@@ -52,7 +52,8 @@ function readColor(inner: string): { color: MarkColor; rest: string } {
 // 全角の句読点・コロン・三点リーダー・かぎ括弧のなかまも区切りにする（#271）
 const TAG_BOUNDARY = /[\s、。,.!?！？，．：；:;…‥「」『』()（）[\]【】〈〉《》＜＞<>“”‘’"'#＃]/
 // 行の終わり（次が改行か、文の終わり）の（p.数字）
-const PAGE_AT_LINE_END = /[（(]p\.(\d+)[）)](?=\n|$)/
+// 手で打ったときに残りがちな、あとの空白は（p.数字）といっしょに読む（#280）
+const PAGE_AT_LINE_END = /[（(]p\.(\d+)[）)][ \t\u3000]*(?=\n|$)/
 
 function parseInlineInner(s: string): Inline[] {
   const out: Inline[] = []
