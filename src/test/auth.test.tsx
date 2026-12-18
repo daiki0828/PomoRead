@@ -678,3 +678,38 @@ describe('ログインしたとき、お祝いのオン・オフをそろえる'
     expect(forgetSettingsUser).toHaveBeenCalled()
   })
 })
+
+describe('アカウント削除（Issue #348）', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.socialLoginInitialize.mockResolvedValue(undefined)
+    mocks.onAuthStateChange.mockReturnValue({
+      data: { subscription: { unsubscribe: vi.fn() } },
+    })
+  })
+
+  it('削除のあと、端末に残ったログインの情報も消す（読み込み直してもログインしたままにならない）', async () => {
+    const { supabase } = await import('../lib/supabase')
+    const { deleteAccount } = await import('../lib/db')
+    vi.mocked(deleteAccount).mockResolvedValueOnce(undefined)
+    vi.mocked(supabase.auth.signOut).mockResolvedValueOnce({ error: null })
+
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await act(async () => { await result.current.deleteAccount() })
+
+    // アカウントはもうないので、サーバーにはたずねず端末の分だけを消す
+    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    expect(result.current.user).toBeNull()
+  })
+
+  it('削除に失敗したときは、ログインの情報を消さない', async () => {
+    const { supabase } = await import('../lib/supabase')
+    const { deleteAccount } = await import('../lib/db')
+    vi.mocked(deleteAccount).mockRejectedValueOnce(new Error('fail'))
+
+    const { result } = renderHook(() => useAuth(), { wrapper })
+    await act(async () => { await expect(result.current.deleteAccount()).rejects.toThrow('fail') })
+
+    expect(supabase.auth.signOut).not.toHaveBeenCalled()
+  })
+})

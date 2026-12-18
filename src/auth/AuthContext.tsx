@@ -254,6 +254,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const handleDeleteAccount = async () => {
     await deleteAccount()
+    // 端末に残ったログインの情報も消す。消さないと、読み込み直したときにその情報で
+    // 消したアカウントにログインしたままの表示になる（Issue #348）。
+    // アカウントはもうないので、サーバーにはたずねず端末の分だけを消す（失敗しても先へ進む）
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
     setUser(null)
     setRole(null)
   }
