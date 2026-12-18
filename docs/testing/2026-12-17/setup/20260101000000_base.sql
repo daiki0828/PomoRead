@@ -1,0 +1,23 @@
+-- テスト用: マイグレーションより前に本番で作られていた表（本番から写した形）
+create table public.profiles (id uuid primary key references auth.users(id) on delete cascade, email text, role text not null default 'user' check (role in ('user','admin')), banned boolean not null default false, created_at timestamptz default now());
+create table public.books (id text primary key, user_id uuid not null references auth.users(id), title text not null, author text not null, publisher text not null default '', genre text not null default '', total_pages integer not null default 0, current_page integer not null default 0, sessions integer not null default 0, status text not null default 'reading', created_at timestamptz default now(), isbn text not null default '', c_code text not null default '', catalog_number text not null default '', ndc text not null default '', memo text not null default '');
+create table public.sessions (id text primary key, user_id uuid not null references auth.users(id), book_id text not null, book_title text not null default '', date text not null, duration integer not null, created_at timestamptz default now());
+create table public.admin_actions (id uuid primary key default gen_random_uuid(), admin_id uuid not null references auth.users(id), target_user_id uuid not null references auth.users(id), action_type text not null, previous_value text not null, new_value text not null, reason text not null, created_at timestamptz default now());
+alter table public.profiles enable row level security;
+alter table public.books enable row level security;
+alter table public.sessions enable row level security;
+alter table public.admin_actions enable row level security;
+CREATE OR REPLACE FUNCTION public.get_my_role() RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_temp' AS $$ SELECT role FROM profiles WHERE id = auth.uid() $$;
+CREATE OR REPLACE FUNCTION public.handle_new_user() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$ begin insert into public.profiles (id, email, role) values (new.id, new.email, 'user') on conflict (id) do nothing; return new; end; $$;
+create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
+create policy admin_actions_admin on public.admin_actions for all to authenticated using ((select public.get_my_role()) = 'admin') with check ((select public.get_my_role()) = 'admin');
+create policy books_delete on public.books for delete to authenticated using (user_id = (select auth.uid()));
+create policy books_insert on public.books for insert to authenticated with check (user_id = (select auth.uid()));
+create policy books_select on public.books for select to authenticated using (user_id = (select auth.uid()) or (select public.get_my_role()) = 'admin');
+create policy books_update on public.books for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy profiles_select on public.profiles for select to authenticated using (id = (select auth.uid()) or (select public.get_my_role()) = 'admin');
+create policy profiles_update_admin on public.profiles for update to authenticated using ((select public.get_my_role()) = 'admin') with check ((select public.get_my_role()) = 'admin');
+create policy sessions_delete on public.sessions for delete to authenticated using (user_id = (select auth.uid()));
+create policy sessions_insert on public.sessions for insert to authenticated with check (user_id = (select auth.uid()));
+create policy sessions_select on public.sessions for select to authenticated using (user_id = (select auth.uid()) or (select public.get_my_role()) = 'admin');
+create policy sessions_update on public.sessions for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
