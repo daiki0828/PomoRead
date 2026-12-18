@@ -1,0 +1,17 @@
+<svg viewBox="0 0 280 160" xmlns="http://www.w3.org/2000/svg" width="280" height="160">
+  <rect width="280" height="160" fill="#F7F7FB" rx="8"/>
+  <rect x="20" y="10" width="240" height="140" rx="10" fill="#FFFFFF" stroke="#E2E1F0" stroke-width="1.5"/>
+  <text x="34" y="30" font-size="10" font-weight="600" fill="#1A1A2E" font-family="sans-serif">読書ノート</text>
+  <rect x="166" y="19" width="80" height="16" rx="8" fill="#E2E1F0"/>
+  <rect x="168" y="21" width="38" height="12" rx="6" fill="#FFFFFF"/>
+  <text x="187" y="30" text-anchor="middle" font-size="8" font-weight="600" fill="#534AB7" font-family="sans-serif">すべて</text>
+  <text x="226" y="30" text-anchor="middle" font-size="8" fill="#6B6B8A" font-family="sans-serif">★だけ</text>
+  <text x="34" y="50" font-size="9" fill="#6B6B8A" font-family="sans-serif">▾ 第一章</text>
+  <rect x="34" y="55" width="212" height="18" rx="4" fill="#F7F7FB"/>
+  <text x="42" y="67" font-size="9" fill="#1A1A2E" font-family="sans-serif"><tspan fill="#E8A317">★</tspan> 先生との出会いの場面がよかった</text>
+  <text x="34" y="88" font-size="9" fill="#6B6B8A" font-family="sans-serif">▸ 第二章（3）</text>
+  <line x1="34" y1="96" x2="246" y2="96" stroke="#E2E1F0" stroke-width="1"/>
+  <text x="34" y="112" font-size="10" font-weight="600" fill="#1A1A2E" font-family="sans-serif">本全体の感想</text>
+  <rect x="34" y="118" width="212" height="24" rx="5" fill="#F7F7FB" stroke="#534AB7" stroke-width="1.5"/>
+  <text x="42" y="134" font-size="9" fill="#1A1A2E" font-family="sans-serif">静かだけれど、ずっと心に残る本だった</text>
+</svg>
