@@ -22,6 +22,7 @@ import type { Book, Session } from '../types'
 import type { TimerSnapshot } from '../lib/widgetState'
 import HelpModal from './HelpModal'
 import AfterFocusCard from './AfterFocusCard'
+import ConfirmDialog from './ConfirmDialog'
 import { applyProgress } from '../lib/progress'
 import { toLocalDate } from '../lib/format'
 import { haptic } from '../lib/native'
@@ -57,7 +58,7 @@ const TIMER_HELP = [
     icon: <IconRefresh size={18} />,
     title: '自動スタート / タブロック',
     desc: 'フェーズ終了後、次のタイマーが自動でスタートします。タイマー動作中は本棚・統計タブへの移動がロックされます',
-    detail: '集中フェーズが終わると休憩タイマーが自動でスタートし、休憩が終わると再び集中タイマーが自動でスタートします。途中で一時停止・停止したい場合はボタンを押してください。なお、タイマー動作中は本棚・統計タブへの移動がロックされます（設定タブは引き続き使用できます）。一時停止・停止するとロックは解除されます。',
+    detail: '集中フェーズが終わると休憩タイマーが自動でスタートし、休憩が終わると再び集中タイマーが自動でスタートします。途中で一時停止・停止したい場合はボタンを押してください。読書中に停止すると、その回は記録されないので、止める前に確かめます。なお、タイマー動作中は本棚・統計タブへの移動がロックされます（設定タブは引き続き使用できます）。一時停止・停止するとロックは解除されます。',
     image: <img src="/help/timer-auto-start.svg" width="280" height="160" alt="" />,
   },
   {
@@ -70,10 +71,10 @@ const TIMER_HELP = [
     icon: <IconSettings size={18} />,
     title: '時間のカスタマイズ',
     desc: '歯車アイコンから集中・休憩・長い休憩の時間と、今日の目標を変更できます',
-    detail: '歯車アイコンから集中時間（1〜90分）と休憩時間（1〜30分）を自由に変更できます。デフォルトは集中25分・休憩5分です。「長い休憩まで」（なし・2〜8回ごと）と長い休憩の長さ（5〜60分）、今日の目標（なし・1〜20回）も決められます。集中中は「＋5分」で延ばせ（記録する長さにも足されます）、休憩中は「休憩をとばす」ですぐ次の集中を始められます。'
+    detail: '歯車アイコンから集中時間（1〜90分）と休憩時間（1〜30分）を自由に変更できます。デフォルトは集中25分・休憩5分です。「長い休憩まで」（なし・2〜8回ごと）と長い休憩の長さ（5〜60分）、今日の目標（なし・1〜20回）も決められます。読書中は「＋5分」で延ばせ（記録する長さにも足されます）、休憩中は「休憩をとばす」ですぐ次の集中を始められます。'
       + '「長い休憩まで」で、何回の集中ごとに長い休憩（5〜60分）を入れるかを決められます（はじめは4回ごと・15分。スタートしてから停止するまでの回数で数えます）。'
       + '「今日の目標」を決めると、今日のセッション数が「3 / 6」のように出て、達成するとお祝いが出ます。'
-      + '集中中は「＋5分」で延長、休憩中は「休憩をとばす」ですぐ次の集中を始められます。設定変更後は「適用」ボタンを押してください。',
+      + '設定変更後は「適用」ボタンを押してください。タイマーが動いている間に長さを変えたときは、いまの回はそのまま続き、次の集中・休憩から新しい長さになります。',
     image: <img src="/help/timer-settings.svg" width="280" height="160" alt="" />,
   },
   {
@@ -86,6 +87,16 @@ const TIMER_HELP = [
 ]
 
 type Phase = TimerPhase
+
+// タイマーで選んだ本を覚える場所（端末ごと。Issue #354）
+const TIMER_BOOK_KEY = 'pr_timer_book'
+function readTimerBook(): string {
+  try {
+    return localStorage.getItem(TIMER_BOOK_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
 
 // 集中を延長するときの長さ（分）。決め打ち（#224）
 const EXTEND_MIN = 5
@@ -135,12 +146,17 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   const [running, setRunning] = useState(false)
   // タイマーが動いている間（集中も休憩も）は、画面を自動で暗くしない
   useKeepAwake(running)
-  const [selectedBookId, setSelectedBookId] = useState<string>('')
+  // タイマーで選んだ本は端末に覚え、開き直しても選んだままにする（Issue #354）
+  const [selectedBookId, setSelectedBookId] = useState<string>(readTimerBook)
+  // 読書中の途中で停止するときの確認（その回は記録されないため。Issue #354）
+  const [confirmStop, setConfirmStop] = useState(false)
   // 本を選ばずにスタートを押したときだけ案内を出す（何もしていないうちに出すとエラーに見えるため）
   const [showBookHint, setShowBookHint] = useState(false)
   const [showBookDropdown, setShowBookDropdown] = useState(false)
   const [bookSearch, setBookSearch] = useState('')
   const [showSettings, setShowSettings] = useState(false)
+  // 時間の設定を開いたときに、タイマーが動いている・一時停止中だったか（次の回から変わることを知らせるため）
+  const [settingsWhileActive, setSettingsWhileActive] = useState(false)
   const bookDropdownRef = useRef<HTMLDivElement>(null)
   const bookSearchRef = useRef<HTMLInputElement>(null)
   const today = toLocalDate()
@@ -159,6 +175,12 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   const pausedMsRef = useRef<number | null>(null)
   // 動いている・一時停止中にほかの端末から届いた長さ。いまのタイマーは変えず、停止したときに使う
   const pendingDurationsRef = useRef<TimerDurations | null>(null)
+  // 次の回から変わる長さがあるか（「次の回から変わります」を出すため）
+  const [hasPending, setHasPending] = useState(false)
+  const setPending = useCallback((d: TimerDurations | null) => {
+    pendingDurationsRef.current = d
+    setHasPending(d !== null)
+  }, [])
   // スタート（または長い休憩）から数えた、終わった集中の回数。長い休憩の区切りに使う（#224）
   const focusCountRef = useRef(0)
   // この回の集中で延長した分（finishPhase から最新の値を読むため ref でも持つ）
@@ -179,9 +201,9 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   const hiddenDuringBreakRef = useRef(false)
 
   // 次に終わる集中のあとが長い休憩かどうかと、その長さ（every は「長い休憩まで」の値）
-  const upcomingBreak = useCallback((every: number): { kind: 'break' | 'longBreak'; min: number } => {
+  const upcomingBreak = useCallback((every: number, lens: { breakMin: number; longBreakMin: number } = { breakMin, longBreakMin }): { kind: 'break' | 'longBreak'; min: number } => {
     const isLong = every > 0 && focusCountRef.current + 1 >= every
-    return isLong ? { kind: 'longBreak', min: longBreakMin } : { kind: 'break', min: breakMin }
+    return isLong ? { kind: 'longBreak', min: lens.longBreakMin } : { kind: 'break', min: lens.breakMin }
   }, [breakMin, longBreakMin])
   const setExtra = (min: number) => {
     extraMinRef.current = min
@@ -192,6 +214,14 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
 
   const selectableBooks = books.filter(b => b.status !== 'done')
   const selectedBook = selectableBooks.find(b => b.id === selectedBookId) ?? null
+  // 選んだ本を覚える。読み終えた本・本棚にない本は忘れる（本棚を読み込む前は、まだ分からないので残す）
+  const selectedBookUsable = selectedBook !== null
+  useEffect(() => {
+    try {
+      if (selectedBookUsable) localStorage.setItem(TIMER_BOOK_KEY, selectedBookId)
+      else if (selectedBookId === '' || books.length > 0) localStorage.removeItem(TIMER_BOOK_KEY)
+    } catch { /* 覚えられなくてもタイマーは使える */ }
+  }, [selectedBookId, selectedBookUsable, books.length])
 
   const bq = bookSearch.trim().toLowerCase()
   const filteredSelectableBooks = bq
@@ -233,14 +263,29 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
     setRunning(false)
     setPhase('focus')
     const pending = pendingDurationsRef.current
-    pendingDurationsRef.current = null
+    setPending(null)
     if (pending) {
       setFocusMin(pending.focusMin)
       setBreakMin(pending.breakMin)
       setLongBreakMin(pending.longBreakMin)
     }
     setSecondsLeft((pending?.focusMin ?? focusMin) * 60)
-  }, [focusMin])
+  }, [focusMin, setPending])
+
+  // 動いている間に変えた長さがあれば、いまから使う。次のフェーズに使う長さを返す（Issue #354）。
+  // 裏から戻って 2 つのフェーズを続けて片付けるときも新しい長さを使えるよう、lengthsRef もすぐ書き換える
+  const takePending = useCallback((): { focusMin: number; breakMin: number; longBreakMin: number } => {
+    const pending = pendingDurationsRef.current
+    if (!pending) return lengthsRef.current
+    pendingDurationsRef.current = null
+    setHasPending(false)
+    const lens = { focusMin: pending.focusMin, breakMin: pending.breakMin, longBreakMin: pending.longBreakMin }
+    lengthsRef.current = lens
+    setFocusMin(lens.focusMin)
+    setBreakMin(lens.breakMin)
+    setLongBreakMin(lens.longBreakMin)
+    return lens
+  }, [])
 
   // フェーズを切り替え、次のフェーズの終了時刻を endAtRef に入れる。endedAt は終わったフェーズの終了時刻。
   // skipped は「休憩をとばす」で終わらせたとき（カードは閉じず、終わりの振動もしない）
@@ -248,10 +293,12 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
     // ちょうど終わったときだけ振動させる。裏から戻って、終わっていたフェーズをあとから片付けるときは振動させない
     if (!opts?.skipped && Date.now() - endedAt < 2000) haptic('success')
     if (phaseRef.current === 'focus') {
+      // この回は、始めたときの長さで記録する。動いている間に変えた長さは、このあとの休憩から使う（Issue #354）
+      const minutes = lengthsRef.current.focusMin + extraMinRef.current
+      const lens = takePending()
       // 長い休憩の区切りに届いたら、長い休憩にして数え直す（#224）
-      const next = upcomingBreak(longBreakEvery)
+      const next = upcomingBreak(longBreakEvery, lens)
       focusCountRef.current = next.kind === 'longBreak' ? 0 : focusCountRef.current + 1
-      const minutes = focusMin + extraMinRef.current
       extraMinRef.current = 0
       setExtraMin(0)
       if (selectedBookId) {
@@ -291,19 +338,21 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
         setSelectedBookId('')
         return
       }
+      // 動いている間に変えた長さは、次の集中から使う（Issue #354）
+      const lens = takePending()
       // 次の集中は、休憩が終わった時刻ではなく今から数える。
       // アプリが裏にいる間に休憩が終わっていたら、戻った時刻から集中を始める（読んでいない時間を集中に数えない）
-      const focusEndAt = Math.max(endedAt, Date.now()) + focusMin * 60 * 1000
+      const focusEndAt = Math.max(endedAt, Date.now()) + lens.focusMin * 60 * 1000
       phaseRef.current = 'focus'
       setPhase('focus')
-      setSecondsLeft(focusMin * 60)
+      setSecondsLeft(lens.focusMin * 60)
       endAtRef.current = focusEndAt
       if (!opts?.skipped) showTimerNotificationIfHidden(endedPhase)
       // 集中の終わりと、そのあとの休憩（長い休憩）の終わりを予約する（アプリのみ）
-      const following = upcomingBreak(longBreakEvery)
+      const following = upcomingBreak(longBreakEvery, lens)
       void scheduleTimerNotification('focus', focusEndAt, focusEndAt + following.min * 60 * 1000, following.kind)
     }
-  }, [selectedBookId, books, focusMin, longBreakEvery, upcomingBreak, onSessionComplete, stopRun])
+  }, [selectedBookId, books, longBreakEvery, upcomingBreak, onSessionComplete, stopRun, takePending])
 
   // 休憩の間に一度でも裏に回ったか（休憩の終わりに、見ていないカードを閉じないため）
   useEffect(() => {
@@ -452,18 +501,18 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
       running,
       endAt: running ? endAtRef.current : null,
       pausedLeftMs: running ? null : pausedMsRef.current,
-      selectedBookId: selectedBookId || null,
+      selectedBookId: selectedBook?.id ?? null,
       dailyGoal,
       totalMs,
       nextBreakMs: phase === 'focus' ? upcomingBreak(longBreakEvery).min * 60 * 1000 : null,
     })
-  }, [onSnapshot, phase, running, selectedBookId, dailyGoal, extraMin, phaseEndAt, totalMs, upcomingBreak, longBreakEvery])
+  }, [onSnapshot, phase, running, selectedBook?.id, dailyGoal, extraMin, phaseEndAt, totalMs, upcomingBreak, longBreakEvery])
 
   // 集中の終わりと、そのあとの休憩の終わりを予約し直す（延長したときや、長い休憩までを変えたとき）
-  const rescheduleFocus = (every: number) => {
+  const rescheduleFocus = (every: number, lens?: { breakMin: number; longBreakMin: number }) => {
     const endAt = endAtRef.current
     if (endAt === null || phaseRef.current !== 'focus') return
-    const following = upcomingBreak(every)
+    const following = upcomingBreak(every, lens)
     void scheduleTimerNotification('focus', endAt, endAt + following.min * 60 * 1000, following.kind)
   }
 
@@ -500,6 +549,16 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   }
 
   const handleStop = () => {
+    // 読書中の途中で止めると、その回は記録されないので確かめる（Issue #354）
+    if (phaseRef.current === 'focus' && (endAtRef.current !== null || pausedMsRef.current !== null)) {
+      setConfirmStop(true)
+      return
+    }
+    stopNow()
+  }
+
+  const stopNow = () => {
+    setConfirmStop(false)
     // 記録していない最後の回があれば、カードを 1 枚だけ出す（集中の途中で止めた回は記録しないので出さない）
     const unrecorded = runSessionsRef.current.filter(t =>
       !recordedIdsRef.current.has(t.sessionId) && sessions.find(s => s.id === t.sessionId)?.endPage === undefined)
@@ -537,7 +596,7 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
   }
 
   // ほかの端末（ログイン時のサーバー）から長さが届いたとき。止まっていればすぐ使い、
-  // 動いている・一時停止中なら、いまのタイマーの長さは変えずに、停止したときに使う
+  // 動いている・一時停止中なら、いまの回の長さは変えずに、次の回（か停止したとき）から使う
   // 長い休憩までと今日の目標は、タイマーを止めずにすぐ使う（#224）
   useEffect(() => onTimerDurationsChange(d => {
     setLongBreakEvery(d.longBreakEvery)
@@ -547,26 +606,27 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
       // 残すと、次の「適用」で長さが変わったとみなしてタイマーを止めてしまうため
       const cur = lengthsRef.current
       const same = d.focusMin === cur.focusMin && d.breakMin === cur.breakMin && d.longBreakMin === cur.longBreakMin
-      pendingDurationsRef.current = same ? null : d
+      setPending(same ? null : d)
       return
     }
-    pendingDurationsRef.current = null
+    setPending(null)
     setFocusMin(d.focusMin)
     setBreakMin(d.breakMin)
     setLongBreakMin(d.longBreakMin)
     phaseRef.current = 'focus'
     setPhase('focus')
     setSecondsLeft(d.focusMin * 60)
-  }), [])
+  }), [setPending])
 
   const openSettings = () => {
-    // ほかの端末から届いて、停止を待っている長さがあれば、そちらを入力に出す
+    // 次の回から使う長さ（ほかの端末から届いたものも）があれば、そちらを入力に出す
     const next = pendingDurationsRef.current ?? { focusMin, breakMin, longBreakMin }
     setInputFocusMin(next.focusMin)
     setInputBreakMin(next.breakMin)
     setInputLongBreakMin(next.longBreakMin)
     setInputLongBreakEvery(longBreakEvery)
     setInputDailyGoal(dailyGoal)
+    setSettingsWhileActive(endAtRef.current !== null || pausedMsRef.current !== null)
     setShowSettings(true)
   }
 
@@ -582,11 +642,15 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
     // 長い休憩までと今日の目標は、タイマーを止めずにすぐ使う（長い休憩までは、いま数えている回数にも当てはめる）
     setLongBreakEvery(next.longBreakEvery)
     setDailyGoal(next.dailyGoal)
-    // 入力には停止を待つ長さも出しているので、比べるのはいまの長さとだけ。選んだ値が停止待ちの長さより優先する
+    // 入力には次の回から使う長さも出しているので、比べるのはいまの長さとだけ。選んだ値が次の回から使う長さより優先する
     const lengthsChanged = next.focusMin !== focusMin || next.breakMin !== breakMin || next.longBreakMin !== longBreakMin
-    pendingDurationsRef.current = null
-    if (lengthsChanged) {
-      // 長さを変えたときは、今と同じく止めて最初からにする
+    const active = endAtRef.current !== null || pausedMsRef.current !== null
+    if (lengthsChanged && active) {
+      // 動いている・一時停止中は止めず、いまの回はそのまま続けて、次の集中・休憩から新しい長さを使う（Issue #354）
+      setPending(next)
+      rescheduleFocus(next.longBreakEvery, next)
+    } else if (lengthsChanged) {
+      setPending(null)
       setFocusMin(next.focusMin)
       setBreakMin(next.breakMin)
       setLongBreakMin(next.longBreakMin)
@@ -600,6 +664,7 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
       setPhase('focus')
       setSecondsLeft(next.focusMin * 60)
     } else {
+      setPending(null)
       // 動いている集中のあとが長い休憩になるかが変わることがあるので、予約し直す
       rescheduleFocus(next.longBreakEvery)
     }
@@ -671,6 +736,17 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
             )
           )}
         </div>
+        {hasPending && <p className="timer-pending-note" role="status">次の回から変わります</p>}
+        {confirmStop && (
+          <ConfirmDialog
+            message="この回は記録されません。停止しますか？"
+            confirmLabel="停止する"
+            cancelLabel="続ける"
+            danger
+            onConfirm={stopNow}
+            onCancel={() => setConfirmStop(false)}
+          />
+        )}
 
         {showSettings && (
           <div className="settings-panel">
@@ -716,6 +792,9 @@ export default function TimerTab({ books, sessions, onSessionComplete, onStatusC
                 {Array.from({ length: 20 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}回</option>)}
               </select>
             </div>
+            {settingsWhileActive && (
+              <p className="settings-note">動いている間に変えた長さは、いまの回はそのままで、次の回から使います</p>
+            )}
             <button className="btn-primary" onClick={applySettings}>適用</button>
           </div>
         )}

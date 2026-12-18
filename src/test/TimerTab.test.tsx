@@ -15,6 +15,9 @@ const haptic = vi.hoisted(() => vi.fn())
 const setKeepAwake = vi.hoisted(() => vi.fn((_on: boolean) => Promise.resolve()))
 vi.mock('../lib/native', () => ({ haptic: (k: string) => haptic(k), setKeepAwake: (on: boolean) => setKeepAwake(on) }))
 
+// タイマーで選んだ本は端末に覚える（Issue #354）ので、テストごとに忘れさせる
+beforeEach(() => { localStorage.removeItem('pr_timer_book') })
+
 const book = {
   id: 'b1', title: 'テスト本', author: '著者', totalPages: 100, currentPage: 0,
   genre: 'other', status: 'reading', sessions: 0, createdAt: '2026-11-01',
@@ -193,6 +196,8 @@ describe('TimerTab の円のゲージ', () => {
     expect(ringOffset()).toBeCloseTo(paused, 5)
     // 停止ボタン（アイコンだけのボタン）
     fireEvent.click(document.querySelector('.timer-controls .btn-ghost') as HTMLElement)
+    // 読書中の途中なので確かめる（Issue #354）
+    fireEvent.click(screen.getByRole('button', { name: '停止する' }))
     expect(ringOffset()).toBeCloseTo(CIRC, 5)
   })
 })
@@ -309,6 +314,7 @@ describe('覚えた長さを使う', () => {
     act(() => { setTimerDurations({ ...DEFAULT_DURATIONS, focusMin: 50, breakMin: 5 }) })
     expect(screen.getByText('24:00')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '停止' }))
+    fireEvent.click(screen.getByRole('button', { name: '停止する' }))
     expect(screen.getByText('50:00')).toBeInTheDocument()
   })
 
@@ -691,17 +697,6 @@ describe('長い休憩・＋5分・休憩をとばす・今日の目標（#224�
       jumpAndReturn(25 * 60 * 1000)
       expect(badge()).toBe('長い休憩')
     })
-
-    it('長い休憩の長さを変えると、今と同じく止めて最初からにする', () => {
-      startWithBook()
-      act(() => { vi.advanceTimersByTime(60 * 1000) })
-      fireEvent.click(screen.getByRole('button', { name: '時間の設定' }))
-      fireEvent.change(screen.getByLabelText('長い休憩（分）'), { target: { value: '20' } })
-      fireEvent.click(screen.getByRole('button', { name: '適用' }))
-      expect(screen.getByRole('button', { name: /スタート/ })).toBeInTheDocument()
-      expect(screen.getByText('25:00')).toBeInTheDocument()
-      expect(sync.changeTimerDurations).toHaveBeenLastCalledWith({ ...DEFAULT_DURATIONS, longBreakMin: 20 })
-    })
   })
 
   describe('見直しで見つかった点', () => {
@@ -892,7 +887,187 @@ describe('TimerTab とホーム画面のウィジェット（Issue #320）', () 
     const { request } = setup()
     request({ bookId: 'b1', nonce: Date.now() })
     fireEvent.click(screen.getByRole('button', { name: /^停止/ }))
+    fireEvent.click(screen.getByRole('button', { name: '停止する' }))
     request({ bookId: 'b1', nonce: Date.now() })
     expect(screen.getByRole('button', { name: /スタート/ })).toBeInTheDocument()
+  })
+})
+
+describe('止め方・時間の設定・選んだ本（Issue #354）', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    sync.changeTimerDurations.mockClear()
+    Object.values(notify).forEach(f => f.mockClear())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(new Date(2026, 10, 26, 10, 0, 0))
+  })
+  afterEach(() => { vi.useRealTimers() })
+
+  const badge = () => document.querySelector('.phase-badge')?.textContent
+
+  describe('読書中の途中で停止するときは確かめる', () => {
+    it('動いている読書中に停止を押すと確かめ、「停止する」で止まる', () => {
+      startWithBook()
+      jumpAndReturn(60 * 1000)
+      fireEvent.click(screen.getByRole('button', { name: '停止' }))
+      expect(screen.getByText('この回は記録されません。停止しますか？')).toBeInTheDocument()
+      expect(screen.getByText('24:00')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: '停止する' }))
+      expect(screen.getByText('25:00')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /スタート/ })).toBeInTheDocument()
+    })
+
+    it('「続ける」を押すと、止めずにそのまま進む', () => {
+      startWithBook()
+      jumpAndReturn(60 * 1000)
+      fireEvent.click(screen.getByRole('button', { name: '停止' }))
+      fireEvent.click(screen.getByRole('button', { name: '続ける' }))
+      expect(screen.queryByText('この回は記録されません。停止しますか？')).not.toBeInTheDocument()
+      jumpAndReturn(60 * 1000)
+      expect(screen.getByText('23:00')).toBeInTheDocument()
+    })
+
+    it('一時停止中の読書中も確かめる', () => {
+      startWithBook()
+      fireEvent.click(screen.getByRole('button', { name: /一時停止/ }))
+      fireEvent.click(screen.getByRole('button', { name: '停止' }))
+      expect(screen.getByText('この回は記録されません。停止しますか？')).toBeInTheDocument()
+    })
+
+    it('休憩中は確かめずに止める（読書の回はもう記録してあるため）', () => {
+      startWithBook()
+      jumpAndReturn(26 * 60 * 1000)
+      fireEvent.click(screen.getByRole('button', { name: '停止' }))
+      expect(screen.queryByText('この回は記録されません。停止しますか？')).not.toBeInTheDocument()
+      expect(screen.getByText('25:00')).toBeInTheDocument()
+    })
+  })
+
+  describe('動いている間に変えた長さは、次の回から使う', () => {
+    function applyLengths(focus: string, brk: string) {
+      fireEvent.click(screen.getByRole('button', { name: '時間の設定' }))
+      const [f, b] = screen.getAllByRole('spinbutton')
+      fireEvent.change(f, { target: { value: focus } })
+      fireEvent.change(b, { target: { value: brk } })
+      fireEvent.click(screen.getByRole('button', { name: '適用' }))
+    }
+
+    it('時間の設定を開くと、次の回から変わることを知らせる', () => {
+      startWithBook()
+      fireEvent.click(screen.getByRole('button', { name: '時間の設定' }))
+      expect(screen.getByText(/次の回から使います/)).toBeInTheDocument()
+    })
+
+    it('止まっているときは、設定に知らせを出さない', () => {
+      render(<TimerTab books={[book]} sessions={[]} onSessionComplete={vi.fn()} onStatusChange={vi.fn()} />)
+      fireEvent.click(screen.getByRole('button', { name: '時間の設定' }))
+      expect(screen.queryByText(/次の回から使います/)).not.toBeInTheDocument()
+    })
+
+    it('読書中に変えても止めず、この回はいまの長さで記録し、休憩と次の読書から新しい長さを使う', () => {
+      const onSessionComplete = startWithBook()
+      jumpAndReturn(60 * 1000)
+      applyLengths('30', '10')
+      expect(screen.getByRole('button', { name: /一時停止/ })).toBeInTheDocument()
+      expect(screen.getByText('24:00')).toBeInTheDocument()
+      expect(screen.getByText('次の回から変わります')).toBeInTheDocument()
+      expect(sync.changeTimerDurations).toHaveBeenCalledWith({ ...DEFAULT_DURATIONS, focusMin: 30, breakMin: 10 })
+      // 24 分後に読書が終わる
+      jumpAndReturn(24 * 60 * 1000)
+      expect(onSessionComplete.mock.calls[0][1]).toMatchObject({ duration: 25 })
+      expect(badge()).toBe('休憩')
+      expect(screen.getByText('10:00')).toBeInTheDocument()
+      expect(screen.queryByText('次の回から変わります')).not.toBeInTheDocument()
+      jumpAndReturn(10 * 60 * 1000)
+      expect(screen.getByText('30:00')).toBeInTheDocument()
+    })
+
+    it('読書中に変えたら、そのあとの休憩の終わりも新しい長さで予約し直す', async () => {
+      startWithBook()
+      await act(async () => { await Promise.resolve() })
+      notify.scheduleTimerNotification.mockClear()
+      applyLengths('30', '10')
+      const endAt = new Date(2026, 10, 26, 10, 25, 0).getTime()
+      expect(notify.scheduleTimerNotification).toHaveBeenLastCalledWith('focus', endAt, endAt + 10 * 60 * 1000, 'break')
+    })
+
+    it('裏にいる間に読書と休憩が続けて終わっても、次の読書は新しい長さで始まる', () => {
+      startWithBook()
+      applyLengths('30', '10')
+      jumpAndReturn(36 * 60 * 1000)
+      expect(screen.getByText('30:00')).toBeInTheDocument()
+    })
+
+    it('休憩中に変えたら、休憩はそのままで、次の読書から新しい長さを使う', () => {
+      startWithBook()
+      jumpAndReturn(25 * 60 * 1000)
+      applyLengths('40', '10')
+      expect(screen.getByText('05:00')).toBeInTheDocument()
+      jumpAndReturn(5 * 60 * 1000)
+      expect(screen.getByText('40:00')).toBeInTheDocument()
+    })
+
+    it('長い休憩の長さを変えても止めない', () => {
+      startWithBook()
+      jumpAndReturn(60 * 1000)
+      fireEvent.click(screen.getByRole('button', { name: '時間の設定' }))
+      fireEvent.change(screen.getByLabelText('長い休憩（分）'), { target: { value: '20' } })
+      fireEvent.click(screen.getByRole('button', { name: '適用' }))
+      expect(screen.getByRole('button', { name: /一時停止/ })).toBeInTheDocument()
+      expect(screen.getByText('24:00')).toBeInTheDocument()
+      expect(sync.changeTimerDurations).toHaveBeenLastCalledWith({ ...DEFAULT_DURATIONS, longBreakMin: 20 })
+    })
+
+    it('変えたあとに停止したら、新しい長さで待つ', () => {
+      startWithBook()
+      jumpAndReturn(25 * 60 * 1000)
+      applyLengths('40', '10')
+      fireEvent.click(screen.getByRole('button', { name: '停止' }))
+      expect(screen.getByText('40:00')).toBeInTheDocument()
+    })
+  })
+
+  describe('選んだ本を覚える', () => {
+    const renderTimer = (books: Book[]) =>
+      render(<TimerTab books={books} sessions={[]} onSessionComplete={vi.fn()} onStatusChange={vi.fn()} />)
+    const label = () => document.querySelector('.book-select-label')?.textContent
+
+    it('選んだ本は、開き直しても選んだまま', () => {
+      const { unmount } = renderTimer([book])
+      fireEvent.click(screen.getByRole('button', { name: /本を選択/ }))
+      fireEvent.click(screen.getByRole('button', { name: /テスト本/ }))
+      unmount()
+      renderTimer([book])
+      expect(label()).toBe('テスト本')
+    })
+
+    it('覚えた本を読み終えていたら選ばず、覚えた本を忘れる', () => {
+      localStorage.setItem('pr_timer_book', 'b1')
+      renderTimer([{ ...book, status: 'done' } as Book])
+      expect(label()).toBe('本を選択...')
+      expect(localStorage.getItem('pr_timer_book')).toBeNull()
+    })
+
+    it('覚えた本が本棚になければ選ばず、覚えた本を忘れる', () => {
+      localStorage.setItem('pr_timer_book', 'gone')
+      renderTimer([book])
+      expect(label()).toBe('本を選択...')
+      expect(localStorage.getItem('pr_timer_book')).toBeNull()
+    })
+
+    it('本棚を読み込む前は忘れず、読み込んだら選ぶ', () => {
+      localStorage.setItem('pr_timer_book', 'b1')
+      const { rerender } = renderTimer([])
+      expect(localStorage.getItem('pr_timer_book')).toBe('b1')
+      rerender(<TimerTab books={[book]} sessions={[]} onSessionComplete={vi.fn()} onStatusChange={vi.fn()} />)
+      expect(label()).toBe('テスト本')
+    })
+
+    it('覚えた本で、選び直さずにスタートできる', () => {
+      localStorage.setItem('pr_timer_book', 'b1')
+      renderTimer([book])
+      fireEvent.click(screen.getByRole('button', { name: /スタート/ }))
+      expect(screen.getByRole('button', { name: /一時停止/ })).toBeInTheDocument()
+    })
   })
 })
