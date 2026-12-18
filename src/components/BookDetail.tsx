@@ -405,7 +405,16 @@ export default function BookDetail({ book, sessions, notes, onBack, onUpdate, on
           className="notebook-edit"
           aria-label={notebookEditing ? '読書ノートの編集を終える' : '読書ノートを編集'}
           aria-pressed={notebookEditing}
-          onClick={() => { setNotebookEditing(v => !v); setPageEditing(null) }}
+          onClick={() => {
+            // 「完了」は、書いているメモも保存してから読むに戻る（Issue #349。何も書いていなければ閉じるだけ）。
+            // 「この本のメモを足す」の欄は読むのときも出ているので、そのまま残す
+            if (notebookEditing && editing && editing.key !== 'new') {
+              if (editBody.trim()) saveEdit()
+              else cancelEdit()
+            }
+            setNotebookEditing(v => !v)
+            setPageEditing(null)
+          }}
         >
           {notebookEditing ? '完了' : '編集'}
         </button>

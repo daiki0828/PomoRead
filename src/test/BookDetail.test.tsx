@@ -531,3 +531,31 @@ describe('本へのつながり（Issue #232）', () => {
     expect(screen.queryByText(/この本に触れているメモ/)).toBeNull()
   })
 })
+
+describe('「完了」で書いているメモも保存する（Issue #349）', () => {
+  it('メモを直している途中に「完了」を押すと、書いた分を保存して読むに戻る', () => {
+    const p = setup()
+    fireEvent.click(within(entries()[0]).getByRole('button', { name: '直す' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: '直した' } })
+    fireEvent.click(screen.getByRole('button', { name: '読書ノートの編集を終える' }))
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', sessionId: 's2', body: '直した' }))
+    expect(screen.getByRole('button', { name: '読書ノートを編集' })).toBeInTheDocument()
+  })
+
+  it('メモのない回に書いている途中に「完了」を押しても、その回のメモとして保存する', () => {
+    const p = setup()
+    fireEvent.click(within(entries()[1]).getByRole('button', { name: 'メモを足す' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'メモ' }), { target: { value: '新しいメモ' } })
+    fireEvent.click(screen.getByRole('button', { name: '読書ノートの編集を終える' }))
+    expect(p.onSaveNote).toHaveBeenCalledWith(expect.objectContaining({ id: 'note-s1', sessionId: 's1', body: '新しいメモ' }))
+  })
+
+  it('何も書いていないときは、保存せずに閉じる', () => {
+    const p = setup()
+    fireEvent.click(within(entries()[1]).getByRole('button', { name: 'メモを足す' }))
+    fireEvent.click(screen.getByRole('button', { name: '読書ノートの編集を終える' }))
+    expect(p.onSaveNote).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '読書ノートを編集' }))
+    expect(screen.queryByRole('textbox', { name: 'メモ' })).toBeNull()
+  })
+})
