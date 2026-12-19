@@ -1,0 +1,24 @@
+<svg viewBox="0 0 280 160" xmlns="http://www.w3.org/2000/svg" width="280" height="160">
+  <rect width="280" height="160" fill="#F7F7FB" rx="8"/>
+  <rect x="12" y="14" width="124" height="132" rx="10" fill="#FFFFFF" stroke="#E2E1F0" stroke-width="1.5"/>
+  <text x="74" y="34" text-anchor="middle" font-size="10" font-weight="600" fill="#1A1A2E" font-family="sans-serif">メモを書き出す</text>
+  <rect x="22" y="44" width="104" height="20" rx="10" fill="#E2E1F0"/>
+  <rect x="24" y="46" width="50" height="16" rx="8" fill="#FFFFFF"/>
+  <text x="49" y="58" text-anchor="middle" font-size="9" font-weight="600" fill="#534AB7" font-family="sans-serif">Obsidian</text>
+  <text x="100" y="58" text-anchor="middle" font-size="9" fill="#6B6B8A" font-family="sans-serif">Notion</text>
+  <rect x="22" y="70" width="104" height="38" rx="5" fill="#F7F7FB" stroke="#E2E1F0" stroke-width="1"/>
+  <text x="28" y="83" font-size="8" fill="#6B6B8A" font-family="monospace">## こころ</text>
+  <text x="28" y="97" font-size="8" fill="#6B6B8A" font-family="monospace">&gt; 精神的に…（p.42）</text>
+  <rect x="22" y="116" width="38" height="20" rx="6" fill="#FFFFFF" stroke="#E2E1F0" stroke-width="1.2"/>
+  <text x="41" y="130" text-anchor="middle" font-size="8.5" fill="#1A1A2E" font-family="sans-serif">コピー</text>
+  <rect x="64" y="116" width="62" height="20" rx="6" fill="#534AB7"/>
+  <text x="95" y="130" text-anchor="middle" font-size="8" font-weight="600" fill="#FFFFFF" font-family="sans-serif">ファイルに保存</text>
+  <rect x="148" y="14" width="120" height="132" rx="10" fill="#FFFFFF" stroke="#E2E1F0" stroke-width="1.5"/>
+  <text x="208" y="34" text-anchor="middle" font-size="10" font-weight="600" fill="#1A1A2E" font-family="sans-serif">画像で共有</text>
+  <rect x="176" y="44" width="64" height="92" rx="6" fill="#534AB7"/>
+  <text x="208" y="64" text-anchor="middle" font-size="14" fill="#FFFFFF" opacity="0.6" font-family="sans-serif">“</text>
+  <text x="208" y="82" text-anchor="middle" font-size="8.5" fill="#FFFFFF" font-family="sans-serif">精神的に</text>
+  <text x="208" y="94" text-anchor="middle" font-size="8.5" fill="#FFFFFF" font-family="sans-serif">向上心のない</text>
+  <text x="208" y="106" text-anchor="middle" font-size="8.5" fill="#FFFFFF" font-family="sans-serif">者は…</text>
+  <text x="208" y="126" text-anchor="middle" font-size="7" fill="#FFFFFF" opacity="0.8" font-family="sans-serif">こころ p.42</text>
+</svg>
