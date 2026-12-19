@@ -200,6 +200,7 @@ ECC（affaan-m/ECC 2.2.3）から、この構成に合うものだけを選ん�
   - 集中の終わりを通知で予約するときに、そのあとの休憩の終わりもあわせて予約する（裏にいる間は JavaScript が止まるため）
   - 円のゲージは `requestAnimationFrame` で描画のたびに動かす。数字は 1 秒ごと
   - 集中は本を選んでからでないと始めない（PR #103）
+  - 読書中（集中）の途中で停止すると、その回は記録されないので確かめる。動いている・一時停止中に時間の設定で長さを変えても止めず、いまの回はそのままで次の集中・休憩から使う（ほかの端末から届いた長さも同じ）。選んだ本は端末の `localStorage` の `pr_timer_book` に覚え、読了・本棚にない本なら忘れる（Issue #354）
 - 「今日」の判定は端末の日付（`src/lib/format.ts` の `toLocalDate()`）を使う。`toISOString()` は UTC なので使わない
 - 管理者の判定は `get_my_role()`（SECURITY DEFINER）にまとめてある。利用者が自分の `role` を書き換えられないようにするため
 - **iPhone アプリの本物のタブバー**（Issue #202。`ios/App/App/PomoBridgeViewController.swift`・`NativeTabBarPlugin.swift`、Web 側は `src/hooks/useNativeTabBar.ts`）は、Supabase の表 `app_flags` の `native_tab_bar` で、新しいビルドを出さずに止められる。アプリは起動したときに 1 回だけ読み、読めないときは Web の帯を出す
